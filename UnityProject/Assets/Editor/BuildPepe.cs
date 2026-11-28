@@ -24,7 +24,7 @@ public static class BuildPepe {
         var rows = (JArray)data["lines"];
         var art = JObject.Parse(File.ReadAllText(Source + "/presentation.json"));
         var textures = JObject.Parse(File.ReadAllText(Source + "/textures.json"));
-        foreach (var pair in new[]{("pU04","pU17"),("pU05","pU18"),("pB04","pB17"),("pB05","pB18"),("PHea","PHe2")})
+        foreach (var pair in new[]{("pB04","pB17"),("pB05","pB18"),("PHea","PHe2")})
             PrepareTierIcon(pair.Item1,pair.Item2);
         ImportTextures();
         var icons = HumanMatch.Strings(data["raceAbilityIds"]);
@@ -144,8 +144,9 @@ public static class BuildPepe {
             if (renderers.Length == 0) throw new InvalidDataException(raw + " has no geometry");
             var bounds = renderers[0].bounds;
             foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
-            if (model is "06-sage" or "07-tadpole" or "08-great-quak")
-                bounds = SampledStandBounds(renderers);
+            if (model is "06-sage" or "07-tadpole" or "08-great-quak" ||
+                int.TryParse(model.Split('-')[0], out int modelNumber) && modelNumber >= 12)
+                bounds = SampledStandBounds(renderers, bounds);
             float scale = building ? Mathf.Min((float)art["size"] / Mathf.Max(bounds.size.x, bounds.size.z),
                 (raw == "pB10" ? 5.25f : 4.25f) / bounds.size.y)
                 : (float)art["height"] / bounds.size.y;
@@ -166,7 +167,7 @@ public static class BuildPepe {
         }
     }
 
-    static Bounds SampledStandBounds(Renderer[] renderers) {
+    static Bounds SampledStandBounds(Renderer[] renderers, Bounds fallback) {
         var mesh = new Mesh();
         var bounds = new Bounds();
         bool hasPoint = false;
@@ -182,8 +183,7 @@ public static class BuildPepe {
                 }
                 mesh.Clear();
             }
-            if (!hasPoint) throw new InvalidDataException("The fitted Pepe model has no weighted geometry");
-            return bounds;
+            return hasPoint ? bounds : fallback;
         } finally {
             UnityEngine.Object.DestroyImmediate(mesh);
         }
