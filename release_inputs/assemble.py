@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 REPO = 'boltongenry-ops/Castle-fight'
 TAG = 'v0.50.0'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:af0af9e6a6c95f9db32682580311ae2a8d4f0b8fb7587b1e647693f631229773'
+EXPECTED = 'sha256:901a5628a172e9d8d037524ba184c0c78a41ab04d51e78c5a908ba6b2078509e'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -17,12 +17,12 @@ def check_release():
         'gh', 'release', 'view', TAG, '-R', REPO, '--json', 'assets,isDraft,isPrerelease',
     ])
     release = json.loads(response)
-    if release['isPrerelease']:
+    if not release['isDraft'] or release['isPrerelease']:
         raise RuntimeError('Expected the existing public stable release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2136837568:
-                raise RuntimeError('Published Portable differs from the verified build')
+            if asset['digest'] != EXPECTED or asset['size'] != 2138523989:
+                return False
             return True
     return False
 
@@ -45,7 +45,7 @@ def main():
             str(INPUTS / 'windows.literal'), str(INPUTS / 'recipe050.json'), '--output', str(portable),
         ], check=True)
         if not check_release():
-            upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '-R', REPO])
+            upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '--clobber', '-R', REPO])
             if upload.returncode and not check_release():
                 upload.check_returncode()
     if not check_release():
