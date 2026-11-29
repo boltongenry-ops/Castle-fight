@@ -60,6 +60,7 @@ public sealed partial class PcGame {
     const string CrimsonOutfitId="outfit_crimson_sharingan";
     const string CrimsonModelId="crimson-architect";
     const string CrimsonModelTitle="Crimson Architect";
+    const float CrimsonModelScale=1.28f;
     sealed class WardrobeArt {
         public readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
         public readonly Dictionary<(Material,string),Material> materials=new Dictionary<(Material,string),Material>();
@@ -128,6 +129,8 @@ public sealed partial class PcGame {
         return string.IsNullOrEmpty(id)||!AccountOwns(id)?null:progression.Item(id);
     }
 
+    bool HasCrimsonOutfit(int race)=>race==12&&(string)EquippedOutfit(race,true)?["model"]==CrimsonModelId;
+
     IEnumerator PrepareWardrobeModel(int race,int generation){
         string model=(string)EquippedOutfit(race,true)?["model"];
         if(model=="moonleaf-artisan")
@@ -140,7 +143,7 @@ public sealed partial class PcGame {
         if(art.crimson)yield break;
         var data=WardrobeCatalog.Bytes(CrimsonModelId);
         if(data==null)yield break;
-        var job=ImportRitualActor(data,"h075",CrimsonModelTitle,1,1.55f,0,true,mipmaps:true);
+        var job=ImportRitualActor(data,"h075",CrimsonModelTitle,CrimsonModelScale,1.55f*CrimsonModelScale,0,true,mipmaps:true);
         while(!job.IsCompleted)yield return null;
         if(job.IsFaulted){Debug.LogWarning("Crimson outfit: "+job.Exception.GetBaseException().Message);yield break;}
         if(generation!=versusSerial||art.crimson){

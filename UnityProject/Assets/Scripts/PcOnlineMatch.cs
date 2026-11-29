@@ -159,7 +159,7 @@ public sealed partial class PcGame {
 
     Rect BattleStickerArea(){
         int rows=stickerPacks==null?2:Mathf.CeilToInt(stickerPacks[stickerPack].items.Count/5f);
-        return new Rect(124,Application.isMobilePlatform?101:86,366,79+81*rows);
+        return new Rect(124,Application.isMobilePlatform?101:86,366,80+89*rows);
     }
 
     bool BattleSocialContains(Vector2 point)=>onlineMatch&&page==Page.Match&&
@@ -254,17 +254,17 @@ public sealed partial class PcGame {
         if(BattleCompactButton("sticker.close",new Rect(320,7,38,36),"×"))showStickerPicker=false;
         pack=stickerPacks[stickerPack];
         float remaining=nextBattleSticker-Time.unscaledTime;
-        var captionStyle=new GUIStyle(hudSmall){fontSize=11,wordWrap=true,alignment=TextAnchor.UpperCenter};
+        var captionStyle=new GUIStyle(hudSmall){fontSize=11,wordWrap=true,alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip};
         for(int i=0;i<pack.items.Count;i++){
             var item=pack.items[i];
-            var cell=new Rect(9+i%5*71,49+i/5*81,64,75);
+            var cell=new Rect(9+i%5*71,48+i/5*89,64,57);
             bool owned=CanSendSticker(item.id);
             bool enabled=GUI.enabled;
             GUI.enabled=enabled&&remaining<=0;
             bool clicked=LobbyButton("sticker."+i,cell,"");
             GUI.enabled=enabled;
-            StickerImage(new Rect(cell.x+5,cell.y+3,54,48),item);
-            GUI.Label(new Rect(cell.x+2,cell.y+51,60,24),item.label,captionStyle);
+            StickerImage(new Rect(cell.x+5,cell.y+5,54,45),item);
+            GUI.Label(new Rect(cell.x,cell.yMax+3,64,25),item.label,captionStyle);
             if(!owned)Fill(new Rect(cell.x,cell.y,cell.width,cell.height),new Color(0,0,0,.38f));
             if(!clicked)continue;
             if(!owned){Notice(LockedStickerMessage(item.id));PreviewSticker(item);}
@@ -272,7 +272,7 @@ public sealed partial class PcGame {
         }
         string hint=remaining>0?"Следующий стикер через "+Mathf.CeilToInt(remaining)+" с":
             !CanSendSticker(pack.items[0].id)?LockedStickerMessage(pack.items[0].id):"Нажмите стикер, чтобы отправить";
-        Text(10,51+81*Mathf.CeilToInt(pack.items.Count/5f),345,23,hint,small);
+        Text(10,51+89*Mathf.CeilToInt(pack.items.Count/5f),345,23,hint,small);
         GUI.EndGroup();
     }
 

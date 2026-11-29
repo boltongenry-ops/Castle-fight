@@ -109,11 +109,11 @@ public sealed partial class PcGame {
         WinterGradient(new Rect(0,464,1280,175),false,new Color(.012f,.022f,.039f,.98f));
         var portrait=new Rect(52,177,233,302);
         Fill(portrait,WinterInk);
-        var playerArt=versusLeft?versusLeft:versusLeftFallback;
+        var playerArt=VersusLeftArt;
         if(playerArt)GUI.DrawTexture(portrait,playerArt,ScaleMode.ScaleAndCrop);
         else if(RaceEmblem(versusA) is Texture emblem&&emblem)GUI.DrawTexture(portrait,emblem,ScaleMode.ScaleToFit);
         Border(portrait,WinterLine,1);
-        Text(45,495,350,44,VersusNames[versusA],new GUIStyle(label){wordWrap=true,fontSize=23});
+        Text(45,495,350,44,VersusLeftTitle,new GUIStyle(label){wordWrap=true,fontSize=23});
         Text(294,278,134,89,"VS",new GUIStyle(title){fontSize=62,alignment=TextAnchor.MiddleCenter,normal={textColor=WinterBlue}});
         Text(588,495,570,65,sealVersus?SealTitle:quackVersus?QuackTitle:abyssVersus?"Дыхание Бездны":protocolVersus?"Последний протокол":hordeVersus?"Проклятая Орда":choirVersus?"Погребальный хор":"Вечная зима",new GUIStyle(raceTitleStyle){fontSize=quackVersus?38:48,normal={textColor=Color.white}});
         Text(594,570,605,44,sealVersus?"Близнецы Печати · Легионы Хаоса":quackVersus?"Великий Квак · Болотное братство":abyssVersus?"Королева глубин · Наги":protocolVersus?"Терминатор · Коалиция механизмов":hordeVersus?"Алый вождь · Орда":choirVersus?"Верховный некромант · Нежить":"Ледяная королева · Северные королевства",label);

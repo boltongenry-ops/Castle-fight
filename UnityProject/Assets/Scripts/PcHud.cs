@@ -428,8 +428,8 @@ public sealed partial class PcGame {
                 Debug.Log("CF_REFORGED_PORTRAIT raw="+portraitModel.raw+" head="+face.center+" size="+face.size+" camera="+portraitCamera.transform.position);
             }
             else if(prefab.name==CrimsonModelTitle&&head){
-                var point=head.position+Vector3.up*.09f;
-                portraitCamera.transform.position=point+new Vector3(.13f,.03f,1.23f);
+                var point=head.position+Vector3.up*(.09f*CrimsonModelScale);
+                portraitCamera.transform.position=point+CrimsonModelScale*new Vector3(.13f,.03f,1.23f);
                 portraitCamera.transform.LookAt(point);
             }
             else if(prefab.name=="Moonleaf Artisan"&&portraitModel.HeadBounds(out var moonleafHead)){

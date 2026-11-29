@@ -128,6 +128,7 @@ public sealed partial class PcGame {
     IEnumerator LoadVersusArt(int generation){
         for(int side=0;side<(versusWinter?1:2);side++){
             int race=side==0?versusA:versusB;
+            if(side==0&&HasCrimsonOutfit(race)&&OutfitTexture("crimson-versus",false))continue;
             if(race==PepeContent.Race||race==BlackHand.Race){
                 var painting=race==BlackHand.Race?BlackHandUi.Versus():PepeContent.Load<Texture2D>("Pepe/Versus-pepe");
                 if(painting){if(side==0)versusLeft=painting;else versusRight=painting;}
@@ -150,6 +151,9 @@ public sealed partial class PcGame {
             yield return null;
         }
     }
+    Texture2D VersusLeftArt=>HasCrimsonOutfit(versusA)?OutfitTexture("crimson-versus",false)??(versusLeft?versusLeft:versusLeftFallback):
+        versusLeft?versusLeft:versusLeftFallback;
+    string VersusLeftTitle=>HasCrimsonOutfit(versusA)&&OutfitTexture("crimson-versus",false)?"Алый Архитектор":VersusNames[versusA];
     void BeginOfflineVersus(bool next=false){if(versusActive)return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
     IEnumerator OfflineVersus(bool next){
         if(matchMode==1){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);mobileRoundPrepared=true;}
@@ -232,7 +236,7 @@ public sealed partial class PcGame {
         if(versusWinter){DrawWinterVersus();return;}
         Fill(new Rect(0,0,1280,720),new Color(.012f,.018f,.024f));
         float entrance=Mathf.SmoothStep(0,1,(Time.realtimeSinceStartup-versusAt)/.55f);
-        VersusPainting(new Rect(-24*(1-entrance),0,608,720),versusLeft?versusLeft:versusLeftFallback,false);
+        VersusPainting(new Rect(-24*(1-entrance),0,608,720),VersusLeftArt,false);
         VersusPainting(new Rect(672+24*(1-entrance),0,608,720),versusRight?versusRight:versusRightFallback,true);
         var gold=AtlasGold;for(int i=0;i<16;i++){float alpha=(1-i/16f)*.85f;Fill(new Rect(592-i*3,0,3,720),new Color(.012f,.018f,.024f,alpha));Fill(new Rect(685+i*3,0,3,720),new Color(.012f,.018f,.024f,alpha));}
         AtlasSurface(new Rect(0,0,1280,58));
@@ -245,7 +249,7 @@ public sealed partial class PcGame {
             int race=side==0?versusA:versusB;
             var emblem=RaceEmblem(race);
             if(emblem)GUI.DrawTexture(new Rect(x+8,545,57,57),emblem,ScaleMode.ScaleToFit);
-            Text(x+64,534,432,40,VersusNames[race],new GUIStyle(heading){fontSize=29,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});
+            Text(x+64,534,432,40,side==0?VersusLeftTitle:VersusNames[race],new GUIStyle(heading){fontSize=29,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});
             Text(x,580,500,33,side==0?versusNameA:versusNameB,new GUIStyle(label){fontSize=22,alignment=TextAnchor.MiddleCenter});
         }
         AtlasSurface(new Rect(0,637,1280,83));

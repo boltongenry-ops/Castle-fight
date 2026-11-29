@@ -75,16 +75,37 @@ public sealed partial class PcGame {
     }
     void DrawStickerPicker() {
         LoadStickerCatalog();Fill(new Rect(0,0,1280,720),new Color(0,0,0,.7f));Box(new Rect(220,65,840,590));
-        Text(255,91,700,40,"СТИКЕРЫ CASTLE FIGHT",heading);Accent(255,143,770);
-        if(Button("sticker.pack",new Rect(255,163,470,42),"Набор: "+stickerPacks[stickerPack].name)){stickerPack=(stickerPack+1)%stickerPacks.Count;stickerSelected=0;}
-        var items=stickerPacks[stickerPack].items;
-        var caption=new GUIStyle(small){alignment=TextAnchor.MiddleCenter};
-        for(int i=0;i<items.Count;i++) {
-            var r=new Rect(255+(i%3)*155,224+(i/3)*160,145,145);
-            if(Button("sticker."+i,r,"")){stickerSelected=i;if(!CanSendSticker(items[i].id)){PreviewSticker(items[i]);Notice(LockedStickerMessage(items[i].id));}else if(!string.IsNullOrEmpty(socialStickerPeer)){socialPeer=socialStickerPeer;SendDirect("sticker",items[i].id);socialStickerPeer="";showStickerPicker=false;}else if(onlineMatch&&onlineStarted){SendNetwork(new JObject { ["type"]="emote",["id"]=items[i].id });showStickerPicker=false;}else PreviewSticker(items[i]);}
-            StickerImage(new Rect(r.x+13,r.y+11,119,96),items[i]);Text(r.x+8,r.y+108,129,23,items[i].label,caption);
+        var pack=stickerPacks[stickerPack];
+        Text(255,87,745,45,pack.name,heading);Accent(255,139,770);
+        if(Button("sticker.pack",new Rect(255,154,245,40),"Следующий набор")){
+            stickerPack=(stickerPack+1)%stickerPacks.Count;stickerSelected=0;
+            pack=stickerPacks[stickerPack];
         }
-        if(items.Count>0){StickerImage(new Rect(768,207,230,230),items[Mathf.Clamp(stickerSelected,0,items.Count-1)]);Text(765,445,235,50,items[stickerSelected].label,label);}
+        var items=pack.items;
+        bool crimson=items.Count>0&&StickerPurchase(items[0].id)==CrimsonOutfitId;
+        int columns=crimson?2:3;
+        float cellWidth=crimson?216:144;
+        var caption=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,wordWrap=true,clipping=TextClipping.Clip};
+        for(int i=0;i<items.Count;i++) {
+            var art=new Rect(255+i%columns*(cellWidth+12),210+i/columns*162,cellWidth,116);
+            bool selected=i==stickerSelected;
+            Fill(art,new Color(.022f,.032f,.034f,.94f));
+            Border(art,selected?WorkshopGold:new Color(.30f,.35f,.30f),selected?2:1);
+            var hit=new Rect(art.x,art.y,art.width,150);
+            if(Button("sticker."+i,hit,"",false,GUIStyle.none)){stickerSelected=i;if(!CanSendSticker(items[i].id)){PreviewSticker(items[i]);Notice(LockedStickerMessage(items[i].id));}else if(!string.IsNullOrEmpty(socialStickerPeer)){socialPeer=socialStickerPeer;SendDirect("sticker",items[i].id);socialStickerPeer="";showStickerPicker=false;}else if(onlineMatch&&onlineStarted){SendNetwork(new JObject { ["type"]="emote",["id"]=items[i].id });showStickerPicker=false;}else PreviewSticker(items[i]);}
+            StickerImage(new Rect(art.x+7,art.y+6,art.width-14,104),items[i]);
+            GUI.Label(new Rect(art.x+5,art.yMax+4,art.width-10,30),items[i].label,caption);
+        }
+        if(items.Count>0){
+            Rect portrait=new Rect(747,190,278,330);
+            Fill(portrait,new Color(.027f,.026f,.025f));
+            var painting=crimson?OutfitTexture("crimson-versus",false):null;
+            if(painting){var tint=GUI.color;GUI.color=new Color(1,1,1,.32f);GUI.DrawTexture(portrait,painting,ScaleMode.ScaleAndCrop,true);GUI.color=tint;}
+            Border(portrait,crimson?new Color(.84f,.38f,.19f):new Color(.30f,.35f,.30f));
+            var item=items[Mathf.Clamp(stickerSelected,0,items.Count-1)];
+            StickerImage(new Rect(770,204,232,249),item);
+            GUI.Label(new Rect(757,468,258,39),item.label,new GUIStyle(label){alignment=TextAnchor.MiddleCenter,wordWrap=true});
+        }
         bool locked=items.Count>0&&!CanSendSticker(items[0].id);
         Text(255,557,730,32,locked?LockedStickerMessage(items[0].id):(onlineMatch||!string.IsNullOrEmpty(socialStickerPeer))?"Нажмите стикер, чтобы отправить.":"Предпросмотр. Отправка доступна в чате и сетевом бою.",small);
         if(Button("sticker.close",new Rect(255,598,250,40),"← Назад")){showStickerPicker=false;socialStickerPeer="";}
