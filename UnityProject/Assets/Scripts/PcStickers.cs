@@ -78,10 +78,11 @@ public sealed partial class PcGame {
         Text(255,91,700,40,"СТИКЕРЫ CASTLE FIGHT",heading);Accent(255,143,770);
         if(Button("sticker.pack",new Rect(255,163,470,42),"Набор: "+stickerPacks[stickerPack].name)){stickerPack=(stickerPack+1)%stickerPacks.Count;stickerSelected=0;}
         var items=stickerPacks[stickerPack].items;
+        var caption=new GUIStyle(small){alignment=TextAnchor.MiddleCenter};
         for(int i=0;i<items.Count;i++) {
             var r=new Rect(255+(i%3)*155,224+(i/3)*160,145,145);
             if(Button("sticker."+i,r,"")){stickerSelected=i;if(!CanSendSticker(items[i].id)){PreviewSticker(items[i]);Notice(LockedStickerMessage(items[i].id));}else if(!string.IsNullOrEmpty(socialStickerPeer)){socialPeer=socialStickerPeer;SendDirect("sticker",items[i].id);socialStickerPeer="";showStickerPicker=false;}else if(onlineMatch&&onlineStarted){SendNetwork(new JObject { ["type"]="emote",["id"]=items[i].id });showStickerPicker=false;}else PreviewSticker(items[i]);}
-            StickerImage(new Rect(r.x+13,r.y+8,119,108),items[i]);Text(r.x+5,r.y+118,135,24,items[i].label,small);
+            StickerImage(new Rect(r.x+13,r.y+11,119,96),items[i]);Text(r.x+8,r.y+108,129,23,items[i].label,caption);
         }
         if(items.Count>0){StickerImage(new Rect(768,207,230,230),items[Mathf.Clamp(stickerSelected,0,items.Count-1)]);Text(765,445,235,50,items[stickerSelected].label,label);}
         bool locked=items.Count>0&&!CanSendSticker(items[0].id);
