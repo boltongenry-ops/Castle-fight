@@ -52,12 +52,13 @@ public sealed partial class PcGame {
         return drawn;
     }
 
-    bool TryPlaceHdArt040(string id,string key,int team,Vector3 point,Vector2 direction=default,float elapsed=-1){
+    bool TryPlaceHdArt040(string id,string key,int team,Vector3 point,Vector2 direction=default,float elapsed=-1,
+        string locomotion=null,float walkRate=1){
         if(!HdArt040||string.IsNullOrEmpty(key)||id.StartsWith("decor-",StringComparison.Ordinal))return false;
         var location=new Vector2(point.x,-point.z);
         bool visible=FogVisible(location);
         var forward=new Vector3(direction.x,0,-direction.y);
-        if(visible&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?match.Elapsed:elapsed,angle:HdShotAngle040(point,forward),flight:forward.sqrMagnitude>.001f))return true;
+        if(locomotion==null&&visible&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?match.Elapsed:elapsed,angle:HdShotAngle040(point,forward),flight:forward.sqrMagnitude>.001f))return true;
         var prefab=HdGeometry040(key,team);
         if(!prefab)return false;
         if(!visible)return true;
@@ -70,7 +71,10 @@ public sealed partial class PcGame {
         }
         HdModels.CurrentEffects.Add(instance);
         model.transform.position=point;
+        // The HD sheep's nose points along local -X. Face() aligns local +Z.
+        if(locomotion!=null&&key=="fx_8aa143151bd2")forward=Quaternion.AngleAxis(90,Vector3.up)*forward;
         model.Face(forward);
+        if(locomotion!=null)model.PlayLoopPose(locomotion,walkRate);
         return true;
     }
 

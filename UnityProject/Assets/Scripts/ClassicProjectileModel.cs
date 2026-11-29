@@ -32,6 +32,16 @@ public sealed class ClassicProjectileModel:MonoBehaviour {
         animationPlayer[clip.name].wrapMode=death?WrapMode.ClampForever:WrapMode.Loop;animationPlayer.Play(clip.name);if(appearance)appearance.SetClip(clip.name);
     }
     public void Face(Vector3 velocity){if(velocity.sqrMagnitude>.0001f)transform.rotation=Quaternion.LookRotation(velocity);}
+    public void PlayLoopPose(string pose,float speed){
+        if(terminal||!animationPlayer)return;
+        var clip=clips.FirstOrDefault(c=>c.name.StartsWith(pose,StringComparison.OrdinalIgnoreCase));
+        if(!clip)return;
+        var state=animationPlayer[clip.name];
+        state.speed=speed;
+        if(activeClip==pose)return;
+        activeClip=pose;state.wrapMode=WrapMode.Loop;animationPlayer.Play(clip.name);
+        if(appearance)appearance.SetClip(clip.name);
+    }
     // A ground/target spell uses its authored one-shot animation, not the
     // looping projectile pose. The presentation lifetime is set by its pulse.
     public void PlayCast(){
