@@ -152,7 +152,7 @@ public sealed partial class PcGame {
         if(expert&&family==HumanMatch.WinterTrial)second=HumanMatch.WinterBossCatalog(second);
         if(HasExpertFinale(challenge))second=HumanMatch.ExpertFinaleCatalog(second,family);
         match=new HumanMatch(first,(int?)row["start_gold"]??250,botCatalog:second,
-            legacyEpochal:HumanMatch.IsEpochalTrial(challenge)&&!expert){NetworkReplica=true};
+            legacyEpochal:HumanMatch.IsEpochalTrial(challenge)&&!expert,legacyPepe:family==HumanMatch.QuackTrial){NetworkReplica=true};
         visuals=new GameObject("Просмотр матча");
         visuals.AddComponent<BattleAudio>().Bind(match,World,FogVisible);
         var unitKinds=new System.Collections.Generic.Dictionary<(int,string),int>();

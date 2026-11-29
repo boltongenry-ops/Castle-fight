@@ -76,7 +76,7 @@ public sealed partial class PcGame {
             if(u.effects.Any(e=>e.left>0&&e.id=="A030"))DrawRefFx("acid",EffectAnchor(u,view,3),t,scale);
             if(u.effects.Any(e=>e.left>0&&e.id=="A02I")){DrawRefFx("frenzy_left",EffectAnchor(u,view,1),t,scale);DrawRefFx("frenzy_right",EffectAnchor(u,view,2),t,scale);}
             if(u.effects.Any(e=>e.left>0&&e.id=="A02T"))DrawRefFx("naga_purge",pos,t,scale);
-            if(u.effects.Any(e=>e.left>0&&e.speed<0&&e.id!="A020"&&e.id!="A038"&&e.id!="A030"&&e.id!="A02T"&&e.id!="A00C"&&e.id!="A09W"))DrawRefFx("slow",pos,t,scale);
+            if(u.effects.Any(e=>e.left>0&&e.speed<0&&!HasPepeSlowArt(e.id)&&e.id!="CT16"&&e.id!="CT17"&&e.id!="A020"&&e.id!="A038"&&e.id!="A030"&&e.id!="A02T"&&e.id!="A00C"&&e.id!="A09W"))DrawRefFx("slow",pos,t,scale);
             if(u.stun>0)DrawRefFx(u.stasisLeft>0?"incinerate":"stun",EffectAnchor(u,view,0),t,scale);if(u.abilities.Contains("A08P"))DrawRefFx("shield",pos,t,scale);
         }
         float waveAlpha=onlineMatch?1:page==Page.Match&&(!testing||!testHoldAuthority)?Mathf.Clamp01(accumulator/.05f):1;

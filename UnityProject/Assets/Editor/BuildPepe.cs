@@ -122,7 +122,7 @@ public static class BuildPepe {
             modelRoot.name = "Swamp model";
             foreach (var animator in modelRoot.GetComponentsInChildren<Animator>()) UnityEngine.Object.DestroyImmediate(animator);
             foreach (var animation in modelRoot.GetComponentsInChildren<Animation>()) UnityEngine.Object.DestroyImmediate(animation);
-            if (!building) modelRoot.transform.localRotation = Quaternion.Euler(0, 90, 0);
+            if (!building) modelRoot.transform.localRotation = Quaternion.Euler(0, (float?)art["yaw"] ?? 90f, 0);
             var view = root.AddComponent<PcModel>();
             view.raw = raw;
             view.appearanceKey = "pepe";
@@ -260,9 +260,11 @@ public static class BuildPepe {
             AssetDatabase.LoadAssetAtPath<PcRacePack>(PackPath).builders[0])}
             .Concat(new[]{Resources + "/Pepe/SwampMagic.shader",Resources + "/Pepe/BattleSounds.json"})
             .Concat(Directory.GetFiles(Resources + "/Pepe","BattleSamples*.bytes").Select(path=>path.Replace('\\','/')))
-            .Concat(Directory.GetFiles(Resources + "/Pepe", "*.png").Select(path => path.Replace('\\', '/'))).ToArray();
+            .Concat(Directory.GetFiles(Resources + "/Pepe", "*.png").Select(path => path.Replace('\\', '/')))
+            .Concat(Directory.GetFiles(Resources + "/Pepe/ClassicFx").Where(path=>path.EndsWith(".png")||path.EndsWith(".json")||path.EndsWith(".shader"))
+                .Select(path=>path.Replace('\\','/'))).ToArray();
         var addresses = new[] {"PepeBrotherhood", "pc-pepe", "Pepe/Builder"}
-            .Concat(assets.Skip(3).Select(path => "Pepe/" + Path.GetFileNameWithoutExtension(path))).ToArray();
+            .Concat(assets.Skip(3).Select(path => path.Substring((Resources+"/").Length, path.LastIndexOf('.')-(Resources+"/").Length))).ToArray();
         var bundle = new AssetBundleBuild {assetBundleName=WindowsBundle, assetNames=assets, addressableNames=addresses};
         if (!BuildPipeline.BuildAssetBundles(directory, new[] {bundle}, BuildAssetBundleOptions.UncompressedAssetBundle |
             BuildAssetBundleOptions.StrictMode, BuildTarget.StandaloneWindows64))

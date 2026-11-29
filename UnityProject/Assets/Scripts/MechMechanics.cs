@@ -40,7 +40,7 @@ public sealed partial class HumanMatch {
     }
     bool MechFighter(Unit u)=>u!=null&&u.hp>0&&!Hidden(u)&&!Invulnerable(u)&&!ElementalIllusion(u)&&Lines[u.kind].unit!="n02E"&&Lines[u.kind].unit!="YTct";
     JObject Ranked(Unit u,string id) {var cfg=(JObject)Abilities[id];var ranks=cfg?["ranks"] as JArray;return ranks!=null&&ranks.Count>0?(JObject)ranks[Mathf.Clamp(u.abilityLevels.TryGetValue(id,out int level)?level-1:0,0,ranks.Count-1)]:cfg;}
-    public float CastleArmorFor(int team)=>CastleArmor+(MechCastlePowered(team)?F(Abilities["A09S"]?["fields"],"Had1"):0);
+    public float CastleArmorFor(int team)=>CastleArmor+PepeCastleBreachArmor(team)+(MechCastlePowered(team)?F(Abilities["A09S"]?["fields"],"Had1"):0);
     public float MechBuildingArmor(Hut h)=>MechPowered(h)?F(Abilities["A09S"]?["fields"],"Had1"):0;
     float MechBuildingDamage(Hut h)=>MechPowered(h)?1+F(Abilities["A09V"]?["fields"],"Akb1"):1;
     void MechCreated(Unit u,bool production,Hut producer) {

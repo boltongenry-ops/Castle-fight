@@ -123,7 +123,9 @@ public sealed partial class PcGame {
         if(MinimapButton("hud.colors",3,"Цвета сторон на миникарте"))minimapTeamColors=!minimapTeamColors;
         if(Application.isMobilePlatform&&theme==null){Fill(new Rect(960,482,320,238),new Color(.02f,.025f,.025f,.94f));Border(new Rect(960,482,320,238),new Color(.42f,.36f,.25f));}DrawHumanSelection();DrawItemInventory();DrawSelectionMarquee();
         foreach(var u in match.Units)if(u.hp>0&&!match.Hidden(u)&&CanSeeUnit(u)&&match.Lines[u.kind].unit!="n02E"&&units.TryGetValue(u.id,out var view)) {
-            var p=Camera.main.WorldToScreenPoint(view.transform.position+Vector3.up*(view.godotHeight>0?view.godotHeight+.4f:(view.raw.StartsWith("cU",StringComparison.Ordinal)?view.ClassicHeight+.4f:FinalMarkerHeight(view.raw))));if(p.z<=0)continue;
+            float markerHeight=view.raw=="pU06"?2f:view.godotHeight>0?view.godotHeight+.4f:
+                view.raw.StartsWith("cU",StringComparison.Ordinal)?view.ClassicHeight+.4f:FinalMarkerHeight(view.raw);
+            var p=Camera.main.WorldToScreenPoint(view.transform.position+Vector3.up*markerHeight);if(p.z<=0)continue;
             float x=(p.x-guiOrigin.x)/guiScale,y=(Screen.height-p.y-guiOrigin.y)/guiScale;
             if(y<42||y>516||x<0||x>1280)continue;
             if(Event.current.type==EventType.Repaint && y>=80 && u.effects.Count>0){
@@ -408,6 +410,13 @@ public sealed partial class PcGame {
                 portraitCamera.transform.position=focus+new Vector3(-width*.55f,width*.18f,width*2.35f);
                 portraitCamera.transform.LookAt(focus);
             }
+            else if(raw=="pU06"&&portraitModel.HeadBounds(out var tadpoleHead)){
+                float span=Mathf.Max(tadpoleHead.size.x,tadpoleHead.size.y);
+                var point=tadpoleHead.center-Vector3.up*(span*.07f);
+                float distance=tadpoleHead.extents.z+span*2.45f;
+                portraitCamera.transform.position=point+new Vector3(span*.12f,span*.08f,distance);
+                portraitCamera.transform.LookAt(point);
+            }
             else if(!portraitModel.reforged&&raw=="h00P"&&head){var point=head.position+Vector3.up*.04f;portraitCamera.transform.position=point+new Vector3(0,.02f,Mathf.Max(.8f,portraitModel.ClassicHeight*.65f));portraitCamera.transform.LookAt(point);}
             else if(!portraitModel.reforged&&raw=="h018"&&head) {
                 var point=head.position+Vector3.up*.08f;portraitCamera.transform.position=point+new Vector3(0,.05f,1.9f);portraitCamera.transform.LookAt(point);
@@ -424,6 +433,13 @@ public sealed partial class PcGame {
                 var point=head?head.position+Vector3.up*height*.025f:bounds.center+Vector3.up*height*.22f;
                 float distance=Mathf.Max(.9f,height*(raw=="hUAv"?.95f:.72f));
                 portraitCamera.transform.position=point+new Vector3(0,height*.015f,distance);portraitCamera.transform.LookAt(point);
+            }
+            else if(builderSelected&&raw=="pBld"&&portraitModel.HeadBounds(out var pepeFace)){
+                float span=Mathf.Max(pepeFace.size.x,pepeFace.size.y);
+                var point=pepeFace.center+Vector3.up*(span*.52f);
+                float distance=Mathf.Max(.9f,pepeFace.extents.z+span*2.65f);
+                portraitCamera.transform.position=point+new Vector3(span*.15f,span*.1f,distance);
+                portraitCamera.transform.LookAt(point);
             }
             else if(builderSelected&&!portraitModel.reforged&&raw=="cBld"){
                 var bounds=portraitModel.BodyBounds();var point=portraitModel.HeadBounds(out var centaurFace)?centaurFace.center:bounds.center+Vector3.up*bounds.size.y*.22f;

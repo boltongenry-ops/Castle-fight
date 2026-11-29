@@ -9,24 +9,165 @@ namespace CastleFight {
 static class PepeRules {
     public static readonly Color ReedGreen = new Color(.37f, .85f, .52f);
     public const string PepeMarkId = "PTmp", PepeShieldId = "PShd", MarkImmunity = "PepeMarkImmunity",
-        LilyImmunity = "PepeLilyImmunity";
+        LilyImmunity = "PepeLilyImmunity", DeathSlime = "PSlm";
+    public const float ShellAspectBonus = .20f;
 }
 
 public sealed partial class HumanMatch {
+    const string PepeCannonLock="pepe_cannon_lock";
+    const string PepeCastleBreach="PCrk";
+    readonly float[] pepeCastleCrackedUntil=new float[2];
+
+    bool PepeAimedShot(Unit unit,Unit target){
+        if(target==null||!unit.abilities.Contains("PAim"))return false;
+        return ++unit.pepeShots%(int)F(Abilities["PAim"],"count",3)==0;
+    }
+
+    bool PepeCrownStrike(Unit unit,Unit target,ref float amount,ref float stun){
+        if(unit.hp<=0||!unit.abilities.Contains("PKng"))return false;
+        var cfg=Abilities["PKng"];
+        if(++unit.pepeCrownHits%(int)F(cfg,"count",4)!=0)return false;
+        amount*=F(cfg,"multiplier",1);
+        stun=Mathf.Max(stun,PepeControlTime(target,cfg));
+        return true;
+    }
+
+    float PepeControlTime(Unit unit,JToken cfg){
+        bool shortControl=Lines[unit.kind].armorType=="hero"||unit.abilities.Any(a=>(string)Abilities[a]?["kind"]=="resistant_skin");
+        return F(cfg,shortControl?"hero_duration":"duration",F(cfg,"duration"));
+    }
+
+    void PepeRoyalRoar(Unit caster,Unit focus){
+        const string id="PRoa";
+        if(!caster.abilities.Contains(id)||!PepeReady(caster.spellTimers,id)||Silenced(caster))return;
+        var cfg=Abilities[id];
+        float radius=F(cfg,"area");
+        var aim=(focus.position-caster.position).normalized;
+        var targets=PepeInRange(caster.position,radius).Where(unit=>PepeGround(unit,caster.team)
+            &&unit.spellResist<1&&(unit==focus||Vector2.Dot((unit.position-caster.position).normalized,aim)>=.5f))
+            .OrderByDescending(unit=>unit==focus).ThenBy(unit=>(unit.position-caster.position).sqrMagnitude)
+            .ThenBy(unit=>unit.id).Take((int)F(cfg,"count")).ToArray();
+        if(targets.Length==0)return;
+        caster.spellTimers[id]=F(cfg,"cd");
+        PulseAt(caster.position,2.3f,ReedGreen,"Царский квак",.95f,"pepe-wc3:stomp",caster.id);
+        foreach(var target in targets){
+            DamageUnit(target,F(cfg,"power"),caster.team,"magic",true,killer:caster);
+            ApplyEffect(target,"PRdb",caster.team);
+        }
+        SpellsCast++;
+    }
+
+    void PepeBloodied(Unit unit,float before){
+        bool reserve=unit.abilities.Contains("PRes");
+        string id=reserve?"PRes":"PRge";
+        if((reserve?unit.pepeReserveUsed:unit.pepeRageUsed)||!unit.abilities.Contains(id))return;
+        var cfg=Abilities[id];
+        float threshold=unit.maxHp*F(cfg,"threshold");
+        if(before<threshold||unit.hp>=threshold)return;
+        if(reserve)unit.pepeReserveUsed=true;else unit.pepeRageUsed=true;
+        ApplyEffect(unit,id);
+        PulseAt(unit.position,1.3f,ReedGreen,(string)cfg["name"],.9f,reserve?"heal_direct":"pepe-wc3:bloodlust",unit.id);
+    }
+
+    void PepeDeathSlime(Unit unit){
+        if(!unit.abilities.Contains(DeathSlime))return;
+        float radius=F(Abilities[DeathSlime],"area");
+        foreach(var enemy in PepeInRange(unit.position,radius)){
+            if(enemy.team==unit.team||enemy.hp<=0||Flying(enemy)||CorruptedAirborne(enemy)||
+                Invulnerable(enemy)||enemy.spellResist>=1)continue;
+            ApplyEffect(enemy,DeathSlime,unit.team);
+        }
+        PulseAt(unit.position,radius,ReedGreen,"Болотная слизь",.85f,"pepe:"+DeathSlime);
+    }
+
+    void PepeSpikes(Unit victim,Unit attacker,float dealt,Weapon weapon){
+        if(dealt<=0||weapon.type!="normal"||attacker==null||attacker.hp<=0||!victim.abilities.Contains("PSpk"))return;
+        var cfg=Abilities["PSpk"];
+        DamageUnit(attacker,Mathf.Min(F(cfg,"cap"),dealt*F(cfg,"power")),victim.team,"magic",true,killer:victim);
+        PulseAt(victim.position,1.0f,ReedGreen,"",.65f,"pepe-wc3:defend",victim.id);
+    }
+
+    float PepeBreachArmor(Hut hut)=>hut.pepeBreachUntil>Elapsed
+        ?F(Abilities[PepeCastleBreach],"armor"):0;
+    float PepeCastleBreachArmor(int side)=>pepeCastleCrackedUntil[side]>Elapsed
+        ?F(Abilities[PepeCastleBreach],"castle_armor"):0;
+
+    void PepeNewArtilleryImpact(Shot shot,Hut structure,float structureBefore,Unit victim,float unitBefore){
+        Vector2 center=shot.end;
+        var skills=Lines[shot.line].stats["abilities"];
+        var cfg=Abilities[PepeCastleBreach];
+        if(shot.target==-1&&structureBefore>CastleHp[1-shot.team]&&CastleHp[1-shot.team]>0){
+            pepeCastleCrackedUntil[1-shot.team]=Elapsed+F(cfg,"duration");
+            PulseAt(center,1.6f,Color.yellow,"Пролом",.75f,"pepe-wc3:stomp");
+        } else if(structure!=null&&structure.team!=shot.team&&structure.hp>0&&structure.hp<structureBefore){
+            structure.pepeBreachUntil=Elapsed+F(cfg,"duration");
+            PulseAt(center,1.3f,Color.yellow,"Пролом",.75f,"pepe-wc3:stomp");
+        }
+        if(victim==null||victim.hp<=0||victim.hp>=unitBefore||!PepeGround(victim,shot.team)
+            ||(victim.position-shot.end).sqrMagnitude>shot.weapon.full*shot.weapon.full
+            ||!skills.Any(skill=>(string)skill=="PStn")||!PepeReady(victim.spellTimers,PepeCannonLock))return;
+        var stun=Abilities["PStn"];
+        victim.spellTimers[PepeCannonLock]=F(stun,"cd");
+        victim.stun=Mathf.Max(victim.stun,PepeControlTime(victim,stun));
+        PulseAt(victim.position,1.2f,Color.yellow,"Оглушение",.85f,"pepe-wc3:stun",victim.id);
+    }
+
+    static bool PepeCanCleanse(Effect effect,int team) =>
+        effect.left>0&&effect.sourceTeam!=team&&(bool?)effect.config?["undispellable"]!=true&&
+        (effect.speed<0||effect.haste<0||effect.power<0||effect.armor<0||effect.root||F(effect.config,"dps")>0||
+         (string)effect.config?["kind"] is "debuff" or "poison" or "corruption");
+
+    bool PepeNewCast(Unit sage){
+        string heal=sage.abilities.Contains("PIn2")?"PIn2":sage.abilities.Contains("PInf")?"PInf":null;
+        if(heal==null||Silenced(sage))return false;
+        bool Ready(string id)=>sage.abilities.Contains(id)&&HasSpell(sage,id);
+        IEnumerable<Unit> Allies(JToken cfg)=>PepeInRange(sage.position,F(cfg,"range",F(cfg,"area")))
+            .Where(unit=>unit.team==sage.team&&PepeMainFighter(unit)&&PepeVisible(unit,sage.team));
+        bool Animate(string id,Unit target,string fx){
+            var cfg=Abilities[id];
+            sage.mana-=F(cfg,"mana");
+            sage.spellTimers[id]=F(cfg,"cd");
+            sage.castPause=.35f;
+            sage.pose=sage.finalCastPose="Attack";
+            sage.attackSerial++;
+            SpellsCast++;
+            PulseAt(target.position,1.3f,ReedGreen,"",.9f,fx,target.id);
+            return true;
+        }
+        if(Ready("PRin")){
+            var ally=Allies(Abilities["PRin"]).OrderBy(unit=>unit.hp/unit.maxHp).ThenBy(unit=>unit.id)
+                .FirstOrDefault(unit=>unit.effects.Any(effect=>PepeCanCleanse(effect,sage.team)));
+            if(ally!=null){
+                var effect=ally.effects.First(e=>PepeCanCleanse(e,sage.team));
+                ally.effects.Remove(effect);RefreshNerubVenomFields(ally);
+                return Animate("PRin",ally,"pepe-wc3:naga_purge");
+            }
+        }
+        if(!HasSpell(sage,heal))return false;
+        var healing=Abilities[heal];
+        var wounded=Allies(healing).Where(unit=>Organic(unit)&&unit.maxHp-unit.hp>=F(healing,"minimum")
+             &&!unit.effects.Any(e=>e.left>0&&(e.id=="PInf"||e.id=="PIn2")))
+             .OrderBy(unit=>unit==sage).ThenBy(unit=>unit.hp/unit.maxHp).ThenBy(unit=>unit.id).FirstOrDefault();
+        if(wounded==null)return false;
+        ApplyEffect(wounded,heal,sage.team);
+        Heals++;
+        return Animate(heal,wounded,"heal_direct");
+    }
+
     static bool PepeReady(Dictionary<string,float> timers, string id) =>
         !timers.TryGetValue(id, out float left) || left <= 0;
 
     bool PepeAspect(int team, int side) => Aspects[team] == side &&
         teamBaseBuildings[team].Contains("pB31");
 
-    bool PepeVisible(Unit unit, int team) => !Hidden(unit) && !CorruptedAirborne(unit) &&
-        NightCanDetect(team, unit) && (VisionTest == null || VisionTest(team, unit.position));
+    bool PepeVisible(Unit unit, int team,bool requireVision=true) => !Hidden(unit) && !CorruptedAirborne(unit) &&
+        NightCanDetect(team, unit) && (!requireVision || VisionTest == null || VisionTest(team, unit.position));
 
     bool PepeMainFighter(Unit unit) => unit.hp > 0 && !unit.summoned && !ElementalIllusion(unit) &&
         !Invulnerable(unit) && Lines[unit.kind].Producer && Lines[unit.kind].category != "visual";
 
-    bool PepeGround(Unit unit, int team) => unit.team != team && !Flying(unit) &&
-        PepeMainFighter(unit) && PepeVisible(unit, team);
+    bool PepeGround(Unit unit, int team,bool requireVision=true) => unit.team != team && !Flying(unit) &&
+        PepeMainFighter(unit) && PepeVisible(unit, team, requireVision);
 
     bool PepeHasMark(Unit unit, int team) => unit.effects.Any(effect =>
         effect.id == PepeMarkId && effect.sourceTeam == team && effect.left > 0);
@@ -58,8 +199,20 @@ public sealed partial class HumanMatch {
         PulseAt(unit.position, 1.2f, ReedGreen, "", .65f, "pepe:"+sourceSkill,unit.id);
     }
 
-    float PepeMitigate(Unit victim, float amount, bool spell, int team) {
+    void PepeProtectionFlash(Unit unit,string timer,string effect){
+        if(!PepeReady(unit.spellTimers,timer))return;
+        unit.spellTimers[timer]=1;
+        PulseAt(unit.position,1.2f,ReedGreen,"",.65f,"pepe-wc3:"+effect,unit.id);
+    }
+
+    float PepeMitigate(Unit victim, float amount, bool spell, int team,string attack=null,bool direct=false) {
         if (team == victim.team || amount <= 0 || Abilities[PepeShieldId] == null) return amount;
+        if(!spell&&direct&&attack=="pierce"&&victim.abilities.Contains("PWet")){
+            amount*=1-F(Abilities["PWet"],"power")-(PepeAspect(victim.team,0)?ShellAspectBonus:0);
+            PepeProtectionFlash(victim,"pepe_wet_fx","defend");
+        }
+        if(spell&&attack=="magic"&&victim.abilities.Contains("PSto"))
+            PepeProtectionFlash(victim,"pepe_resist_fx","shield");
         string id = victim.abilities.Contains("PBr1") ? "PBr1" : victim.abilities.Contains("PBr2") ? "PBr2" : null;
         if (!spell && id != null && PepeReady(victim.spellTimers, id)) {
             var cfg = Abilities[id];
@@ -155,6 +308,7 @@ public sealed partial class HumanMatch {
     }
 
     bool PepeTryHeal(Unit sage) {
+        if(PepeNewCast(sage))return true;
         string heal=sage.abilities.Contains("PHe2")?"PHe2":"PHea";
         if (!sage.abilities.Contains(heal) || !PepeReady(sage.spellTimers, heal) || Silenced(sage)) return false;
         var cfg = Abilities[heal];
@@ -181,19 +335,37 @@ public sealed partial class HumanMatch {
         var line = Lines[building.kind];
         if (building.mana < 10 || !line.building.StartsWith("pB", StringComparison.Ordinal) || line.abilities.Length != 1) return;
         string id = line.abilities[0];
-        if (id != "PHrn" && id != "PHr2" && id != "PLil" && id != "PBll") return;
+        if (id != "PHrn" && id != "PHr2" && id != "PLil" && id != "PBll" && id != "PCry" && id != "PCr2") return;
         if (!PepeReady(building.spellTimers, id)) return;
         var cfg = Abilities[id];
         float mana = F(cfg, "mana");
         if (building.mana < mana) return;
-        IEnumerable<Unit> nearby = (bool?)cfg["global"] == true ? Units : PepeInRange(building.position, F(cfg, "area"));
+        bool global = (bool?)cfg["global"] == true;
+        IEnumerable<Unit> candidates = global ? Units : PepeInRange(building.position, F(cfg, "area"));
         int count = (int)F(cfg, "count");
         string name = (string)cfg["name"];
         Vector2 center = building.position;
         switch (id) {
+            case "PCry":
+            case "PCr2":
+                var inspired=candidates.Where(unit=>unit.team==building.team&&PepeMainFighter(unit)
+                    &&PepeVisible(unit,building.team,!global)&&(unit.attackPoseLeft>0||unit.combatTarget>0)
+                    &&!unit.effects.Any(e=>e.group=="pepe_battle_cry"&&e.left>0))
+                    .OrderBy(unit=>(unit.position-building.position).sqrMagnitude)
+                    .ThenBy(unit=>unit.id).Take(count).ToArray();
+                if(inspired.Length==0)return;
+                foreach(var unit in inspired){
+                    ApplyEffect(unit,id,building.team);
+                    if(PepeAspect(building.team,1)){
+                        var effect=unit.effects.Find(e=>e.id==id);
+                        if(effect!=null)effect.lifetime=effect.left=F(cfg,"duration")+1;
+                    }
+                    PulseAt(unit.position,1.05f,ReedGreen,"",.75f,"pepe-wc3:bloodlust",unit.id);
+                }
+                break;
             case "PHrn":
             case "PHr2":
-                var marked = nearby.Where(unit => PepeCanMark(unit, building.team))
+                var marked = candidates.Where(unit => PepeCanMark(unit, building.team))
                     .OrderBy(unit => (unit.position - building.position).sqrMagnitude)
                     .ThenBy(unit => unit.id).Take(count).ToArray();
                 if (marked.Length == 0) return;
@@ -201,26 +373,29 @@ public sealed partial class HumanMatch {
                 break;
             case "PLil":
                 float radius = F(cfg, "radius");
-                bool Eligible(Unit unit) => PepeGround(unit, building.team) && PepeReady(unit.spellTimers, LilyImmunity);
-                var anchors = nearby.Where(Eligible).OrderBy(unit => (unit.position - building.position).sqrMagnitude)
+                bool Eligible(Unit unit) => PepeGround(unit, building.team,!global) &&
+                    (!global || unit.spellResist<1) && PepeReady(unit.spellTimers, LilyImmunity);
+                var anchors = candidates.Where(Eligible).OrderBy(unit => (unit.position - building.position).sqrMagnitude)
                     .ThenBy(unit => unit.id).ToArray();
                 Unit[] slowed = null;
-                foreach (var anchor in anchors) {
+                if(global)slowed=anchors.Take(count).ToArray();
+                else foreach (var anchor in anchors) {
                     var cluster = PepeInRange(anchor.position, radius).Where(Eligible).Take(count).ToArray();
                     if (cluster.Length < 2) continue;
                     slowed = cluster;
                     center = anchor.position;
                     break;
                 }
-                if (slowed == null) return;
+                if (slowed == null || slowed.Length < 2) return;
                 foreach (var unit in slowed) {
                     unit.spellTimers[LilyImmunity] = 6;
                     ApplyEffect(unit, PepeAspect(building.team, 1) ? "PLD2" : "PLDb", building.team);
+                    if(global)PulseAt(unit.position,1.5f,ReedGreen,"",.75f,"pepe-wc3:slow",unit.id);
                 }
                 break;
             case "PBll":
-                var shielded = nearby.Where(unit => unit.team == building.team && PepeMainFighter(unit)
-                    && PepeVisible(unit, building.team) && (unit.attackPoseLeft > 0 || unit.combatTarget > 0)
+                var shielded = candidates.Where(unit => unit.team == building.team && PepeMainFighter(unit)
+                    && PepeVisible(unit, building.team,!global) && (unit.attackPoseLeft > 0 || unit.combatTarget > 0)
                     && PepeShield(unit) == null).OrderBy(unit => unit.hp / unit.maxHp)
                     .ThenBy(unit => unit.id).Take(count).ToArray();
                 if (shielded.Length < 2) return;
@@ -230,7 +405,7 @@ public sealed partial class HumanMatch {
         building.mana -= mana;
         building.spellTimers[id] = F(cfg, "cd");
         SpellsCast++;
-        PulseAt(center, id == "PLil" ? F(cfg,"radius") : 2, ReedGreen, name, .9f,"pepe:"+id);
+        PulseAt(center, id == "PLil" && !global ? F(cfg,"radius") : 2, ReedGreen, name, .9f,"pepe:"+id);
     }
 }
 }

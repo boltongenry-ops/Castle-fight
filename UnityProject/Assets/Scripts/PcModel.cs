@@ -18,7 +18,7 @@ public sealed class PcModel : MonoBehaviour {
             case "bU05": case "bU09": case "bU10": case "bU11": case "bU12": case "bU13": case "bU14": case "pU05": case "pU18": case "nP0G": return 1.4f;
             case "bU06": case "bU08": case "pU03": return 1.22f;
             case "pU04": case "pU17": return 1.8f;
-            case "pU06": return 1.35f;
+            case "pU06": return .50f;
             case "nP07": case "nP08": case "nP0B": case "nP0C": case "cU06": case "cU16": return 1.12f;
             case "cU05": case "cU15": return 1.08f;
             case "o003": case "o00F": return 0.84f;
@@ -108,8 +108,12 @@ public sealed class PcModel : MonoBehaviour {
         }
         return result;
     }
-    Vector3 BoundsVertex(SkinnedMeshRenderer skin,Vector3 point)=>appearanceKey=="pepe"||appearanceKey=="blackhand"||reforged&&godotHeight>0?
-        skin.transform.TransformPoint(point):skin.transform.position+skin.transform.rotation*point;
+    Vector3 BoundsVertex(SkinnedMeshRenderer skin,Vector3 point){
+        // The tadpole's baked vertices already include its imported scale.
+        if(raw!="pU06"&&(appearanceKey=="pepe"||appearanceKey=="blackhand"||reforged&&godotHeight>0))
+            return skin.transform.TransformPoint(point);
+        return skin.transform.position+skin.transform.rotation*point;
+    }
 
     public void Face(Vector2 direction,bool instant=false) {
         if(direction.sqrMagnitude<.001f)return;

@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.50.0";
+    string Version=>MobileContent.Active?Application.version:"0.50.1";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -209,7 +209,8 @@ public sealed partial class PcGame : MonoBehaviour {
         if(HasExpertFinale(ActiveChallengeId))second=HumanMatch.ExpertFinaleCatalog(second,ActiveChallengeFamily);
         bool aspectRound=aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
         match=new HumanMatch(first,startGold,difficulty,-1,-1,second,
-            legacyEpochal:HumanMatch.IsEpochalTrial(ActiveChallengeId)&&!ActiveExpertTrial);
+            legacyEpochal:HumanMatch.IsEpochalTrial(ActiveChallengeId)&&!ActiveExpertTrial,
+            legacyPepe:ActiveChallengeFamily==HumanMatch.QuackTrial);
         if(activeChallenge!=null)match.BeginChallengeRules(activeChallenge);
         if(match.LastProtocol&&AspectCount(matchRace)==2)match.Aspects[0]=Mathf.Clamp((int?)activeChallenge["player_aspect"]??-1,-1,1);
         challengeReward=0;challengeSettled=false;AspectBeginRound(aspectRound);

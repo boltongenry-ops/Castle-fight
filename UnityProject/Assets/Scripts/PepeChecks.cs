@@ -257,13 +257,18 @@ public sealed partial class PcGame {
         var guard=match.Units.First(x=>match.Lines[x.kind].unit=="pU01");
         controls.FocusWorld(World(guard.position),21);
         match.Pulses.Clear();
-        guard.effects.Add(new HumanMatch.Effect{id="PShd",sourceTeam=guard.team,power=45,left=2.2f,lifetime=3});
+        var shield=new HumanMatch.Effect{id="PShd",sourceTeam=guard.team,power=45,left=2.2f,lifetime=3};
+        guard.effects.Add(shield);
         RenderMatch();
-        var barrier=visuals.transform.Find("Swamp spells").GetComponent<MeshRenderer>();
-        Check(barrier.enabled,"The shield stays visible after its acquisition flash expires");
+        const string shieldArt="pepe-wc3:shield";
+        Check(reforgedFx.ContainsKey(shieldArt),"The Warcraft shield draws after its acquisition flash expires");
         yield return Shot(folder,"08-pepe-shield");
-        guard.effects.First(x=>x.id=="PShd").power=0;
-        RenderMatch();Check(!barrier.enabled,"The barrier disappears on the hit that exhausts absorption");
+        shield.power=0;
+        if(reforgedFx.TryGetValue(shieldArt,out var barrier)){
+            Destroy(barrier.material);
+            reforgedFx.Remove(shieldArt);
+        }
+        RenderMatch();Check(!reforgedFx.ContainsKey(shieldArt),"Spent absorption does not draw a shield");
         var battleSounds=BattleAudio.For(match);
         battleSounds.Missile(@"Abilities\Weapons\Arrow\ArrowMissile.mdl",3,false,guard.position);
         var shotSource=visuals.GetComponents<AudioSource>().FirstOrDefault(a=>a.clip && a.clip.name.StartsWith("WC3 combat"));

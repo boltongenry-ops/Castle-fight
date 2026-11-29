@@ -237,7 +237,7 @@ public sealed partial class HumanMatch {
         using(var snapshot035_9=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_9)if(h.team!=fire.team&&h.paid&&h.hp>0&&Vector2.Distance(h.position,fire.center)<=radius)DamageHut(h,amount,"magic",fire.team,true,sourceId:fire.sourceId);
         if(Vector2.Distance(BattleCastlePosition(1-fire.team),fire.center)<=radius)DamageCastle(1-fire.team,amount,"magic",true,fire.sourceId);
     }
-    public float BuildingArmor(Hut h)=>F(Lines[h.kind].buildingStats,"armor")-h.dragonArmorRank*2+MechBuildingArmor(h)+(TeamHuman[h.team]&&Aspects[h.team]==0&&Lines[h.kind].building=="h006"?2:0);
+    public float BuildingArmor(Hut h)=>F(Lines[h.kind].buildingStats,"armor")-h.dragonArmorRank*2+PepeBreachArmor(h)+MechBuildingArmor(h)+(TeamHuman[h.team]&&Aspects[h.team]==0&&Lines[h.kind].building=="h006"?2:0);
     void TickAspects(float dt) {
         aspectAge+=dt;if(aspectAge<.5)return;float step=(float)Math.Min(1,aspectAge);aspectAge=0;
         for(int team=0;team<2;team++)if(TeamHuman[team]&&Aspects[team]==1) {

@@ -92,29 +92,6 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
         var center=Vector3.up*(.22f+age*.7f);
         for(int i=0;i<7;i++){float a=i*.8976f;Petal(center,center+Rad(a)*(.42f+.40f*age)+Vector3.up*(.54f-.30f*age),Rad(a+1.57f)*.18f,Pink,Pearl);}
     }
-    public void Shield(Vector3 feet,float height,float time,int id) {
-        if(!mesh)return;
-        origin=transform.InverseTransformPoint(feet);radius=1;
-        opacity=.85f;phase=time*.9f+id;
-        float width=height*.46f;
-        const int slices=18;
-        for (int i=0;i<slices;i++) {
-            float a=i*2*Mathf.PI/slices;
-            var side=Rad(a);var next=Rad(a+2*Mathf.PI/slices);
-            int left=Vertex(side*width*.68f+Vector3.up*height*.13f,Water,.12f);
-            int right=Vertex(next*width*.68f+Vector3.up*height*.13f,Water,.12f);
-            int upper=Vertex(side*width+Vector3.up*height*.62f,Mint,.22f);
-            int end=Vertex(next*width+Vector3.up*height*.62f,Mint,.22f);
-            int cap=Vertex(Vector3.up*height*1.09f,Water,.05f);
-            Tri(left,right,upper);Tri(upper,right,end);Tri(upper,end,cap);
-        }
-        Wave(width*.78f,height*.20f,width*.07f,Mint);
-        for(int i=0;i<3;i++){
-            var dir=Rad(phase+i*2*Mathf.PI/3);var tangent=Vector3.Cross(dir,Vector3.up);
-            var crest=dir*width+Vector3.up*height*.67f;
-            Petal(crest+Vector3.up*height*.16f,crest-Vector3.up*height*.18f,tangent*width*.24f,Water,Mint);
-        }
-    }
     public bool Paint(string id,Vector3 point,float size,float progress,int seed){
         if(!mesh)return false;
         origin=transform.InverseTransformPoint(point+Vector3.up*.16f);radius=Mathf.Max(.65f,size);
@@ -126,6 +103,16 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
                 for(int i=0;i<leaves;i++)Lily(phase+i*2*Mathf.PI/leaves,.22f+.13f*age,Leaf);
                 Wave(.35f+.6f*age,.03f,.10f,Water);break;
             case "pepe:PGSh":case "pepe:PShd":Shell(7,Mint);break;
+            case "pepe:"+PepeRules.DeathSlime:
+                Wave(.2f+.8f*age,.04f,.16f,Leaf);
+                for(int i=0;i<10;i++){
+                    float angle=phase+i*.6283f;
+                    var dir=Rad(angle);
+                    float reach=(.25f+.72f*age)*(i%2==0?1:.66f);
+                    var splash=dir*reach+Vector3.up*(.025f+.36f*Mathf.Sin(age*Mathf.PI));
+                    Petal(splash-dir*.11f,splash+dir*.05f,Rad(angle+Mathf.PI*.5f)*.05f,Leaf,Mint);
+                }
+                break;
             case "pepe:PBr1": case "pepe:PBr2":Shell(id=="pepe:PBr1"?4:6,Gold);Reeds(3,false);break;
             case "pepe:PAr1":case "pepe:PAr2":Reeds(id=="pepe:PAr1"?3:5,id=="pepe:PAr2");break;
             case "pepe:PSg1":case "pepe:PSg2":
@@ -166,23 +153,79 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
     }
 }
 public sealed partial class PcGame {
+    static bool HasPepeSlowArt(string id)=>id is "PLDb" or "PLD2" or "PBel" or "PRdb" or "PWng" or "PSl1" or "PSl2" or "PQDb" or PepeRules.DeathSlime;
+    static bool HasPepeHasteArt(string id)=>id is "PCry" or "PCr2" or "PRge";
+
+    bool DrawPepeWarcraftFx(string name,Vector3 point,float age,float scale=1,bool repeat=false){
+        string key="pepe-wc3:"+name;
+        if(!reforgedFx.TryGetValue(key,out var cached)){
+            var texture=PepeContent.Load<Texture2D>("Pepe/ClassicFx/"+name);
+            var config=PepeContent.Load<TextAsset>("Pepe/ClassicFx/"+name+"-config");
+            var shader=PepeContent.Load<Shader>("Pepe/ClassicFx/WarcraftEffect");
+            if(!texture||!config||!shader)return false;
+            var art=JsonUtility.FromJson<FxInfo>(config.text);
+            if(art==null||art.Columns<1||art.Rows<1||!art.Static&&art.Duration<=0)return false;
+            var material=new Material(shader){mainTexture=texture};
+            material.SetFloat("_DstBlend",art.Additive?(float)BlendMode.One:(float)BlendMode.OneMinusSrcAlpha);
+            cached=new FxArt{info=art,texture=texture,material=material};
+            reforgedFx.Add(key,cached);
+            EnsureReforgedFxQuad();
+        }
+        DrawRefFx(key,point,repeat&&!cached.info.Loops&&!cached.info.Static?Mathf.Repeat(age,cached.info.Duration):age,scale);
+        return true;
+    }
+
     void RenderPepeSkills(){
         visuals.TryGetComponent<PepeSkillFx>(out var batch);
         if(batch)batch.Begin();
         foreach(var p in match.Pulses){
-            if(p.fx==null||!(p.fx.StartsWith("pepe:",System.StringComparison.Ordinal)||p.fx.StartsWith("jade:",System.StringComparison.Ordinal)||p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)||p.fx.StartsWith("blackhand:",System.StringComparison.Ordinal))||!ShowPulse036(p))continue;
-            if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
+            if(p.fx==null)continue;
+            bool warcraft=p.fx.StartsWith("pepe-wc3:",System.StringComparison.Ordinal);
+            if(!warcraft&&!(p.fx.StartsWith("pepe:",System.StringComparison.Ordinal)||p.fx.StartsWith("jade:",System.StringComparison.Ordinal)||p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)||p.fx.StartsWith("blackhand:",System.StringComparison.Ordinal)))continue;
+            if(!ShowPulse036(p))continue;
+            if(p.visualUnitId>0&&(p.fx is "pepe:PGSh" or "pepe:PShd" or "pepe:PBll" or "pepe-wc3:slow" or "pepe-wc3:bloodlust")){
+                // The active status below already draws the effect on the unit.
+                Art036.rendered.Add(p.id);
+                continue;
+            }
+            if(warcraft){
+                string art=p.fx.Substring("pepe-wc3:".Length);
+                var worldPoint=World(p.position);
+                if(p.visualUnitId>0&&units.TryGetValue(p.visualUnitId,out var actor)&&actor){
+                    worldPoint=actor.transform.position;
+                    var fighter=match.VisualUnit036(p.visualUnitId);
+                    if(fighter!=null&&art=="stun")worldPoint=EffectAnchor(fighter,actor,0);
+                }
+                if(DrawPepeWarcraftFx(art,worldPoint,p.age))Art036.rendered.Add(p.id);
+                continue;
+            }
             var center=World(p.position);
             if(p.visualUnitId>0&&units.TryGetValue(p.visualUnitId,out var unit)&&unit)
                 center=unit.transform.position;
+            if(p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)&&DrawCentaurPulse(p,center)){
+                Art036.rendered.Add(p.id);
+                continue;
+            }
+            if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
             if(batch.Paint(p.fx,center,p.radius,p.age/p.duration,p.id))Art036.rendered.Add(p.id);
         }
         foreach(var fighter in match.Units){
-            if(fighter.hp<=0||fighter.effects.Count==0||
+            if(fighter.hp<=0||fighter.effects.Count==0&&!fighter.abilities.Contains("CT05")||
                !units.TryGetValue(fighter.id,out var view)||!ShowUnitArt036(fighter,view))continue;
             HumanMatch.Effect status=null, wound=null;
+            bool slowed=false, hastened=false, centaurArmor=false;
+            float age=match.Elapsed+(fighter.id%19)*.037f;
+            var feet=view.transform.position;
+            if(fighter.abilities.Contains("CT05"))DrawPepeWarcraftFx("drums",feet,age,.64f);
             foreach(var effect in fighter.effects){
                 if(effect.left<=0)continue;
+                if(effect.id?.StartsWith("CT",System.StringComparison.Ordinal)==true)DrawCentaurStatus(effect,feet,age);
+                centaurArmor|=effect.id is "CT09" or "CT13";
+                if(effect.id is "PVnm" or "PVn2")DrawPepeWarcraftFx("poison",EffectAnchor(fighter,view,4),age);
+                else if(effect.id==PepeRules.DeathSlime)DrawPepeWarcraftFx("poison",view.transform.position,age,.8f);
+                else if(effect.id is "PInf" or "PIn2" or "PRes")DrawPepeWarcraftFx("heal",view.transform.position,age);
+                slowed|=HasPepeSlowArt(effect.id);
+                hastened|=HasPepeHasteArt(effect.id);
                 if(effect.id=="BHSl"){
                     if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
                     batch.RavenSmoke(view.transform.position,effect.left,fighter.id);
@@ -191,6 +234,9 @@ public sealed partial class PcGame {
                 if(effect.id=="BHW2" || effect.id=="BHW1" && wound==null)wound=effect;
                 else if(status==null && effect.id!="BHW1" && BlackHand.IsStatus(effect.id))status=effect;
             }
+            if(centaurArmor)DrawPepeWarcraftFx("shield",feet,age,.76f);
+            if(slowed)DrawPepeWarcraftFx("slow",view.transform.position,age);
+            if(hastened)DrawPepeWarcraftFx("bloodlust",EffectAnchor(fighter,view,0),age);
             if(wound!=null){
                 if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
                 float bodyHeight=view.godotHeight>0?view.godotHeight:Mathf.Clamp(1.8f+Mathf.Sqrt(fighter.maxHp)*.025f,2.1f,3.7f);
@@ -200,10 +246,10 @@ public sealed partial class PcGame {
                 if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
                 batch.BlackHandStatus(view.transform.position,status.id,Time.time,fighter.id);
             }
-            if(match.PepeShield(fighter)==null)continue;
-            if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
-            float height=view.godotHeight>0?view.godotHeight:Mathf.Clamp(1.8f+Mathf.Sqrt(fighter.maxHp)*.025f,2.1f,3.7f);
-            batch.Shield(view.transform.position,height,Time.time,fighter.id);
+            if(match.PepeShield(fighter)!=null){
+                float height=view.godotHeight>0?view.godotHeight:Mathf.Clamp(1.8f+Mathf.Sqrt(fighter.maxHp)*.025f,2.1f,3.7f);
+                DrawPepeWarcraftFx("shield",view.transform.position,age,Mathf.Clamp(height/2.5f,.65f,2.2f));
+            }
         }
         if(batch)batch.Finish();
     }

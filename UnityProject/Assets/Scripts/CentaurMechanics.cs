@@ -5,6 +5,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class HumanMatch {
     const string CentaurReserve="CTCR";
+    internal const string CentaurSeniorHarpoon="CT28", CentaurSeniorNet="CT29";
     static readonly Newtonsoft.Json.Linq.JObject SpareCharge=new Newtonsoft.Json.Linq.JObject{
         ["id"]=CentaurReserve,["name"]="Запасной натиск",["kind"]="buff",["duration"]=48
     };
@@ -46,10 +47,14 @@ public sealed partial class HumanMatch {
     }
     void CentaurAfterWeapon(Unit source,Unit target,float dealt){
         CentaurCombatHit(source,target,dealt);
-        if(source==null||target==null||dealt<=0||source.hp<=0||target.hp<=0||!source.abilities.Contains("CT03")||!Flying(target)||target.spellResist>=1||Invulnerable(target)||!NightCanDetect(source.team,target))return;
-        if(source.spellTimers.TryGetValue("CT03",out float left)&&left>0)return;
-        source.spellTimers["CT03"]=8;if(NagaShieldBlock(target))return;
-        ApplyEffect(target,"CT12",source.team);CentaurNets++;PulseAt(target.position,1.3f,Color.yellow,"Гарпун",.5f,"steppe:harpoon");
+        if(source==null||target==null||dealt<=0||source.hp<=0||target.hp<=0||!Flying(target)||target.spellResist>=1||Invulnerable(target)||!NightCanDetect(source.team,target))return;
+        bool senior=source.abilities.Contains(CentaurSeniorHarpoon);
+        string skill=senior?CentaurSeniorHarpoon:"CT03";
+        if(!source.abilities.Contains(skill)||!CentaurReady(source,skill))return;
+        source.spellTimers[skill]=F(Abilities[skill],"cd",8);
+        if(NagaShieldBlock(target))return;
+        ApplyEffect(target,senior?CentaurSeniorNet:"CT12",source.team);CentaurNets++;
+        PulseAt(target.position,1.3f,Color.yellow,senior?"Усиленный гарпун":"Гарпун",.5f,"steppe:harpoon",target.id);
     }
     float CentaurMissChance(Unit source,Weapon weapon)=>weapon.type=="normal"?Mathf.Clamp01(source.effects.Where(e=>e.left>0&&e.id!="CT11").Sum(e=>F(e.config,"miss"))):MissChance(source);
     void TickCentaur(float dt){
@@ -61,8 +66,9 @@ public sealed partial class HumanMatch {
             if(h.spellTimers.TryGetValue("CT15",out float after)&&after>0||h.mana<45)continue;
             var victim=Units.Where(u=>u.team!=h.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&Vector2.Distance(u.position,h.position)<=30).OrderBy(u=>(u.position-h.position).sqrMagnitude).FirstOrDefault();
             if(victim==null)continue;h.mana-=45;h.spellTimers["CT15"]=12;
-            CentaurSands.Add(new CentaurSand{team=h.team,rank=Lines[h.kind].building=="c01B"?2:1,point=victim.position});if(CentaurSands.Count>64)CentaurSands.RemoveAt(0);CentaurSandCasts++;
-            PulseAt(victim.position,6,new Color(.68f,.48f,.19f),"Зыбучие пески",6,"steppe:sand");
+            bool deep=Lines[h.kind].building=="c01B";
+            CentaurSands.Add(new CentaurSand{team=h.team,rank=deep?2:1,point=victim.position});if(CentaurSands.Count>64)CentaurSands.RemoveAt(0);CentaurSandCasts++;
+            PulseAt(victim.position,6,new Color(.68f,.48f,.19f),deep?"Глубокие пески":"Зыбучие пески",6,deep?"steppe:deep-sand":"steppe:quicksand");
         }
         var sandBurns=new HashSet<int>();
         foreach(var sand in CentaurSands.Where(s=>s.rank==2))foreach(var victim in Units.Where(u=>u.team!=sand.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&Vector2.Distance(sand.point,u.position)<=6).OrderBy(u=>(u.position-sand.point).sqrMagnitude).Take((int)F(Abilities["CT15"],"legendary_count",8)))sandBurns.Add(victim.id);
@@ -82,12 +88,12 @@ public sealed partial class HumanMatch {
             if(witch.spellTimers.TryGetValue("CT04",out float left)&&left>0)continue;
             var target=Units.Where(v=>CentaurVisible(witch,v)&&v.spellResist<1&&Lines[v.kind].weapons.Any(w=>w.type!="normal")&&Vector2.Distance(v.position,witch.position)<=18).OrderBy(v=>(v.position-witch.position).sqrMagnitude).FirstOrDefault();
             if(target==null)continue;witch.mana-=35;witch.spellTimers["CT04"]=10;witch.castPause=.5f;
-            CentaurClouds.Add(new CentaurCloud{team=witch.team,point=target.position});if(CentaurClouds.Count>32)CentaurClouds.RemoveAt(0);CentaurCasts++;PulseAt(target.position,6,new Color(.78f,.62f,.32f),"Песчаная завеса",5,"steppe:sand");
+            CentaurClouds.Add(new CentaurCloud{team=witch.team,point=target.position});if(CentaurClouds.Count>32)CentaurClouds.RemoveAt(0);CentaurCasts++;PulseAt(target.position,6,new Color(.78f,.62f,.32f),"Песчаная завеса",5,"steppe:veil");
         }
         foreach(var u in Units)if(u.hp>0&&u.spellResist<1&&!Invulnerable(u)&&Lines[u.kind].weapons.Any(w=>w.type!="normal")&&CentaurClouds.Any(c=>c.team!=u.team&&Vector2.Distance(c.point,u.position)<=6))ApplyEffect(u,"CT11",1-u.team);
         if(centaurHealing<=0){centaurHealing=2;for(int team=0;team<2;team++)if(IsCentaur(team)){
             var supplies=Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].building=="c009").ToArray();
-            foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&InsideBase(team,v.position)).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;}
+            foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&InsideBase(team,v.position)).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;PulseAt(u.position,1,Color.green,"",.6f,"steppe:heal",u.id);}
             if(F(Abilities["CT06"],"reserve_duration")>0)foreach(var wagon in supplies)RestockCentaurCharge(wagon);
         }}
     }
@@ -101,7 +107,7 @@ public sealed partial class HumanMatch {
         if(riders.Length==0)return;
         foreach(var rider in riders)ApplyEffectData(rider,SpareCharge,wagon.team);
         wagon.spellTimers[ability]=F(Abilities[ability],"cd",16);
-        PulseAt(wagon.position,3,new Color(.93f,.69f,.28f),"Запасной натиск",.62f,"steppe:charge");
+        PulseAt(wagon.position,3,new Color(.93f,.69f,.28f),"Запасной натиск",.8f,"steppe:supplies");
     }
 }
 }

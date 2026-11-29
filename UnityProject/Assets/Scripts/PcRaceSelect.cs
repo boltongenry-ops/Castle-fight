@@ -28,7 +28,7 @@ public sealed partial class PcGame {
         "Панцирный передний ряд, паутина против летунов и разъедающий яд. Хранители лечат рой, матриарх укрепляет строй.",
         "Выдержка, очищающие настои и хмельная магия. Монахи поддерживают передний ряд, а три духа меняют ход сражения.",
         "Лагеря автоматически выпускают кентавров. После разгона они усиливают первый удар. Тотемы замедляют врагов, барабанщицы поддерживают армию, а обоз лечит раненых. Новая раса: пока доступна в игре с ботом. Модели: Maximal, Ujimasa Hojo, Mephestrial и Filip95; иконки: Villagerino.",
-        "Лучники помечают врагов Ряской, латники получают щит за удар по метке. Стрекозы атакуют с воздуха, баллисты замедляют группу, знахари лечат бойцов.","Пехота удерживает строй. Палачи добивают раненых, чернокнижники карают быстрых стрелков, камнемёты обстреливают площадь."};
+        "Латники прикрывают передовую, лучники сдерживают вражеский воздух. Стрекозы отравляют врагов, катапульты пробивают броню построек, знахари лечат и очищают бойцов.","Пехота удерживает строй. Палачи добивают раненых, чернокнижники карают быстрых стрелков, камнемёты обстреливают площадь."};
     // Unity race index (0 humans, 1 orcs, 2 naga, 3 nature) where the race is staged.
     static readonly int[] AllRaceUnity={4,11,8,0,1,2,5,10,7,6,3,9,12,13,14,15,PepeContent.Race,BlackHand.Race};
     int matchMode;bool aspectsOn;Vector2 raceLoreScroll,raceRulesScroll;
@@ -47,12 +47,22 @@ public sealed partial class PcGame {
         if(raceAspects[race]!=null)return raceAspects[race];
         try {
             string text=RaceCatalog(race);
-            raceAspects[race]=text==null?new JArray():(JArray)(JObject.Parse(text)["aspects"]??new JArray());
+            var data=text==null?null:JObject.Parse(text);
+            raceAspects[race]=(JArray)(data?["aspects"]??new JArray());
+            if(race==PepeContent.Race&&data?["abilities"]?["PWet"]!=null)
+                AuthoredRaceBalance.ApplyPepeAspects(raceAspects[race]);
         } catch(Exception error) {Debug.LogWarning("Aspect catalog: "+error.Message);raceAspects[race]=new JArray();}
         return raceAspects[race];
     }
     int AspectCount(int race)=>AspectOptions(race)?.Count??0;
-    string AspectField(int race,int index,string field)=>index>=0&&index<AspectCount(race)?(string)AspectOptions(race)[index][field]??"":"";
+    string AspectField(int race,int index,string field){
+        if(index<0||index>=AspectCount(race))return "";
+        var aspect=AspectOptions(race)[index];
+        bool legacy=HumanMatch.IsEpochalTrial(ActiveChallengeId)&&(!ActiveExpertTrial||ActiveChallengeFamily==HumanMatch.QuackTrial);
+        if(race==PepeContent.Race&&field=="description"&&legacy)
+            return (string)(aspect["legacyDescription"]??aspect[field])??"";
+        return (string)aspect[field]??"";
+    }
     string AspectId(int race,int index)=>AspectField(race,index,"id");
     Texture2D AspectIcon(int race,int index) {
         if(race==BlackHand.Race&&index>=0&&index<2)return BlackHandUi.Aspect(index);
