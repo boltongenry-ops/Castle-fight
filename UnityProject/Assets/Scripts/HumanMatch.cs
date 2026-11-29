@@ -31,7 +31,7 @@ public sealed partial class HumanMatch {
     }
     public sealed class Builder {
         public int team;public Vector2 position,previous,goal,direction=Vector2.right;public string pose="Stand";public bool repairing;
-        public int repairBuilding=-1;
+        public int repairBuilding=-1,repairUnit=-1;
         public readonly List<int> jobs=new List<int>();
     }
     public sealed class Effect {
@@ -291,9 +291,18 @@ public sealed partial class HumanMatch {
         StartRepair(Builders[team],hutId);
         return true;
     }
-    void StartRepair(Builder builder,int hutId){
+    public bool CanRepairUnit(int team,Unit unit)=>ValidOwner(team)&&TeamMech[team]&&unit!=null&&unit.hp>0&&
+        unit.hp<unit.maxHp-.001f&&SameSide(team,unit.team)&&InsideBase(team,unit.position)&&
+        !Organic(unit)&&!Hidden(unit)&&!Invulnerable(unit)&&mechRepairValues?[Lines[unit.kind].unit]!=null;
+    public bool RepairUnit(int team,int id){
+        if(Finished||id<=0||!CanRepairUnit(team,FindUnit(id)))return false;
+        StartRepair(Builders[team],-1,id);
+        return true;
+    }
+    void StartRepair(Builder builder,int hutId,int unitId=-1){
         MoveBuilder(builder.team,builder.position);
         builder.repairBuilding=hutId;
+        builder.repairUnit=unitId;
         builder.repairing=true;
     }
     public bool Blink(int team,Vector2 p){if(Finished||!ValidOwner(team)||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,"blinkout");if(!InsideBase(team,p))p=new Vector2(SideOf(team)==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,"blinkin");return true;}
@@ -304,13 +313,21 @@ public sealed partial class HumanMatch {
     void TickBuilder(Builder b,float dt) {
         b.previous=b.position;Hut hut=null;while(b.jobs.Count>0){hut=Huts.FirstOrDefault(h=>h.id==b.jobs[0]&&!h.paid);if(hut!=null)break;b.jobs.RemoveAt(0);}
         Vector2 destination=hut!=null?hut.position+new Vector2(0,-Mathf.Sign(hut.position.y)*2.4f):b.goal;
-        Hut repair=null;
+        Hut repair=null;Unit machine=null;
         if(b.repairing&&b.repairBuilding>0){
             repair=Huts.FirstOrDefault(h=>h.id==b.repairBuilding);
             if(CanRepairBuilding(b.team,repair))destination=repair.position+new Vector2(0,-Mathf.Sign(repair.position.y)*2.4f);
             else{b.repairing=false;b.repairBuilding=-1;repair=null;destination=b.goal=b.position;}
         }
-        if(b.repairing&&repair==null){
+        if(b.repairing&&b.repairUnit>0){
+            machine=FindUnit(b.repairUnit);
+            if(CanRepairUnit(b.team,machine)){
+                var offset=b.position-machine.position;
+                float reach=F(Abilities["Ahrp"],"range",50f/30);
+                destination=offset.sqrMagnitude<=reach*reach?b.position:machine.position+offset.normalized*(reach*.8f);
+            }else{b.repairing=false;b.repairUnit=-1;machine=null;destination=b.goal=b.position;}
+        }
+        if(b.repairing&&repair==null&&machine==null){
             var point=CastlePosition(b.team);
             var d=b.position-point;
             destination=point+(d.sqrMagnitude>.01f?d.normalized:Vector2.right)*6.7f;
@@ -319,8 +336,14 @@ public sealed partial class HumanMatch {
         else if(hut!=null){hut.started=true;hut.buildLeft=Mathf.Max(0,hut.buildLeft-dt);b.pose="Stand Work";b.direction=(hut.position-b.position).normalized;if(hut.buildLeft<=0){var l=Lines[hut.kind];Gold[b.team]-=GoldPrice(b.team,hut.kind);Wood[b.team]+=l.woodReward-l.woodCost;hut.paid=true;hut.income=l.cost*l.incomeRate;hut.mana=F(l.buildingStats,"start_mana");b.jobs.RemoveAt(0);b.goal=b.position;}}
         else if(b.repairing){
             b.pose="Stand Work";
-            b.direction=((repair?.position??CastlePosition(b.team))-b.position).normalized;
-            if(repair!=null){
+            b.direction=((machine?.position??repair?.position??CastlePosition(b.team))-b.position).normalized;
+            if(machine!=null){
+                var raw=Lines[machine.kind].unit;
+                var speed=F(mechRepairValues[raw],"seconds")*F(Abilities["Ahrp"]?["fields"],"Rep2",1.5f);
+                float healed=PayMechRepair(b.team,raw,machine.maxHp,Mathf.Min(machine.maxHp-machine.hp,machine.maxHp/Mathf.Max(1,speed)*dt));
+                machine.hp=Mathf.Min(machine.maxHp,machine.hp+healed);
+                if(healed<=0||machine.hp>=machine.maxHp-.001f){b.repairing=false;b.repairUnit=-1;b.goal=b.position;}
+            }else if(repair!=null){
                 repair.hp=Mathf.Min(repair.maxHp,repair.hp+WorkerRepairRate*dt);
                 if(repair.hp>=repair.maxHp){
                     b.repairing=false;b.repairBuilding=-1;b.goal=b.position;

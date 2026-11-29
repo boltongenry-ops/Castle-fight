@@ -12,9 +12,18 @@ public sealed class PcServerReplica {
     readonly int slot;
     readonly int[] owners;
     readonly Func<int,string,int> unitKind;
+    sealed class ActorMotion {
+        public readonly ProjectileMotion Samples=new ProjectileMotion();
+        public Vector2 Last;
+        public int Frame;
+    }
+    readonly Dictionary<int,ActorMotion> actorMotion=new Dictionary<int,ActorMotion>();
+    readonly List<int> expiredMotion=new List<int>();
+    int motionFrame;
     public int UnknownUnits { get; private set; }
     public int UnknownBuildings { get; private set; }
     public bool SupportsBuildingRepair { get; private set; }
+    public bool SupportsUnitRepair { get; private set; }
     public PcServerReplica(HumanMatch world,int slot,Func<int,string,int> unitKind,int[] owners=null) {
         this.world=world??throw new ArgumentNullException(nameof(world));
         if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
@@ -31,10 +40,26 @@ public sealed class PcServerReplica {
     static float Part(JToken row,string key,int index,float fallback=0)=>row[key] is JArray a&&a.Count>index?Number(a[index],fallback):fallback;
     static string Pose(JToken row)=>row["a"] is JArray a&&a.Count>0?((string)a[0]??"Stand"):"Stand";
     static int Serial(JToken row)=>row["a"] is JArray a&&a.Count>3?((int?)a[3]??0):0;
-    public void Apply(JObject snapshot) {
+    public Vector2 ActorPosition(int id,Vector2 fallback,float renderTime){
+        if(!actorMotion.TryGetValue(id,out var track))return fallback;
+        var point=track.Samples.Sample(renderTime).position;
+        return new Vector2(point.x,point.z);
+    }
+    void RecordActor(int id,Vector2 position,float stamp){
+        if(!actorMotion.TryGetValue(id,out var track)||stamp-track.Samples.LastTime>.6f||
+            (track.Last-position).sqrMagnitude>16*16){
+            actorMotion[id]=track=new ActorMotion();
+        }
+        track.Samples.Push(new Vector3(position.x,0,position.y),Quaternion.identity,stamp);
+        track.Frame=motionFrame;
+        track.Last=position;
+    }
+    public void Apply(JObject snapshot,bool recordMotion=false) {
         if(!(snapshot?["units"] is JArray actors)||!(snapshot["huts"] is JArray structures)||!(snapshot["banks"] is JArray banks)||banks.Count!=2||!(snapshot["castles"] is JArray castles)||castles.Count!=2)
             throw new FormatException("Incomplete server snapshot");
         if(actors.Count>4096||structures.Count>2048)throw new FormatException("Server snapshot exceeds entity limits");
+        float stamp=Number(snapshot["elapsed"]);
+        if(recordMotion)motionFrame++;
         var nextUnits=new List<HumanMatch.Unit>();var nextHuts=new List<HumanMatch.Hut>();
         var previous=world.Units.ToDictionary(x=>x.id);int unknownUnits=0,unknownBuildings=0;
         foreach(JObject row in actors.OfType<JObject>()) {
@@ -42,10 +67,12 @@ public sealed class PcServerReplica {
             var point=Point(row["p"]);
             string pose=Pose(row);float yaw=Number(row["yaw"]);var direction=new Vector2(Mathf.Sin(yaw)*(slot==1?-1:1),Mathf.Cos(yaw));
             if((bool?)row["builder"]==true) {
+                if(recordMotion)RecordActor(-1-local,point,stamp);
                 var builder=world.Builders[local];builder.previous=builder.position;builder.position=point;builder.direction=direction;builder.pose=pose;builder.repairing=(bool?)row["repair"]??false;
                 builder.repairBuilding=(int?)row["repair_building"]??-1;
+                builder.repairUnit=(int?)row["repair_unit"]??-1;
                 if(row["jobs"] is JArray jobs){builder.jobs.Clear();builder.jobs.AddRange(jobs.Values<int>());}
-                if(local==0)SupportsBuildingRepair=row["repair_building"]!=null;
+                if(local==0){SupportsBuildingRepair=row["repair_building"]!=null;SupportsUnitRepair=row["repair_unit"]!=null;}
                 continue;
             }
             string raw=(string)row["r"]??"";
@@ -53,6 +80,7 @@ public sealed class PcServerReplica {
             if(kind<0||world.Lines[kind].unit!=raw)kind=unitKind(local,raw);
             if(kind<0||kind>=world.Lines.Length){unknownUnits++;continue;}
             int id=(int?)row["id"]??0;if(id<=0)continue;
+            if(recordMotion)RecordActor(id,point,stamp);
             var unit=new HumanMatch.Unit { id=id,team=local,kind=kind,position=point,previous=previous.TryGetValue(id,out var old)?old.position:point,direction=direction,pose=pose,attackSerial=Serial(row),hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),maxMana=Part(row,"m",1),armor=Number(row["armor"]),stun=Number(row["stun"]) };
             if(row["abilities"] is JArray abilities)foreach(var ability in abilities)if(ability.Type==JTokenType.String)unit.abilities.Add((string)ability);
             if(row["auras"] is JArray auras)foreach(var aura in auras)if(aura.Type==JTokenType.String)unit.auraIds.Add((string)aura);
@@ -87,7 +115,7 @@ public sealed class PcServerReplica {
             int team=(int?)row["team"]??-1;if(team<0||team>=world.OwnerCount)continue;int local=Team(team);if(local<0)continue;
             int kind=world.Kind((string)row["line_raw"]??"");
             if(kind<0){unknownBuildings++;continue;}int id=(int?)row["id"]??0;if(id<=0)continue;
-            Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(local==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
+            Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(HumanMatch.SideOf(local)==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
             nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row) });
         }
         world.Units.Clear();world.Units.AddRange(nextUnits);world.Huts.Clear();world.Huts.AddRange(nextHuts);
@@ -101,7 +129,12 @@ public sealed class PcServerReplica {
             if(snapshot["rescue_cd"] is JArray cooldown&&cooldown.Count==2)world.RescueCooldown[local]=Number(cooldown[serverTeam]);
             if(snapshot["kills"] is JArray kills&&kills.Count==2)world.TeamKills[local]=(int?)kills[serverTeam]??0;
         }
-        world.Elapsed=Number(snapshot["elapsed"]);UnknownUnits=unknownUnits;UnknownBuildings=unknownBuildings;
+        if(recordMotion){
+            expiredMotion.Clear();
+            foreach(var pair in actorMotion)if(pair.Value.Frame!=motionFrame)expiredMotion.Add(pair.Key);
+            foreach(int id in expiredMotion)actorMotion.Remove(id);
+        }
+        world.Elapsed=stamp;UnknownUnits=unknownUnits;UnknownBuildings=unknownBuildings;
         if(owners!=null&&snapshot["pulses"] is JArray pulses){
             world.Pulses.Clear();
             foreach(var row in pulses.OfType<JObject>()){
@@ -129,7 +162,7 @@ public sealed class PcServerReplica {
         return Command("build",new JObject { ["raw"]=raw,["point"]=CommandPoint(point),["queued"]=queued });
     }
     public static JObject BuildingAction(string kind,int id,string raw=null) {
-        if(kind!="pause"&&kind!="upgrade"&&kind!="sell"&&kind!="nuke")throw new ArgumentException("Unknown building action",nameof(kind));
+        if(kind is not ("pause" or "upgrade" or "sell" or "nuke" or "repair_building"))throw new ArgumentException("Unknown building action",nameof(kind));
         if(id<=0)throw new ArgumentOutOfRangeException(nameof(id));
         var data=new JObject { ["id"]=id };if(kind=="upgrade"){if(string.IsNullOrEmpty(raw))throw new ArgumentException("Upgrade rawcode is required",nameof(raw));data["raw"]=raw;}return Command(kind,data);
     }

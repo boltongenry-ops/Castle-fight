@@ -48,7 +48,7 @@ public sealed partial class PcGame {
         foreach(int id in groupRings.Keys.Where(id=>!selectedGroup.Contains(id)).ToArray()){if(groupRings[id])Destroy(groupRings[id]);groupRings.Remove(id);}
     }
     void DrawSelectionMarquee(){if(!selectionDragging||!selectionPending)return;var rect=SelectionRect(GuiPoint(selectionStart),GuiPoint(selectionEnd));Fill(rect,new Color(.15f,.8f,.22f,.10f));Border(rect,new Color(.25f,1,.3f),1);}
-    Texture2D GroupIcon(HumanMatch.Unit unit)=>GroupIcon(unit.kind,unit.team==0?matchRace:matchBotRace);
+    Texture2D GroupIcon(HumanMatch.Unit unit)=>GroupIcon(unit.kind,BattleOwnerRace(unit.team));
     Texture2D GroupIcon(int kind,int race){
         string actor=match.Lines[kind].unit;
         var icon=HdModels.Icon(ReforgedModelPack.IconAddress("Unit-"+actor));
@@ -79,7 +79,7 @@ public sealed partial class PcGame {
                 selectedUnit=actor.id;
                 controls.PanToWorld(World(actor.position)+Vector3.up*match.Height(actor));
             }
-            Fill(new Rect(rect.x,rect.yMax,rect.width,3),Color.black);Fill(new Rect(rect.x,rect.yMax,rect.width*actor.hp/actor.maxHp,3),actor.team==0?Color.green:Color.red);
+            Fill(new Rect(rect.x,rect.yMax,rect.width,3),Color.black);Fill(new Rect(rect.x,rect.yMax,rect.width*actor.hp/actor.maxHp,3),HumanMatch.SameSide(0,actor.team)?Color.green:Color.red);
         }
         GUI.Label(new Rect(504,706,290,14),"Shift — добавить · портрет — перейти к бойцу",new GUIStyle(hudSmall){fontSize=10});
     }

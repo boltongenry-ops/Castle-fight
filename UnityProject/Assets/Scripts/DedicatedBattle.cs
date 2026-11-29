@@ -144,6 +144,7 @@ namespace CastleFight {
                 case "stop":return Result(match.MoveBuilder(team,match.Builders[team].position));
                 case "repair":return Result(match.RepairCastle(team));
                 case "repair_building":return Result(match.RepairBuilding(team,id));
+                case "repair_unit":return Result(match.RepairUnit(team,id));
                 case "builder_spell":
                     if(!TryPoint(side,command["point"],out var point))break;
                     string spell=(string)command["spell"];

@@ -46,6 +46,7 @@ public sealed partial class PcGame {
                     ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";
                     networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";
                     if(!string.IsNullOrEmpty((string)packet["challenge"])){
+                        expertDuoTrial=(string)packet["challenge"];
                         OpenProgression(false);expertDuoTab=true;showNetworkProfile=false;
                     }
                     break;

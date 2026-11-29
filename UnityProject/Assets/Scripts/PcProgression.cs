@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
+    const string ExpertPartyTitle="Expert Party";
     PcProgressionStore progression;bool progressShop,challengeSettled;Vector2 progressionScroll;string purchaseConfirm;
     JObject activeChallenge;
     bool expertDuoTab;
@@ -129,7 +130,7 @@ public sealed partial class PcGame {
         if(Button("progress.mythic",new Rect(450,116,205,42),"Эпохальные",mythicTab&&!expertTab)){expertDuoTab=false;OpenMythicTab(false);}
         if(Button("progress.expert",new Rect(665,116,160,42),"Эксперт",mythicTab&&expertTab)){expertDuoTab=false;OpenMythicTab(true);}
         GUI.enabled=menuEnabled;
-        if(Button("progress.expert-duo",new Rect(835,116,194,42),"Эксперт duo",expertDuoTab)&&!ExpertDuoLobby){
+        if(Button("progress.expert-duo",new Rect(835,116,194,42),ExpertPartyTitle,expertDuoTab)&&!ExpertDuoLobby){
             mythicTab=expertTab=false;mythicSelection=null;expertDuoTab=true;
             if(!directoryReady&&!directoryLoading)BeginDirectory();
         }
@@ -174,7 +175,7 @@ public sealed partial class PcGame {
         Text(66,195,464,45,"Испытание",heading);
         Text(593,195,618,45,"Команда",heading);
         bool joined=ExpertDuoLobby;
-        string trial=joined?(string)networkRoom["challenge"]:expertDuoTrial;
+        string trial=joined?((string)networkRoom?["challenge"]??expertDuoTrial):expertDuoTrial;
         var trials=((JArray)progression.Catalog["expert"]).OfType<JObject>().ToArray();
         var selected=trials.FirstOrDefault(row=>(string)row["id"]==trial);
         int target=joined?(int?)networkRoom["party_size"]??2:expertDuoSeats;
@@ -193,6 +194,8 @@ public sealed partial class PcGame {
             if(joined)ConfigureExpertDuo(trial,3);else expertDuoSeats=3;
         }
         GUI.enabled=enabled;
+        string selectedName=selected==null?"Выберите испытание":"Выбрано: "+(string)selected["title"];
+        Text(68,632,460,26,FitAtlasLabel(selectedName,460,label),label);
         Text(593,238,618,28,"У каждого своя раса и казна. Замок общий.",small);
         var roster=joined?networkRoom["players"] as JArray:null;
         for(int slot=0;slot<3;slot++){

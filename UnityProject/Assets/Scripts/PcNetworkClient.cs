@@ -24,7 +24,17 @@ public sealed class PcNetworkClient : IDisposable {
     public double SecondsSinceReceive=>receiveClock.Elapsed.TotalSeconds;
     public bool Connected => socket!=null&&socket.State==WebSocketState.Open&&!stop.IsCancellationRequested;
     public bool TryRead(out JObject packet){
-        if(incoming.TryDequeue(out packet))return true;
+        if(incoming.TryDequeue(out packet)){
+            // Full battle snapshots can pile up while the Unity main thread is busy.
+            // Keep the newest frame in a contiguous run, preserving every control packet and result.
+            for(int skipped=0;skipped<12&&(string)packet["type"]=="snapshot"&&(bool?)packet["over"]!=true;skipped++){
+                if(!incoming.TryPeek(out var next)||(string)next["type"]!="snapshot"||
+                    (int?)next["round"]!=(int?)packet["round"]||
+                    (float?)next["elapsed"]<(float?)packet["elapsed"]||!incoming.TryDequeue(out next))break;
+                packet=next;
+            }
+            return true;
+        }
         packet=Interlocked.Exchange(ref latestSpectatorFrame,null);
         return packet!=null;
     }

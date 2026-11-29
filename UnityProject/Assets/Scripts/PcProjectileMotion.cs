@@ -7,18 +7,21 @@ public sealed partial class PcGame {
     readonly Dictionary<int,ProjectileTrack> projectileTracks=new Dictionary<int,ProjectileTrack>();
     readonly List<int> retiredProjectiles=new List<int>();
     float projectileLatest,projectileRender,projectileSince;bool projectileClock;
+    float NetworkVisualDelay=>onlineMatch?.18f:ProjectileMotion.Delay;
+    Vector2 PresentedNetworkActor(int id,Vector2 fallback)=>onlineMatch&&projectileClock&&onlineReplica!=null
+        ?onlineReplica.ActorPosition(id,fallback,projectileRender):fallback;
     Vector3 NetworkProjectilePoint(JArray p,bool relativeHeight=false){
         float x=(NetworkViewSide==1?-1:1)*(float)p[0],y=(float)p[2];
         return new Vector3(x,(float)p[1]+(relativeHeight?terrain.Height(x*30,y*30,true):0),-y);
     }
     void ClearOnlineProjectiles(){foreach(var obj in onlineProjectiles.Values)if(obj)Destroy(obj);onlineProjectiles.Clear();projectileTracks.Clear();HdModels.ShotPaths.Clear();projectileClock=false;}
     void ProjectileStamp(float stamp){
-        if(!projectileClock||stamp<projectileLatest-.001f){ClearOnlineProjectiles();projectileRender=stamp-ProjectileMotion.Delay;projectileClock=true;}
+        if(!projectileClock||stamp<projectileLatest-.001f){ClearOnlineProjectiles();projectileRender=stamp-NetworkVisualDelay;projectileClock=true;}
         projectileLatest=stamp;projectileSince=0;
     }
     void UpdateOnlineProjectiles(float delta){
         if(!projectileClock)return;
-        projectileSince+=delta;float desired=projectileLatest+Mathf.Min(projectileSince,.2f)-ProjectileMotion.Delay;
+        projectileSince+=delta;float desired=projectileLatest+Mathf.Min(projectileSince,.2f)-NetworkVisualDelay;
         if(Mathf.Abs(desired-projectileRender)>.5f)projectileRender=desired;
         projectileRender=Mathf.Min(projectileLatest,projectileRender+delta*Mathf.Clamp(1+(desired-projectileRender)*2,.8f,1.2f));
         // No per-frame LINQ/list allocation for the live projectiles.

@@ -22,7 +22,8 @@ namespace CastleFight {
                 if(!HumanMatch.SameSide(b.team,viewer)&&!visible(b.position))continue;
                 var builder=new JObject{["t"]=b.team,["builder"]=true,["p"]=Point(b.position),
                         ["yaw"]=Yaw(b.direction),["a"]=new JArray(b.pose),["repair"]=b.repairing,
-                        ["repair_building"]=b.repairing?b.repairBuilding:-1};
+                        ["repair_building"]=b.repairing?b.repairBuilding:-1,
+                        ["repair_unit"]=b.repairing?b.repairUnit:-1};
                 if((spectator||cooperative)&&b.team==viewer)builder["jobs"]=new JArray(b.jobs);
                 units.Add(builder);
             }

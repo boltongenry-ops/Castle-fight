@@ -37,7 +37,7 @@ public sealed partial class PcGame {
             "Глубинная форма\nЗдоровье +15% · скорость атаки +15% · урон +10%\n"+AbyssSkillDescription(unit),AbilityArt("A06V")??Extra("heal")));
         foreach(var effect in unit.effects){
             if(effect.left<=0||string.IsNullOrEmpty(effect.id))continue;
-            bool harmful=effect.id!="BHIr"&&(Debuff(effect)||effect.sourceTeam==1-unit.team);
+            bool harmful=effect.id!="BHIr"&&(Debuff(effect)||effect.sourceTeam>=0&&!HumanMatch.SameSide(effect.sourceTeam,unit.team));
             string name=Clean((string)effect.config?["name"]??effect.id);
             string detail=(string)effect.config?["description"];
             string duration=float.IsPositiveInfinity(effect.left)?"Постоянно":"Осталось: "+Mathf.CeilToInt(effect.left)+" с";

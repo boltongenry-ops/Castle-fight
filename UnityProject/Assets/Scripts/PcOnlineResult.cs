@@ -8,7 +8,7 @@ namespace CastleFight {public sealed partial class PcGame {
         Text(240,153,800,65,won?"ПОБЕДА":match.Winner==1?"ПОРАЖЕНИЕ":"НИЧЬЯ",new GUIStyle(heading){fontSize=48,alignment=TextAnchor.MiddleCenter,normal={textColor=won?gold:dim}});
         if(DuoBattle){
             var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter};
-            Text(240,236,800,38,(string)activeChallenge?["title"]+" · Эксперт duo",centered);
+            Text(240,236,800,38,(string)activeChallenge?["title"]+" · "+ExpertPartyTitle,centered);
             Text(240,294,800,34,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" в бою",centered);
             GUI.enabled=!NetworkBlocked&&!onlineDecision;
             if(LobbyButton("duo.result.lobby",new Rect(240,505,388,55),"В комнату",true)){

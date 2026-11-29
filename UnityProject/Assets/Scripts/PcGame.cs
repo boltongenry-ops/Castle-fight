@@ -388,6 +388,8 @@ public sealed partial class PcGame : MonoBehaviour {
     }
     bool renderedHd;
     void ResetModelViews(){hordeTints.Clear();hordeFlasks.Clear();ClearChoirCastle();castleThemes.Clear();foreach(var v in units.Values.Concat(huts.Values).Concat(builders).Concat(castleViews))if(v){v.gameObject.SetActive(false);Destroy(v.gameObject);}units.Clear();unitViewTeams.Clear();huts.Clear();effectAnchors.Clear();orcDecorAnchors.Clear();for(int i=0;i<2;i++){builders[i]=castleViews[i]=null;}portraitRaw=null;}
+    readonly HashSet<int> renderedEntityIds=new HashSet<int>();
+    readonly List<int> expiredEntityViews=new List<int>();
     void RenderMatch() {
         var art036=Art036;
         ObserveSelectedSpells();
@@ -416,12 +418,14 @@ public sealed partial class PcGame : MonoBehaviour {
         float alpha=(onlineMatch||SpectatorSceneReady)?Mathf.Clamp01((Time.unscaledTime-onlineSnapshotAt)/(SpectatorSceneReady?SpectatorFrameInterval:.1f)):page==Page.Match&&(!testing||!testHoldAuthority)?Mathf.Clamp01(accumulator/.05f):1;
         for(int team=0;team<match.OwnerCount;team++) {
             bool born=!builders[team];if(born){builders[team]=Instantiate(RaceBuilder(team),visuals.transform).GetComponent<PcModel>();DressBattleActor(builders[team],team,true);}
-            var builder=match.Builders[team];var model=builders[team];model.transform.position=World(Vector2.Lerp(builder.previous,builder.position,alpha));
+            var builder=match.Builders[team];var model=builders[team];model.transform.position=World(
+                PresentedNetworkActor(-1-team,Vector2.Lerp(builder.previous,builder.position,alpha)));
             model.Face(builder.direction,born);model.Play(builder.pose,builder.pose=="Walk"?match.BuilderWalkRate:1);
         }
         if(!selectedRing)selectedRing=Ring("Selected worker",visuals.transform);
-        UpdateSelectionRing();
+        renderedEntityIds.Clear();
         foreach(var h in match.Huts) {
+            renderedEntityIds.Add(h.id);
             if(huts.TryGetValue(h.id,out var previousView)&&(previousView.raw!=match.Lines[h.kind].building||!art036.hutTeams.TryGetValue(h.id,out int previousTeam)||previousTeam!=h.team)){previousView.gameObject.SetActive(false);Destroy(previousView.gameObject);huts.Remove(h.id);orcDecorAnchors.Remove(h.id);}
             if(!huts.TryGetValue(h.id,out var view)){var prefab=RaceModel(h.team,h.kind,true);if(!prefab)continue;view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();huts.Add(h.id,view);art036.hutTeams[h.id]=h.team;view.transform.position=World(h.position);view.transform.rotation=Quaternion.Euler(0,HumanMatch.SideOf(h.team)==0?0:180,0);}
             string hutPose=match.NorthernChannel(h)||match.MechBuildingChannel(h)?"Death":h.attackPoseLeft>0?"Attack":"Stand";
@@ -434,8 +438,12 @@ public sealed partial class PcGame : MonoBehaviour {
             view.Play(hutPose,poseSpeed,h.attackSerial);
             view.transform.localScale=Vector3.one*(h.buildLeft>0?.5f+.5f*(1-h.buildLeft/match.Lines[h.kind].buildSeconds):1);
         }
-        foreach(int id in huts.Keys.Where(id=>!match.Huts.Any(h=>h.id==id)).ToArray()){Destroy(huts[id].gameObject);huts.Remove(id);art036.hutTeams.Remove(id);}
+        expiredEntityViews.Clear();
+        foreach(int id in huts.Keys)if(!renderedEntityIds.Contains(id))expiredEntityViews.Add(id);
+        foreach(int id in expiredEntityViews){Destroy(huts[id].gameObject);huts.Remove(id);art036.hutTeams.Remove(id);}
+        renderedEntityIds.Clear();
         foreach(var u in match.Units) {
+            renderedEntityIds.Add(u.id);
             if(u.hp<=0&&u.deadAge>3){if(units.TryGetValue(u.id,out var consumed))consumed.gameObject.SetActive(false);continue;}
             if(match.Hidden(u)&&!match.MechMine(u)){if(units.TryGetValue(u.id,out var hidden))hidden.gameObject.SetActive(false);continue;}
             string raw=match.Lines[u.kind].unit;
@@ -457,7 +465,7 @@ public sealed partial class PcGame : MonoBehaviour {
             }
             if(transformed&&!newForm)ApplyDemonicTwinAtlas(view);
             float height=SpectatorSceneReady?SpectatorUnitHeight(u):match.Height(u);
-            view.transform.position=World(Vector2.Lerp(u.previous,u.position,alpha))+Vector3.up*height;
+            view.transform.position=World(PresentedNetworkActor(u.id,Vector2.Lerp(u.previous,u.position,alpha)))+Vector3.up*height;
             if(match.FuneralChoir){
                 if(born&&match.IsCrawler(u)){
                     foreach(var bone in view.GetComponentsInChildren<Transform>())
@@ -472,7 +480,10 @@ public sealed partial class PcGame : MonoBehaviour {
             string pose=sealGuard&&SealGuardAge<HumanMatch.SealMorphDuration?"Spell":u.abilities.Contains("A03G")&&(u.pose=="Walk"||u.pose=="Attack"||u.pose=="Stand")?u.pose+" Defend":u.pose;
             if(u.hp>0&&(u.pendingSpell=="A0AE"||u.corruptedCastPause>0))pose="Death";if(u.hp>0&&u.elementalPoseLeft>0)pose=u.elementalPose;view.Play(pose,u.pose=="Walk"?match.Lines[u.kind].walkRate*match.MoveSpeed(u)/Mathf.Max(.01f,match.Lines[u.kind].speed):u.pose=="Attack"?match.AttackSpeed(u):1,u.attackSerial);
         }
-        foreach(int id in units.Keys.Where(id=>!match.Units.Any(u=>u.id==id)).ToArray()){if(match.CursedHorde)ForgetHordeView(units[id]);Destroy(units[id].gameObject);units.Remove(id);unitViewTeams.Remove(id);effectAnchors.Remove(id);art036.unitKinds.Remove(id);}
+        expiredEntityViews.Clear();
+        foreach(int id in units.Keys)if(!renderedEntityIds.Contains(id))expiredEntityViews.Add(id);
+        foreach(int id in expiredEntityViews){if(match.CursedHorde)ForgetHordeView(units[id]);Destroy(units[id].gameObject);units.Remove(id);unitViewTeams.Remove(id);effectAnchors.Remove(id);art036.unitKinds.Remove(id);}
+        UpdateSelectionRing();
         Func<HumanMatch.Shot,PcShotView,bool> drawHdShot=HdArt040?DrawHdShot040:null;
         foreach(var shot in match.Shots) {
             bool hasDemon=units.TryGetValue(shot.sourceId,out var shooter)&&shooter&&shooter.appearanceKey=="pepe";
