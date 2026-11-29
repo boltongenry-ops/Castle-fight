@@ -14,6 +14,11 @@ public sealed partial class PcGame {
         return true;
     }
     string ContextSkillTip(string raw,string id,JToken cfg){
+        if(id=="CT18"&&(raw is "cU01" or "cU11")){
+            string total=SkillNumber((1+HumanMatch.CentaurThrustBonus(raw))*100);
+            return Clean((string)cfg["name"])+"\nКаждое четвёртое успешное попадание по бойцу наносит "+total+
+                "% обычного урона. Натиск не требуется.";
+        }
         if(id=="A0C5"&&raw=="o00E")return "Перегрузка бури\n680 фактически полученного урона заряжают самоподрыв. Скорость становится 450. Взрыв: 375 урона до радиуса 250, 225 — до 350. Поражает летунов; здания получают 75% урона. Боец расходуется при взрыве.";
         if(id=="A07K"&&(raw=="e00A"||raw=="e00B"))return "Поглощение души\nПри убийстве живого бойца восстанавливает "+(raw=="e00A"?"20":"14")+"% своего максимального здоровья."+(raw=="e00A"?"\nЕсли дух погибает от живого бойца, наносит убийце 350 хаотического урона.":"");
         var tip=RaceSkillTip(id,cfg);if(id=="A07B")tip=tip.Replace("Горный великан становится","Боец становится");return ReadableSkillNumbers(tip);

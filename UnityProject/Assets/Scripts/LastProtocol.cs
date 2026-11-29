@@ -79,6 +79,7 @@ public sealed partial class HumanMatch {
     bool IsProtocolDefense(Hut hut)=>IsProtocolStation(hut)||LastProtocol&&hut!=null&&(hut==protocolTowers[0]||hut==protocolTowers[1]);
 
     bool ProtocolBlocksPlot(int team,int x,int y){
+        if(ChaosSealBlocksPlot(team,x,y))return true;
         if(team!=1||!LastProtocol)return false;
         var point=Plot(team,x,y);
         for(int i=0;i<protocolStations.Length;i++)
@@ -107,6 +108,7 @@ public sealed partial class HumanMatch {
     }
 
     void ApplyCastleDamage(int team,float amount){
+        if(ChaosSealCastleHit(team,amount))return;
         if(QuackCastleHit(team,amount))return;
         if(WinterCastleHit(team,amount))return;
         if(ChoirCastleHit(team,amount))return;

@@ -58,9 +58,6 @@ public sealed partial class PcGame {
     string AspectField(int race,int index,string field){
         if(index<0||index>=AspectCount(race))return "";
         var aspect=AspectOptions(race)[index];
-        bool legacy=HumanMatch.IsEpochalTrial(ActiveChallengeId)&&(!ActiveExpertTrial||ActiveChallengeFamily==HumanMatch.QuackTrial);
-        if(race==PepeContent.Race&&field=="description"&&legacy)
-            return (string)(aspect["legacyDescription"]??aspect[field])??"";
         return (string)aspect[field]??"";
     }
     string AspectId(int race,int index)=>AspectField(race,index,"id");

@@ -79,13 +79,14 @@ public sealed partial class PcGame {
     }
 
     async Task<(GameObject,GltfImport,Material[])> ImportRitualActor(byte[] bytes,string raw,string title,
-        float scale,float height,float yaw,bool spellPose){
+        float scale,float height,float yaw,bool spellPose,bool mipmaps=false){
         var importer=new GltfImport();
         var materials=new List<Material>();
         var library=new GameObject(title+" model template");
         library.SetActive(false);
         try{
-            if(!await importer.LoadGltfBinary(bytes,importSettings:new ImportSettings{AnimationMethod=AnimationMethod.Legacy}))
+            if(!await importer.LoadGltfBinary(bytes,importSettings:new ImportSettings{
+                AnimationMethod=AnimationMethod.Legacy,GenerateMipMaps=mipmaps,AnisotropicFilterLevel=mipmaps?2:1}))
                 throw new InvalidDataException("GLB import failed");
             var animated=new GameObject("Rig");
             animated.transform.SetParent(library.transform,false);
@@ -112,6 +113,7 @@ public sealed partial class PcGame {
                     bool blend=(string)spec["alphaMode"]=="BLEND";
                     var material=new Material(shader){name=(string)spec["name"],renderQueue=blend?3000:2450,
                         mainTexture=texture.HasValue?importer.GetTexture(texture.Value):Texture2D.whiteTexture};
+                    if(mipmaps&&texture.HasValue&&material.mainTexture)material.mainTexture.filterMode=FilterMode.Trilinear;
                     material.SetColor("_Tint",tint);
                     material.SetInt("_SrcBlend",(int)(blend?BlendMode.SrcAlpha:BlendMode.One));
                     material.SetInt("_DstBlend",(int)(blend?BlendMode.OneMinusSrcAlpha:BlendMode.Zero));

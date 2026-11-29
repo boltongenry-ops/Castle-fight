@@ -20,6 +20,7 @@ public sealed partial class HumanMatch {
     }
     static readonly string[] ChaosBuildingSpells={"chaos_gift","map_erase","eruption","hell_fist"};
     void TickChaosBuilding(Hut h) {
+        if(ChaosSealTower(h))return;
         foreach(string id in Lines[h.kind].abilities)if(ChaosBuildingSpells.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float wait)||wait<=0)) {
             bool cast=CastChaosBuilding(h,id);h.spellTimers[id]=cast?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;
         }
@@ -37,7 +38,7 @@ public sealed partial class HumanMatch {
         } else {
             var targets=Units.Where(u=>NatureEligible(u,source.team)&&Vector2.Distance(u.position,source.position)<=F(cfg,"range")&&(kind!="eruption"||!Flying(u))).ToArray();if(targets.Length==0)return false;
             var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
-            if(kind=="chaos_gift"){if(!NagaShieldBlock(target))ChaosGiftOutcome(target,source.team,Mathf.Min(9,(int)(Roll()*10)));ChaosGifts++;PulseAt(target.position,2,new Color(.8f,.25f,1),"Дар Хаоса");}
+            if(kind=="chaos_gift"){if(!NagaShieldBlock(target))ChaosGiftOutcome(target,source.team,RollChaosGift());ChaosGifts++;PulseAt(target.position,2,new Color(.8f,.25f,1),"Дар Хаоса");}
             else if(kind=="map_erase") {
                 string raw=Lines[target.kind].unit;
                 using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_1)if(u.hp>0&&u.team!=source.team&&Lines[u.kind].unit==raw) {
@@ -56,6 +57,8 @@ public sealed partial class HumanMatch {
         foreach(var id in new[]{"A09L","A10A"}){u.abilities.Remove(id);u.abilityLevels.Remove(id);}
         PulseAt(u.position,2,Color.cyan,"Большой щит",.8f,"shield");return true;
     }
+    int RollChaosGift()=>Mathf.Min(9,(int)(Roll()*10));
+
     // Explicit outcome also permits deterministic verification of all ten source rolls.
     public void ChaosGiftOutcome(Unit target,int team,int outcome) {
         if(target==null||target.hp<=0)return;
@@ -64,7 +67,7 @@ public sealed partial class HumanMatch {
         else if(outcome==3){Grant(target,"A06T");Grant(target,"A06U");target.hp=target.maxHp;PulseAt(target.position,2,Color.yellow,"+400 HP / +25 урона");}
         else if(outcome==4||outcome==5){string id=outcome==4?"A018":"A0BL";if(Valid(target,team,Abilities[id],false))ApplyEffect(target,id,team);}
         else if(outcome==6){var c=Abilities["A06S"];if(Valid(target,team,c,false)){bool shortDuration=Lines[target.kind].armorType=="hero"||target.abilities.Any(a=>(string)Abilities[a]?["kind"]=="resistant_skin");target.stun=Mathf.Max(target.stun,F(c,shortDuration?"hero_duration":"duration"));DamageUnit(target,F(c,"power"),team);}}
-        else if(outcome==7){var mutation=Spawn(team,UnitKind("n01S"),target.position);mutation.direction=target.direction;mutation.onRoad=true;mutation.leaveCastleLane=false;target.hp=0;target.deadAge=100;target.deathProcessed=true;target.pose="Death";}
+        else if(outcome==7){var mutation=Spawn(team,UnitKind("n01S"),target.position);mutation.direction=target.direction;mutation.onRoad=true;mutation.leaveCastleLane=false;target.hp=0;target.deadAge=100;target.deathProcessed=true;target.pose="Death";QueueSealDeathGift(target);}
         else PulseAt(target.position,1,new Color(.7f,.3f,1),"Без эффекта");
     }
     void TickChaosJobs(float dt) {

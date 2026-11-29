@@ -26,14 +26,14 @@ public sealed partial class PcGame {
         var data=JObject.Parse(asset.text);
         ChallengeCatalog034.Extend(data);
         ChallengeCampaign038.Extend(data);
-        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition());
+        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition());
         data["expert"]=new JArray(
             ExpertDefinition(WinterTrialDefinition(),"Выживите в метели и остановите Ледяную королеву.","Метель замедляет ваших бойцов, а каждые 10 секунд одного сковывает лёд. При первом падении замок вмерзает в лёд, и Джайна уничтожает вашу армию. Остановите королеву, чтобы снова атаковать замок."),
             ExpertDefinition(ChoirDefinition(),"После падения замка пробуждается надгробие.","На 4:00 начинается Восстание. Из могил в дымке выходят гули. После подготовки десятина отнимает 6% текущего здоровья бойцов каждые 15 секунд. По призрачному некрополю промахиваются 20% атак. При 50% здоровья босса могилы откроются у вашего замка. Падение замка пробуждает надгробие. Выдержите 90 секунд общего наступления и разрушьте его."),
             ExpertDefinition(HordeDefinition(),"После гибели цитадели Юрнеро штурмует ваш замок.","Уничтожьте цитадель Орды. Багровый Юрнеро с 5000 HP появится у вашего замка. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Юрнеро."),
             ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
             ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.","Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP. Она стреляет ядом по трём целям за атаку и замедляет поражённых бойцов. Победите гидру, чтобы завершить бой."),
-            ExpertDefinition(QuackDefinition()));
+            ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition());
         var items=(JArray)data["items"];
         items.Add(new JObject{["id"]=MemePackId,["kind"]="stickers",["title"]="Рофлопак · местные легенды",["description"]="4 стикера: наги, гриб, вышки и Терминатор. Для личного чата и сетевого боя.",["cost"]=300});
         WorkshopCatalog038.Extend(items);
@@ -146,6 +146,7 @@ public sealed partial class PcGame {
         if(match.QuackActive){DrawQuackHud();return;}
         if(match.LastProtocol){DrawProtocolHud();return;}
         if(match.AbyssTrialActive){DrawAbyssHud();return;}
+        if(match.ChaosSealActive){DrawChaosSealHud();return;}
         if(match.CursedHorde){DrawHordeHud();return;}
         if(match.FuneralChoir){DrawChoirHud();return;}
         if(match.EternalWinter){DrawWinterHud();return;}

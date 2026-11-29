@@ -158,27 +158,28 @@ internal static class AuthoredRaceBalance {
                 _=>null
             };
             if(description==null)continue;
-            aspect["legacyDescription"]=aspect["description"]?.DeepClone();
             aspect["description"]=description;
         }
     }
 
-    internal static JObject Apply(JObject original,bool revisePepe=true){
+    internal static JObject Apply(JObject original,bool revisePepe=true,bool pepeOnly=false){
+        bool pepe=revisePepe&&original["abilities"]?["PWet"]!=null;
+        if(pepeOnly&&!pepe)return original;
         if(!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return original;
         var catalog=(JObject)original.DeepClone();
         var lines=((JArray)catalog["lines"]).OfType<JObject>().ToArray();
-        bool pepe=revisePepe&&catalog["abilities"]?["PWet"]!=null;
+        bool Revised(string id)=>!pepeOnly||id.StartsWith("pB",StringComparison.Ordinal);
         var costs=new Dictionary<string,int>();
         var parents=new Dictionary<string,string>();
         foreach(var row in lines){
             string id=(string)row["building"];
             int old=(int?)row["cost"]??0;
-            if(Gold.TryGetValue(id,out int gold)&&old>0){
+            if(Revised(id)&&Gold.TryGetValue(id,out int gold)&&old>0){
                 if(pepe)gold=id switch{"pB04"=>245,"pB05"=>195,"pB06"=>90,_=>gold};
                 row["cost"]=gold;
                 row["woodReward"]=Mathf.RoundToInt(((int?)row["woodReward"]??0)*gold/(float)old);
             }
-            if(Wood.TryGetValue(id,out int wood))row["woodCost"]=pepe&&id=="pB09"?850:wood;
+            if(Revised(id)&&Wood.TryGetValue(id,out int wood))row["woodCost"]=pepe&&id=="pB09"?850:wood;
             costs[id]=(int)row["cost"];
             foreach(var upgrade in HumanMatch.Strings(row["upgrades"]))parents.TryAdd(upgrade,id);
         }
@@ -187,15 +188,16 @@ internal static class AuthoredRaceBalance {
             string id=(string)row["building"];
             int invested=0;bool changed=false;
             for(int link=0;link<lines.Length&&costs.TryGetValue(id,out int cost);link++){
-                invested+=cost;changed|=Gold.ContainsKey(id);
+                invested+=cost;changed|=Revised(id)&&Gold.ContainsKey(id);
                 if(!parents.TryGetValue(id,out id))break;
             }
             if(changed)row["seconds"]=15+invested/20f;
         }
 
         var abilities=(JObject)catalog["abilities"];
-        ApplyHandSiege(lines,abilities);
         if(pepe)ApplyPepeRevision(catalog,lines);
+        if(pepeOnly)return catalog;
+        ApplyHandSiege(lines,abilities);
         ApplyCentaurRevision(lines,abilities);
         if(abilities?["CT06"] is JObject supply){
             supply["reserve_duration"]=48;supply["cd"]=16;

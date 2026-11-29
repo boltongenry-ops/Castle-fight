@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEngine;
 namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
+    internal bool DemonicTwinSkin {get;set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
     public bool SetEffectTint(Color? tint){

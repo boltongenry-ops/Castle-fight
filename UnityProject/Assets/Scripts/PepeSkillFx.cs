@@ -180,6 +180,10 @@ public sealed partial class PcGame {
         if(batch)batch.Begin();
         foreach(var p in match.Pulses){
             if(p.fx==null)continue;
+            if(p.fx.StartsWith("seal:",System.StringComparison.Ordinal)){
+                if(ShowPulse036(p)&&DrawSealPulse(p))Art036.rendered.Add(p.id);
+                continue;
+            }
             bool warcraft=p.fx.StartsWith("pepe-wc3:",System.StringComparison.Ordinal);
             if(!warcraft&&!(p.fx.StartsWith("pepe:",System.StringComparison.Ordinal)||p.fx.StartsWith("jade:",System.StringComparison.Ordinal)||p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)||p.fx.StartsWith("blackhand:",System.StringComparison.Ordinal)))continue;
             if(!ShowPulse036(p))continue;

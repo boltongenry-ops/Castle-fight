@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.50.1";
+    string Version=>MobileContent.Active?Application.version:"0.50.2";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -209,8 +209,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(HasExpertFinale(ActiveChallengeId))second=HumanMatch.ExpertFinaleCatalog(second,ActiveChallengeFamily);
         bool aspectRound=aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
         match=new HumanMatch(first,startGold,difficulty,-1,-1,second,
-            legacyEpochal:HumanMatch.IsEpochalTrial(ActiveChallengeId)&&!ActiveExpertTrial,
-            legacyPepe:ActiveChallengeFamily==HumanMatch.QuackTrial);
+            legacyEpochal:HumanMatch.KeepsLegacyEpochalBalance(ActiveChallengeId));
         if(activeChallenge!=null)match.BeginChallengeRules(activeChallenge);
         if(match.LastProtocol&&AspectCount(matchRace)==2)match.Aspects[0]=Mathf.Clamp((int?)activeChallenge["player_aspect"]??-1,-1,1);
         challengeReward=0;challengeSettled=false;AspectBeginRound(aspectRound);
@@ -225,6 +224,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(match.CursedHorde)BeginHordeIntro();
         if(match.LastProtocol)BeginProtocolIntro();
         if(match.AbyssTrialActive)BeginAbyssIntro();
+        if(match.ChaosSealActive)BeginChaosSealIntro();
         if(match.QuackActive)BeginQuackPresentation();
         Debug.Log("CF_PC_MATCH_START race="+RaceEnglish+" botRace="+BotRaceName+" gold="+startGold+" difficulty="+difficulty+" aspects="+(aspectRound?1:0)+" mode="+matchMode);
     }
@@ -233,7 +233,7 @@ public sealed partial class PcGame : MonoBehaviour {
 
     void ClearMatch() {
         ClearChoirCastle();castleThemes.Clear();
-        ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearQuack();ClearGreatQuackArt();ClearExpertBossArt();
+        ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearQuack();ClearGreatQuackArt();ClearExpertBossArt();
         ClearWorkshopBattle();
         ClearOnlineProjectiles();
         aspectInfoOpen=false;skillCardUnit=-1;skillCardPage=0;
@@ -283,6 +283,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(yurneroScene){UpdateYurneroScene();return;}
         if(protocolIntro){UpdateProtocolIntro();return;}
         if(abyssIntro){UpdateAbyssIntro();return;}
+        if(sealIntro){UpdateChaosSealIntro();return;}
         if(quackScene!=QuackScene.None){UpdateQuackScene();return;}
         if(match!=null&&match.QuackActive)UpdateQuackEmoji();
         if(protocolMarchIntro){UpdateProtocolMarchIntro();return;}
@@ -436,8 +437,24 @@ public sealed partial class PcGame : MonoBehaviour {
         foreach(var u in match.Units) {
             if(u.hp<=0&&u.deadAge>3){if(units.TryGetValue(u.id,out var consumed))consumed.gameObject.SetActive(false);continue;}
             if(match.Hidden(u)&&!match.MechMine(u)){if(units.TryGetValue(u.id,out var hidden))hidden.gameObject.SetActive(false);continue;}
-            if(units.TryGetValue(u.id,out var oldView)&&(!art036.unitKinds.TryGetValue(u.id,out int oldKind)||oldKind!=u.kind||unitViewTeams.TryGetValue(u.id,out int oldTeam)&&oldTeam!=u.team)){if(match.CursedHorde)ForgetHordeView(oldView);oldView.gameObject.SetActive(false);Destroy(oldView.gameObject);units.Remove(u.id);unitViewTeams.Remove(u.id);effectAnchors.Remove(u.id);}
-            bool born=!units.TryGetValue(u.id,out var view);if(born){var prefab=RaceModel(u.team,u.kind,false);if(!prefab)continue;view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();units.Add(u.id,view);unitViewTeams[u.id]=u.team;art036.unitKinds[u.id]=u.kind;if(match.AbyssTrialActive)StyleAbyssActor(view,u);DressBattleActor(view,u.team,false);if(match.Lines[u.kind].unit==HumanMatch.HydraRaw)view.transform.localScale*=2.15f;}
+            string raw=match.Lines[u.kind].unit;
+            bool twin=IsDemonicTwin(raw);
+            bool sealGuard=twin&&IsSealGuard(u);
+            bool transformed=twin&&(!sealGuard||SealGuardAwakened);
+            var newForm=transformed?DemonTwinForm(raw):null;
+            if(units.TryGetValue(u.id,out var oldView)&&(!art036.unitKinds.TryGetValue(u.id,out int oldKind)||oldKind!=u.kind||
+                unitViewTeams.TryGetValue(u.id,out int oldTeam)&&oldTeam!=u.team||newForm&&oldView.appearanceKey!="pepe")){if(match.CursedHorde)ForgetHordeView(oldView);oldView.gameObject.SetActive(false);Destroy(oldView.gameObject);units.Remove(u.id);unitViewTeams.Remove(u.id);effectAnchors.Remove(u.id);}
+            bool born=!units.TryGetValue(u.id,out var view);if(born){
+                var prefab=newForm?newForm:twin?DemonicTwinPrefab(u.team,raw):null;
+                if(!prefab)prefab=RaceModel(u.team,u.kind,false);
+                if(!prefab)continue;
+                view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
+                units.Add(u.id,view);unitViewTeams[u.id]=u.team;art036.unitKinds[u.id]=u.kind;
+                if(match.AbyssTrialActive)StyleAbyssActor(view,u);
+                DressBattleActor(view,u.team,false);
+                if(match.Lines[u.kind].unit==HumanMatch.HydraRaw)view.transform.localScale*=2.15f;
+            }
+            if(transformed&&!newForm)ApplyDemonicTwinAtlas(view);
             float height=SpectatorSceneReady?SpectatorUnitHeight(u):match.Height(u);
             view.transform.position=World(Vector2.Lerp(u.previous,u.position,alpha))+Vector3.up*height;
             if(match.FuneralChoir){
@@ -451,15 +468,28 @@ public sealed partial class PcGame : MonoBehaviour {
             }
             if(match.CursedHorde){TintHordeActor(view,u.hp>0&&(match.HordeRaging(u)||match.IsHordeWarchief(u)));RenderHordeFlask(view,u);}
             view.gameObject.SetActive((!match.MechMine(u)||u.team==0||u.mechMineAge<2)&&CanSeeUnit(u));if(u.hp>0)view.Face(u.direction,born);
-            string pose=u.abilities.Contains("A03G")&&(u.pose=="Walk"||u.pose=="Attack"||u.pose=="Stand")?u.pose+" Defend":u.pose;
+            string pose=sealGuard&&SealGuardAge<HumanMatch.SealMorphDuration?"Spell":u.abilities.Contains("A03G")&&(u.pose=="Walk"||u.pose=="Attack"||u.pose=="Stand")?u.pose+" Defend":u.pose;
             if(u.hp>0&&(u.pendingSpell=="A0AE"||u.corruptedCastPause>0))pose="Death";if(u.hp>0&&u.elementalPoseLeft>0)pose=u.elementalPose;view.Play(pose,u.pose=="Walk"?match.Lines[u.kind].walkRate*match.MoveSpeed(u)/Mathf.Max(.01f,match.Lines[u.kind].speed):u.pose=="Attack"?match.AttackSpeed(u):1,u.attackSerial);
         }
         foreach(int id in units.Keys.Where(id=>!match.Units.Any(u=>u.id==id)).ToArray()){if(match.CursedHorde)ForgetHordeView(units[id]);Destroy(units[id].gameObject);units.Remove(id);unitViewTeams.Remove(id);effectAnchors.Remove(id);art036.unitKinds.Remove(id);}
         Func<HumanMatch.Shot,PcShotView,bool> drawHdShot=HdArt040?DrawHdShot040:null;
         foreach(var shot in match.Shots) {
-            if(!projectiles.TryGetValue(shot.id,out var view)){view=new GameObject("Projectile "+shot.id).AddComponent<PcShotView>();view.transform.SetParent(visuals.transform);view.Setup(shot.kind,shellMaterial,tracerMaterial,impactMaterial);projectiles.Add(shot.id,view);}
+            bool hasDemon=units.TryGetValue(shot.sourceId,out var shooter)&&shooter&&shooter.appearanceKey=="pepe";
+            if(hasDemon&&shooter.raw=="n02K"&&shot.kind==1){
+                if(FogVisible(shot.end))DrawPepeWarcraftFx("cleave",World(shot.end)+Vector3.up*.8f,shot.age,1.12f);
+                continue;
+            }
+            Vector3? launch=null;
+            if(!projectiles.TryGetValue(shot.id,out var view)){
+                view=new GameObject("Projectile "+shot.id).AddComponent<PcShotView>();
+                view.transform.SetParent(visuals.transform);view.Setup(shot.kind,shellMaterial,tracerMaterial,impactMaterial);projectiles.Add(shot.id,view);
+                if(hasDemon&&shooter.raw=="n02L"&&shot.age<=.1f){
+                    var hand=Array.Find(shooter.GetComponentsInChildren<Transform>(),bone=>bone.name=="Hand_r");
+                    if(hand)launch=hand.position;
+                }
+            }
             var hd=HdArt040?HdGeometry040(ClassicWeaponKey(shot)??HdMissileKey040(shot.weapon?.missile),shot.team):null;
-            view.Draw(shot,World,(1-alpha)*.05f,options.hdTextures&&ReplaceMissile(shot),hd?hd:NativeMissilePrefab(shot),drawHdShot);
+            view.Draw(shot,World,(1-alpha)*.05f,options.hdTextures&&ReplaceMissile(shot),hd?hd:NativeMissilePrefab(shot),drawHdShot,launch);
         }
         Art036.rendered.Clear();
         HdModels.CurrentEffects.Clear();
@@ -473,6 +503,7 @@ public sealed partial class PcGame : MonoBehaviour {
         RenderHordeBattle();
         RenderProtocol(alpha);
         RenderAbyssTide();
+        RenderChaosSeal();
         RenderWinterCastle();
         if(match.EternalWinter||SpectatorChallengeFamily==HumanMatch.WinterTrial)RenderWinterFinale();
         if(match.FuneralChoir||SpectatorSceneReady&&SpectatorChallengeFamily==HumanMatch.ChoirTrial)RenderChoirCastle();
@@ -616,6 +647,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(yurneroScene){DrawYurneroScene();GUI.matrix=previous;return;}
         if(protocolIntro){DrawProtocolIntro();GUI.matrix=previous;return;}
         if(abyssIntro){DrawAbyssIntro();GUI.matrix=previous;return;}
+        if(sealIntro){DrawChaosSealIntro();GUI.matrix=previous;return;}
         if(match!=null&&match.QuackActive)DrawQuackRain();
         if(quackScene!=QuackScene.None){DrawQuackScene();GUI.matrix=previous;return;}
         if(protocolMarchIntro){DrawProtocolMarchIntro();GUI.matrix=previous;return;}
@@ -706,7 +738,7 @@ public sealed partial class PcGame : MonoBehaviour {
             if(Button("result.menu",new Rect(450,450,380,48),onlineMatch?"Вернуться в комнату":"Главное меню")){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="return_lobby" });}else MainMenu();}GUI.enabled=true;
         }
     }
-    void OnDestroy(){ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

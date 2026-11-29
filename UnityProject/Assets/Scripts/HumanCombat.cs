@@ -9,7 +9,7 @@ public sealed partial class HumanMatch {
             int elder=Array.FindIndex(Lines,line=>line.unit=="h030");
             if(elder>=0)kind=elder;
         }
-        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=team==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);Spawned++;if(production)ChaosProduced(u);
+        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=team==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);StrengthenChaosSealSpawn(u);Spawned++;if(production)ChaosProduced(u);
         // Godot gameplay.route_through_arch: leave the keep's column before
         // heading to the road. Flying units can cross the footprint directly.
         if(!Flying(u)&&Mathf.Abs(position.x-(team==0?-5120f/30:5120f/30))<320f/30&&Mathf.Abs(position.y)>256f/30){u.leaveCastleLane=true;u.exitWaypoint=new Vector2(team==0?-4736f/30:4736f/30,position.y);}
@@ -251,10 +251,11 @@ public sealed partial class HumanMatch {
         victim.hp=Mathf.Max(Mathf.Min(before,minimumHp),victim.hp-amount);if(!pandaDebt&&victim.hp>0){NatureOnDamage(victim);if(before>victim.hp){TriggerBerserk(victim,before);if(team!=victim.team)PepeBloodied(victim,before);if(team!=victim.team)TriggerHandIron(victim,before);NorthernRage(victim);if(victim.nightStealth>0){NightReveal(victim);if(killer!=null&&killer.team!=victim.team)victim.combatTarget=killer.id;}}}
         if(!pandaDebt){ElementalAfterDamage(killer,victim,Mathf.Max(0,before-victim.hp),suppressElemental);NerubAfterDamage(victim,amount,spell);PandaAfterDamage(victim,amount);}
         if(victim.hp<=0&&!victim.deathProcessed){victim.deathProcessed=true;WinterQueenDeath(victim);ForgetAbyssHunter(victim);bool winterDefection=QueueWinterDefection(victim);BattleAudio.For(this)?.Death(Lines[victim.kind].unit,victim.position);victim.pose="Death";victim.pendingSpell=null;victim.strikeLeft=-1;Kills++;if(team>=0&&team<2&&team!=victim.team){TeamKills[team]++;if(!victim.noBounty)Gold[team]+=Mathf.Max(1,(int)(victim.maxHp/50));}
-            PepeDeathSlime(victim);NerubDied(victim);ElvenDied(victim,team);NightKilled(killer,victim);NightDeathAspect(victim);ElementalDied(victim,killer,team);CorruptedDied(victim);UndeadDied(victim,killer);MechDied(victim);OrcKilled(killer,victim);NagaOnDeath(victim);ChaosDeath(victim);
+            PepeDeathSlime(victim);NerubDied(victim);ElvenDied(victim,team);NightKilled(killer,victim);NightDeathAspect(victim);ElementalDied(victim,killer,team);CorruptedDied(victim);UndeadDied(victim,killer);MechDied(victim);OrcKilled(killer,victim);NagaOnDeath(victim);ChaosDeath(victim);QueueSealDeathGift(victim);
             if(winterDefection)victim.deadAge=4;
             else if(CanLeaveCorpse(victim))Corpses.Add(new Corpse {unit=victim,left=F(Lines[victim.kind].stats,"corpse_duration",90)});
         }
+        if(ChaosSealActive&&victim.team==1)RecordChaosSealThreat(killer,before-Mathf.Max(0,victim.hp));
         return before-victim.hp;
     }
     public float Multiplier(string attack,string armorType)=>(float?)damageTable[attack]?[armorType]??1;
@@ -267,6 +268,7 @@ public sealed partial class HumanMatch {
         if(!ignoreArmor&&!(spell&&attack=="magic"))amount*=ArmorFactor(BuildingArmor(h));
         float before=h.hp;
         ApplyHutDamage(h,amount,team);
+        if(ChaosSealActive&&h.team==1)RecordChaosSealThreat(FindUnit(sourceId),before-Mathf.Max(0,h.hp));
         if(h.team==1)ReflectProtocolHit(sourceId,Mathf.Min(before,amount));
     }
     void ApplyHutDamage(Hut h,float amount,int team){
@@ -284,6 +286,7 @@ public sealed partial class HumanMatch {
         if(!ignoreArmor&&!(spell&&attack=="magic"))amount*=ArmorFactor(CastleArmorFor(team));
         float before=CastleHp[team];
         ApplyCastleDamage(team,amount);
+        if(ChaosSealActive&&team==1)RecordChaosSealThreat(FindUnit(sourceId),before-CastleHp[team]);
         if(team==1)ReflectProtocolHit(sourceId,before-CastleHp[team]);
     }
     void ResolveAttack(int ownerId,int team,int target,float amount,Weapon w,float stun,bool passives=true,bool handProjectile=false,bool pepeWing=false,bool pepeAim=false) {

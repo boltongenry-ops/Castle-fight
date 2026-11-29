@@ -99,7 +99,7 @@ public sealed partial class HumanMatch {
         if(!orc)PulseAt(point,15,new Color(.25f,.93f,.56f),"Гидра Бездны",1.4f);
     }
 
-    bool RescueImmune(Unit unit)=>unit==WinterBoss||unit==expertFinalBoss;
+    bool RescueImmune(Unit unit)=>unit==WinterBoss||unit==expertFinalBoss||ChaosSealDemon(unit);
     bool ExpertFinaleFocus(Unit unit)=>unit.team==0&&ExpertFinaleBlocksVictory&&expertFinalBoss?.hp>0;
 
     bool TickExpertBoss(Unit unit,float dt){

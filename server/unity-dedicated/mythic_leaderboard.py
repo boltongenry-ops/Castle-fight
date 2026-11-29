@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib import error, parse, request
 
 CHALLENGE = "mythic_eternal_winter"
-EPOCHAL_CHALLENGES = (CHALLENGE, "mythic_funeral_choir", "mythic_cursed_horde", "mythic_last_protocol", "mythic_abyssal_tide", "mythic_quackalypse")
+EPOCHAL_CHALLENGES = (CHALLENGE, "mythic_funeral_choir", "mythic_cursed_horde", "mythic_last_protocol", "mythic_abyssal_tide", "mythic_quackalypse", "mythic_chaos_seal")
 EXPERT_CHALLENGES = tuple("expert_" + trial for trial in EPOCHAL_CHALLENGES)
 CHALLENGES = EPOCHAL_CHALLENGES + EXPERT_CHALLENGES
 ACHIEVEMENTS = frozenset(CHALLENGES) | frozenset("""

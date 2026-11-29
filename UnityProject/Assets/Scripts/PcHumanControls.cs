@@ -281,10 +281,19 @@ public sealed partial class PcGame {
     string ArmorTable(string armor){var b=new System.Text.StringBuilder("Защита: "+ArmorLabel(armor)+"\nПолучаемый урон по типу атаки:\n");
         for(int i=0;i<AttackTypes.Length;i++)b.Append(AttackLabels[i]).Append(":  ").Append(Mathf.RoundToInt(100*match.Multiplier(AttackTypes[i],armor))).Append("%\n");
         return b.Append("Без учёта числовой брони.").ToString();}
-    GameObject PortraitPrefab(out string raw) {
+    GameObject PortraitPrefab(out string raw,out bool demonTwin) {
+        demonTwin=false;
         raw="";if(builderSelected){raw=BuilderRaw;return RaceBuilder(0);}
         var h=SelectedHut;if(h!=null){raw=match.Lines[h.kind].building;return RaceModel(h.team,h.kind,true);}
-        var u=SelectedUnit;if(u!=null){raw=match.Lines[u.kind].unit;return RaceModel(u.team,u.kind,false);}return null;
+        var u=SelectedUnit;
+        if(u==null)return null;
+        raw=match.Lines[u.kind].unit;
+        if(IsDemonicTwin(raw)&&DemonicTwinPrefab(u.team,raw) is GameObject twin&&twin){
+            demonTwin=!IsSealGuard(u)||SealGuardAwakened;
+            var alternate=demonTwin?DemonTwinForm(raw):null;
+            return alternate?alternate:twin;
+        }
+        return RaceModel(u.team,u.kind,false);
     }
 }
 }

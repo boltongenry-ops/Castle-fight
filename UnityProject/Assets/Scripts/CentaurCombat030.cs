@@ -10,6 +10,7 @@ public sealed partial class HumanMatch {
     bool CentaurVisible(Unit observer,Unit target)=>target!=null&&target.hp>0&&target.team!=observer.team&&!Invulnerable(target)&&!Hidden(target)&&!CorruptedAirborne(target)&&NightCanDetect(observer.team,target)&&(VisionTest==null||VisionTest(observer.team,target.position))&&(observer.team!=1||BotSeesUnit(target));
     bool CentaurCanCast(Unit unit)=>unit.hp>0&&!Invulnerable(unit)&&!Hidden(unit)&&!Disabled(unit)&&!Silenced(unit)&&unit.stun<=0&&unit.castLeft<0&&unit.castPause<=0&&unit.strikeLeft<0;
     static bool CentaurReady(Unit unit,string id)=>!unit.spellTimers.TryGetValue(id,out float left)||left<=0;
+    internal static float CentaurThrustBonus(string raw)=>raw=="cU11"?.70f:.50f;
     float CentaurPhysicalBlock(Unit victim,float amount){
         if(!victim.abilities.Contains("CT19"))return amount;
         float remaining=Mathf.Min(amount,Mathf.Max(1,amount-(Lines[victim.kind].unit=="cU12"?12:7)));
@@ -28,7 +29,7 @@ public sealed partial class HumanMatch {
         // Killing blows still advance the fighter's own hit counter. They cannot
         // apply additional damage or a status to an already defeated target.
         if(target.hp<=0)return;
-        if(thrust&&hits%4==0){float ratio=Lines[source.kind].unit=="cU11"?.7f:.5f;DamageUnit(target,source.shotDamage*ratio,source.team,Lines[source.kind].weapons[0].attack,false,false,source);CentaurThrusts++;PulseAt(target.position,1.2f,new Color(1,.75f,.25f),"Выпад",.4f,"steppe:thrust",target.id);}
+        if(thrust&&hits%4==0){float ratio=CentaurThrustBonus(Lines[source.kind].unit);DamageUnit(target,source.shotDamage*ratio,source.team,Lines[source.kind].weapons[0].attack,false,false,source);CentaurThrusts++;PulseAt(target.position,1.2f,new Color(1,.75f,.25f),"Выпад",.4f,"steppe:thrust",target.id);}
         if(crack&&hits%3==0&&!Invulnerable(target)&&!CorruptedAirborne(target)){
             string effect=Lines[source.kind].unit=="cU13"?"CT22":"CT21";ApplyEffect(target,effect,source.team);CentaurBreaks++;PulseAt(target.position,1.2f,new Color(.85f,.5f,.2f),"Раскол брони",.4f,"steppe:break",target.id);
         }

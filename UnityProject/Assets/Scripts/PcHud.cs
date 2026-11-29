@@ -366,7 +366,7 @@ public sealed partial class PcGame {
     void LateUpdate() {
         UpdateWorkshopPreview();
         if(match==null)return;
-        var prefab=PortraitPrefab(out var raw);if(!prefab)return;
+        var prefab=PortraitPrefab(out var raw,out bool demonTwin);if(!prefab)return;
         if(!portraitCamera) {
             portraitStage=new GameObject("Selection portrait stage");portraitStage.transform.position=new Vector3(0,-1000,0);
             portraitCamera=new GameObject("Selection portrait camera").AddComponent<Camera>();portraitCamera.transform.SetParent(portraitStage.transform);
@@ -374,15 +374,37 @@ public sealed partial class PcGame {
             portraitCamera.clearFlags=CameraClearFlags.SolidColor;portraitCamera.backgroundColor=new Color(.055f,.043f,.025f);portraitCamera.enabled=false;
             portraitTexture=new RenderTexture(256,256,16);portraitCamera.targetTexture=portraitTexture;Camera.main.cullingMask&=~(1<<31);
         }
-        if(portraitRaw!=prefab.name) {
+        string portraitKey=demonTwin?"demonic-twin-"+prefab.name:prefab.name;
+        if(portraitRaw!=portraitKey) {
             if(portraitModel){portraitModel.gameObject.SetActive(false);Destroy(portraitModel.gameObject);}
-            portraitModel=Instantiate(prefab,portraitStage.transform).GetComponent<PcModel>();portraitRaw=prefab.name;
+            portraitModel=Instantiate(prefab,portraitStage.transform).GetComponent<PcModel>();portraitRaw=portraitKey;
             var subject=SelectedUnit;
             if(builderSelected||subject!=null)DressBattleActor(portraitModel,builderSelected?0:subject.team,builderSelected);
+            if(demonTwin&&portraitModel.appearanceKey!="pepe")ApplyDemonicTwinAtlas(portraitModel);
             foreach(var tr in portraitModel.GetComponentsInChildren<Transform>())tr.gameObject.layer=31;
             portraitModel.transform.localRotation=Quaternion.identity;
             portraitModel.SamplePose();var head=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"Bone_Head",StringComparison.OrdinalIgnoreCase));
             if(ClassicWispBody040.IsWisp(portraitModel.raw))FrameWisp040(portraitModel);
+            else if(demonTwin&&portraitModel.appearanceKey=="pepe"&&head){
+                float height=portraitModel.godotHeight;
+                var point=head.position+Vector3.up*(height*.055f);
+                portraitCamera.transform.position=point+new Vector3(-height*.12f,height*.015f,height*.83f);
+                portraitCamera.transform.LookAt(point);
+            }
+            else if(demonTwin){
+                var bounds=portraitModel.BodyBounds();
+                float span=Mathf.Max(.3f,bounds.size.y*.32f);
+                var point=head?head.position:bounds.center+Vector3.up*bounds.size.y*.28f;
+                float depth=0;
+                if(portraitModel.HeadBounds(out var face)){
+                    span=Mathf.Max(span,Mathf.Max(face.size.x,face.size.y));
+                    point=face.center;
+                    depth=face.extents.z;
+                }
+                point+=Vector3.up*span*.23f;
+                portraitCamera.transform.position=point+new Vector3(span*.16f,span*.06f,depth+span*3.75f);
+                portraitCamera.transform.LookAt(point);
+            }
             else if(portraitModel.reforged&&portraitModel.raw=="h016") {
                 // The rider's frontal camera is occluded by the Gryphon's wing.
                 // Frame the mounted actor until a dedicated rider portrait is imported.

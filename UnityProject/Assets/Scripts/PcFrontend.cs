@@ -91,7 +91,7 @@ public sealed partial class PcGame {
         versusSerial++;versusActive=false;versusPrepared=false;mobileRoundPrepared=false;
         if(MobileContent.Active)MobileContent.Current.VersusLoading=false;
         DisposeVersusArt();
-        versusWinter=choirVersus=hordeVersus=protocolVersus=abyssVersus=quackVersus=false;
+        versusWinter=choirVersus=hordeVersus=protocolVersus=abyssVersus=quackVersus=sealVersus=false;
     }
     void BeginVersus(int a,int b,bool online){
         DisposeVersusArt();versusSerial++;versusA=Mathf.Clamp(a,0,VersusKeys.Length-1);versusB=Mathf.Clamp(b,0,VersusKeys.Length-1);versusActive=true;versusPrepared=false;versusNetwork=online;versusAt=Time.realtimeSinceStartup;versusReadyVisible=0;versusReadyDrawFrame=-1;
@@ -101,9 +101,10 @@ public sealed partial class PcGame {
         protocolVersus=!online&&ActiveProtocolTrial;
         abyssVersus=!online&&ActiveAbyssTrial;
         quackVersus=!online&&ActiveChallengeFamily==HumanMatch.QuackTrial;
-        versusWinter=quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
+        sealVersus=!online&&ActiveChallengeFamily==HumanMatch.ChaosSealTrial;
+        versusWinter=sealVersus||quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
         winterVersusFrame=-1;winterVersusReveal=0;
-        if(versusWinter&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
+        if(versusWinter&&!sealVersus&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
         if(MobileContent.Active){
             MobileContent.Current.VersusLoading=true;
             PrepareVersusFallbacks();
@@ -159,6 +160,8 @@ public sealed partial class PcGame {
         if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
         yield return PrepareWardrobeModel(versusA,generation);
         if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
+        if(RaceCanProduceTwins(versusA)||RaceCanProduceTwins(versusB))yield return LoadDemonTwinArt(generation);
+        if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
         if(next)StartRound();else NewMatch();
         if(matchRace!=versusA||matchBotRace!=versusB){DisposeVersusArt();versusA=matchRace;versusB=matchBotRace;if(MobileContent.Active)PrepareVersusFallbacks();yield return LoadVersusArt(generation);}
         if((!match.QuackActive||match.ExpertTrial)&&(matchRace==PepeContent.Race||matchBotRace==PepeContent.Race)){
@@ -188,6 +191,7 @@ public sealed partial class PcGame {
             if(winterIntro)FrameWinterOpening();
             if(protocolIntro)UpdateProtocolIntro(false);
             if(abyssIntro)UpdateAbyssIntro(false);
+            if(sealIntro)UpdateChaosSealIntro(false);
             CloseVersus();
             ReleaseWinterArtwork();
             if(winterIntro||hordeIntro||protocolIntro||abyssIntro||match.QuackActive)StartBossSoundtrack();
@@ -210,6 +214,8 @@ public sealed partial class PcGame {
         else yield return PrepareDesktopMatch(a,b,generation);
         if(generation!=versusSerial)yield break;
         yield return PrepareWardrobeModel(a,generation);
+        if(generation!=versusSerial)yield break;
+        if(RaceCanProduceTwins(a)||RaceCanProduceTwins(b))yield return LoadDemonTwinArt(generation);
         if(generation!=versusSerial)yield break;
         NetworkLoadCore(packet);if(!onlineMatch){CloseVersus();yield break;}
         if(a==PepeContent.Race||b==PepeContent.Race){
