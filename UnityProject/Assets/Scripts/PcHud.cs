@@ -385,7 +385,14 @@ public sealed partial class PcGame {
             foreach(var tr in portraitModel.GetComponentsInChildren<Transform>())tr.gameObject.layer=31;
             portraitModel.transform.localRotation=Quaternion.identity;
             portraitModel.SamplePose();var head=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"Bone_Head",StringComparison.OrdinalIgnoreCase));
-            if(ClassicWispBody040.IsWisp(portraitModel.raw))FrameWisp040(portraitModel);
+            var suite=builderSelected?BattleBuilderSuite():null;
+            if(suite!=null&&suite.Key!="crimson"&&head){
+                float height=suite.Height;
+                var point=head.position+Vector3.up*(height*.021f);
+                portraitCamera.transform.position=point+new Vector3(height*.088f,height*.02f,height*.54f);
+                portraitCamera.transform.LookAt(point);
+            }
+            else if(ClassicWispBody040.IsWisp(portraitModel.raw))FrameWisp040(portraitModel);
             else if(demonTwin&&portraitModel.appearanceKey=="pepe"&&head){
                 float height=portraitModel.godotHeight;
                 var point=head.position+Vector3.up*(height*.055f);

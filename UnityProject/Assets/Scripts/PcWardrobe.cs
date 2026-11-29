@@ -12,6 +12,38 @@ using UnityEngine.Rendering;
 namespace CastleFight {
 internal static class WardrobeCatalog {
     const string ResourceRoot="Wardrobe/";
+    internal sealed class BuilderSuite {
+        internal readonly string Id,Key,Model,ModelTitle,Title,Raw,Aura;
+        internal readonly int Race;
+        internal readonly float Height;
+        internal readonly Color Edge,Glow;
+        internal readonly (string Key,string Label)[] Stickers;
+        internal BuilderSuite(string id,string key,string model,string modelTitle,string title,string raw,int race,float height,
+            string aura,Color edge,Color glow,params (string Key,string Label)[] stickers){
+            Id=id;Key=key;Model=model;ModelTitle=modelTitle;Title=title;Raw=raw;Race=race;Height=height;
+            Aura=aura;Edge=edge;Glow=glow;Stickers=stickers;
+        }
+    }
+    internal static readonly BuilderSuite[] Suites={
+        new BuilderSuite("outfit_crimson_sharingan","crimson","crimson-architect","Crimson Architect","Алый Архитектор","h075",12,1.984f,
+            "crimson-sharingan",new Color(.99f,.51f,.16f),new Color(1,.88f,.87f),("smirk","Ухмылка"),("sarcasm","Ну конечно"),("cool","Крутость"),("applause","Браво")),
+        new BuilderSuite("outfit_arthur_orcs","arthur","arthur-builder","Arthur Among Orcs","Свой среди чужих","h019",1,1.79f,
+            "arthur-aura",new Color(.98f,.61f,.24f),new Color(1,.93f,.67f),("wink","Свой!"),("plan","Это стратегия"),("surprise","Ой…"),("cheers","ГГ!")),
+        new BuilderSuite("outfit_tundra_north","tundra","tundra-builder","Tundra the Builder","Тундра","h017",5,1.82f,
+            "tundra-aura",new Color(.57f,.83f,1),new Color(.74f,.92f,1),("wink","Подмигивание"),("frost","Холодный взгляд"),("kiss","Ледяной поцелуй"),("victory","Лёд тронулся"))
+    };
+    internal static BuilderSuite Suite(string item){
+        foreach(var suite in Suites)if(suite.Id==item)return suite;
+        return null;
+    }
+    internal static BuilderSuite StickerSuite(string sticker){
+        if(string.IsNullOrEmpty(sticker))return null;
+        int separator=sticker.IndexOf('_');
+        if(separator<0)return null;
+        foreach(var suite in Suites)
+            if(separator==suite.Key.Length&&string.CompareOrdinal(sticker,0,suite.Key,0,separator)==0)return suite;
+        return null;
+    }
 
     internal static byte[] Bytes(string name){
         var embedded=Resources.Load<TextAsset>(ResourceRoot+name);
@@ -60,7 +92,6 @@ public sealed partial class PcGame {
     const string CrimsonOutfitId="outfit_crimson_sharingan";
     const string CrimsonModelId="crimson-architect";
     const string CrimsonModelTitle="Crimson Architect";
-    const string CrimsonCommandPrefix="crimson-command-";
     const float CrimsonModelScale=1.28f;
     sealed class WardrobeArt {
         public readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
@@ -71,6 +102,8 @@ public sealed partial class PcGame {
         public GameObject crimson;
         public GltfImport crimsonImport;
         public Material[] crimsonMaterials;
+        public readonly Dictionary<string,(GameObject model,GltfImport importer,Material[] materials)> suiteModels=
+            new Dictionary<string,(GameObject,GltfImport,Material[])>();
         public GameObject sealView;
         public Mesh sealMesh;
         public Material sealMaterial;
@@ -102,7 +135,8 @@ public sealed partial class PcGame {
             if(payload!=null){
                 texture=new Texture2D(2,2,TextureFormat.RGBA32,atlas){name=name,filterMode=atlas?FilterMode.Trilinear:FilterMode.Bilinear};
                 if(!texture.LoadImage(payload,true)){Destroy(texture);texture=null;}
-                else if(name.StartsWith(CrimsonCommandPrefix,StringComparison.Ordinal))
+                else if(name.Contains("-command-")||name.StartsWith("arthur-building-",StringComparison.Ordinal)||
+                    name.StartsWith("tundra-building-",StringComparison.Ordinal))
                     texture.hideFlags=HideFlags.DontUnloadUnusedAsset;
             }
         } catch(IOException error) {
@@ -133,13 +167,47 @@ public sealed partial class PcGame {
         return string.IsNullOrEmpty(id)||!AccountOwns(id)?null:progression.Item(id);
     }
 
-    bool HasCrimsonOutfit(int race)=>race==12&&(string)EquippedOutfit(race,true)?["model"]==CrimsonModelId;
+    WardrobeCatalog.BuilderSuite EquippedSuite(int race){
+        var pack=WardrobeCatalog.Suite((string)EquippedOutfit(race,true)?["id"]);
+        return pack?.Race==race?pack:null;
+    }
+    WardrobeCatalog.BuilderSuite BattleBuilderSuite(){
+        if(SpectatorSceneReady||!builders[0])return null;
+        foreach(var suite in WardrobeCatalog.Suites)
+            if(matchRace==suite.Race&&builders[0].name.StartsWith(suite.ModelTitle,StringComparison.Ordinal))return suite;
+        return null;
+    }
+    Texture2D OutfitVersusArt(int race){
+        var pack=EquippedSuite(race);
+        return pack==null?null:OutfitTexture(pack.Key+"-versus",false);
+    }
+    Texture2D OutfitBuildingArt(string raw){
+        var pack=BattleBuilderSuite();
+        if(pack==null||pack.Key=="crimson"||string.IsNullOrEmpty(raw))return null;
+        return OutfitTexture(pack.Key+"-building-"+raw,false);
+    }
 
     IEnumerator PrepareWardrobeModel(int race,int generation){
         string model=(string)EquippedOutfit(race,true)?["model"];
         if(model=="moonleaf-artisan")
             yield return LoadMoonleafModel(generation);
         if(model==CrimsonModelId)yield return LoadCrimsonModel(generation);
+        else if(EquippedSuite(race) is WardrobeCatalog.BuilderSuite suite)yield return LoadBuilderSuite(suite,generation);
+    }
+
+    IEnumerator LoadBuilderSuite(WardrobeCatalog.BuilderSuite suite,int generation){
+        var art=OutfitArt;
+        if(art.suiteModels.TryGetValue(suite.Id,out var existing)&&existing.model)yield break;
+        var data=WardrobeCatalog.Bytes(suite.Model);
+        if(data==null)yield break;
+        var job=ImportRitualActor(data,suite.Raw,suite.ModelTitle,1,suite.Height,0,true,mipmaps:true);
+        while(!job.IsCompleted)yield return null;
+        if(job.IsFaulted){Debug.LogWarning(suite.ModelTitle+": "+job.Exception.GetBaseException().Message);yield break;}
+        var result=job.Result;
+        if(generation!=versusSerial||art.suiteModels.TryGetValue(suite.Id,out existing)&&existing.model){
+            ReleaseRitualArt(result.Item1,result.Item2,result.Item3);yield break;
+        }
+        art.suiteModels[suite.Id]=result;
     }
 
     IEnumerator LoadCrimsonModel(int generation){
@@ -182,7 +250,9 @@ public sealed partial class PcGame {
         switch((string)EquippedOutfit(race,true)?["model"]){
             case "moonleaf-artisan":return art.moonleaf;
             case CrimsonModelId:return art.crimson;
-            default:return null;
+            default:
+                var suite=EquippedSuite(race);
+                return suite!=null&&art.suiteModels.TryGetValue(suite.Id,out var model)?model.model:null;
         }
     }
 
@@ -190,17 +260,19 @@ public sealed partial class PcGame {
         builders[0].name.StartsWith(CrimsonModelTitle,StringComparison.Ordinal);
 
     Texture2D BuilderCommandArt(string action,Texture2D standard){
-        if(!CrimsonSealAvailable)return standard;
-        var custom=OutfitTexture(CrimsonCommandPrefix+action,false);
+        var pack=BattleBuilderSuite();
+        if(pack==null)return standard;
+        var custom=OutfitTexture(pack.Key+"-command-"+action,false);
         return custom?custom:standard;
     }
 
     void DrawCrimsonSealCommand(){
-        if(!CrimsonSealAvailable)return;
+        var pack=BattleBuilderSuite();
+        if(pack==null)return;
         var state=OutfitArt;
         string action=state.sealEnabled?"Выключить свечение":"Включить свечение";
-        if(ArtButton("builder.crimson-glow",Slot(3,1),OutfitTexture("crimson-sharingan",true),"",
-            action+"\nШаринган под строителем и наземными бойцами",state.sealEnabled)){
+        if(ArtButton("builder."+pack.Key+"-glow",Slot(3,1),OutfitTexture(pack.Aura,true),"",
+            action+"\nСвечение под строителем и наземными бойцами",state.sealEnabled)){
             state.sealEnabled=!state.sealEnabled;
             if(!state.sealEnabled&&state.sealView)state.sealView.SetActive(false);
         }
@@ -208,17 +280,18 @@ public sealed partial class PcGame {
 
     void RenderCrimsonSeal(){
         if(!wardrobeArt.TryGetValue(this,out var art))return;
-        if(!CrimsonSealAvailable||!art.sealEnabled){
+        var pack=BattleBuilderSuite();
+        if(pack==null||!art.sealEnabled){
             if(art.sealView)art.sealView.SetActive(false);
             return;
         }
         if(!art.sealView){
-            var texture=OutfitTexture("crimson-sharingan",true);
+            var texture=OutfitTexture(pack.Aura,true);
             var shader=Shader.Find("CastleFight/NativeUnit");
             if(!texture||!shader)return;
-            art.sealView=new GameObject("Crimson Sharingan decals");
+            art.sealView=new GameObject(pack.Title+" · свечение");
             art.sealView.transform.SetParent(visuals.transform,false);
-            art.sealMesh=new Mesh{name="Shared Sharingan decals",indexFormat=IndexFormat.UInt32};
+            art.sealMesh=new Mesh{name="Builder aura decals",indexFormat=IndexFormat.UInt32};
             art.sealMesh.MarkDynamic();
             art.sealView.AddComponent<MeshFilter>().sharedMesh=art.sealMesh;
             var renderer=art.sealView.AddComponent<MeshRenderer>();
@@ -232,8 +305,9 @@ public sealed partial class PcGame {
             renderer.sharedMaterial=art.sealMaterial;
         }
         float time=Time.unscaledTime;
-        art.sealMaterial.SetColor("_Tint",new Color(1,.88f,.87f,.60f+.09f*Mathf.Sin(time*1.8f)));
-        float angle=time*.78f, c=Mathf.Cos(angle),s=Mathf.Sin(angle);
+        var glow=pack.Glow;glow.a=.60f+.09f*Mathf.Sin(time*1.8f);
+        art.sealMaterial.SetColor("_Tint",glow);
+        float angle=time*(pack.Key=="tundra"?-.56f:.78f), c=Mathf.Cos(angle),s=Mathf.Sin(angle);
         var horizontal=new Vector3(c,0,s);
         var vertical=new Vector3(-s,0,c);
         var vertices=art.sealVertices;var uvs=art.sealUvs;var indices=art.sealIndices;
@@ -250,6 +324,7 @@ public sealed partial class PcGame {
         }
         Add(builders[0].transform.position,1.75f);
         foreach(var unit in match.Units){
+            if(pack.Key!="crimson"&&unit.team!=0)continue;
             if(unit.hp<=0||match.Flying(unit)||!units.TryGetValue(unit.id,out var view)||!view.gameObject.activeSelf)continue;
             Add(view.transform.position,Mathf.Clamp(view.godotHeight*.52f,1.05f,2.1f));
         }
@@ -307,6 +382,7 @@ public sealed partial class PcGame {
         ClearCrimsonSeal();
         ReleaseRitualArt(art.crimson,art.crimsonImport,art.crimsonMaterials);
         ReleaseRitualArt(art.moonleaf,art.moonleafImport,art.moonleafMaterials);
+        foreach(var model in art.suiteModels.Values)ReleaseRitualArt(model.model,model.importer,model.materials);
         foreach(var material in art.materials.Values) if(material) Destroy(material);
         foreach(var texture in art.textures.Values) if(texture) Destroy(texture);
         wardrobeArt.Remove(this);

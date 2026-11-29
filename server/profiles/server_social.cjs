@@ -1,4 +1,9 @@
 'use strict';
+const wardrobeStickerPacks={
+ crimson:['outfit_crimson_sharingan','Алый Архитектор'],
+ arthur:['outfit_arthur_orcs','Свой среди чужих'],
+ tundra:['outfit_tundra_north','Тундра'],
+};
 // Uses the existing profile database and authenticated session. Never trust caller ids.
 module.exports=function social(db,user,data,save,stickerIds){
  const now=Date.now(),action=data.action||'state';
@@ -48,7 +53,8 @@ module.exports=function social(db,user,data,save,stickerIds){
   if(kind==='text'){text=text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'');if(!text||text.length>500)fail('Сообщение: от 1 до 500 символов');}
   else if(kind==='sticker'){
    if(!stickerIds.has(sticker))fail('Неизвестный стикер');
-   if(sticker.startsWith('crimson_')&&!(user.unlocked||[]).includes('outfit_crimson_sharingan'))fail('Откройте комплект «Алый Архитектор»');
+   const pack=wardrobeStickerPacks[sticker.split('_',1)[0]];
+   if(pack&&!(user.unlocked||[]).includes(pack[0]))fail('Откройте комплект «'+pack[1]+'»');
    text='';
   }
   else if(kind==='invite'){if(!/^[A-Z0-9]{4,12}$/i.test(text))fail('Некорректный код комнаты');}

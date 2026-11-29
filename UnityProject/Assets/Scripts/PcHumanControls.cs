@@ -152,7 +152,7 @@ public sealed partial class PcGame {
         bool hover=r.Contains(HudPointer)&&GUI.enabled;
         GUI.BeginGroup(r);var local=new Rect(0,0,r.width,r.height);
         Fill(local,new Color(.025f,.025f,.015f));
-        if(art)GUI.DrawTexture(local,art,id.StartsWith("builder.",StringComparison.Ordinal)&&CrimsonSealAvailable?ScaleMode.ScaleToFit:ScaleMode.StretchToFill,true);
+        if(art)GUI.DrawTexture(local,art,id.StartsWith("builder.",StringComparison.Ordinal)&&BattleBuilderSuite()!=null?ScaleMode.ScaleToFit:ScaleMode.StretchToFill,true);
         if(BattleTheme is HudTheme theme)Border(local,theme.Edge);
         if(selected)Border(local,new Color(1,.85f,.26f),2);
         if(hover){Border(local,new Color(1,.95f,.64f),2);hudTip=tip;}
@@ -215,7 +215,7 @@ public sealed partial class PcGame {
         if(SpectatorSceneReady)return;
         if(buildMenu) {
             int slot=0;foreach(int i in ConstructionPageKinds()){var l=match.Lines[i];string tip=l.name+" ("+l.hotkey+")\n"+Cost(l)+"\n"+(l.Producer?l.unitName+" · выпуск "+l.interval.ToString("F1")+" сек.":BuildingSummary(l.building));
-                if(ArtButton("build."+i,Slot(slot%4,slot/4),HdIcon(MatchBuildingIcon(i)),l.hotkey,tip,chosen==i))Select(i);slot++;}
+                if(ArtButton("build."+i,Slot(slot%4,slot/4),BuilderBuildingIcon(i),l.hotkey,tip,chosen==i))Select(i);slot++;}
             if(ConstructionKinds().Length>11&&ArtButton("builder.next-page",Slot(2,2),BuilderCommandArt("page",CommandIcon(4)),"Tab","Следующая страница построек · "+(constructionPage+1)+" / 2 (Tab)"))constructionPage=1-constructionPage;
             if(ArtButton("builder.cancel",Slot(3,2),BuilderCommandArt("back",CommandIcon(8)),"Esc","Закрыть строительство")){selectedItem=-1;chosen=-1;buildMenu=false;}
             return;
@@ -269,7 +269,7 @@ public sealed partial class PcGame {
             (showRange?"Скрыть радиус":"Показать радиус")+" · "+Mathf.RoundToInt(radius*30),showRange))showRange=!showRange;
         if(h.team!=0||SpectatorSceneReady)return;
         if(!h.paid){if(ArtButton("building.resume",Slot(0,0),Extra("repair"),"","Продолжить незавершённое строительство")){match.ResumeBuilding(0,h.id);FocusBuilder();}if(ArtButton("building.cancel",Slot(3,2),CommandIcon(8),"Del","Отменить строительство\nОсвободить клетку и резерв золота, дерева и легендарного места"))SellSelected();return;}
-        for(int i=0;i<l.upgrades.Length;i++){int k=match.Kind(l.upgrades[i]);var next=match.Lines[k];string tip="Улучшить: "+next.name+"\n"+Cost(next,h.team)+(next.Producer?"\nВыпуск после улучшения: "+(15+(h.spent+next.cost)/20f).ToString("F1")+" сек.":"\n"+BuildingSummary(next.building)+"\nМана: +"+HumanMatch.F(next.buildingStats,"mana_regen").ToString("F2")+" / с");if(ArtButton("upgrade."+next.building,Slot(i,0),HdIcon(MatchBuildingIcon(k)),i==0?"U":"",tip))UpgradeSelected(k);}
+        for(int i=0;i<l.upgrades.Length;i++){int k=match.Kind(l.upgrades[i]);var next=match.Lines[k];string tip="Улучшить: "+next.name+"\n"+Cost(next,h.team)+(next.Producer?"\nВыпуск после улучшения: "+(15+(h.spent+next.cost)/20f).ToString("F1")+" сек.":"\n"+BuildingSummary(next.building)+"\nМана: +"+HumanMatch.F(next.buildingStats,"mana_regen").ToString("F2")+" / с");if(ArtButton("upgrade."+next.building,Slot(i,0),BuilderBuildingIcon(k),i==0?"U":"",tip))UpgradeSelected(k);}
         if(l.Producer&&ArtButton("building.pause",Slot(0,1),Extra(h.paused?"resume_all":"pause"),"P",h.paused?"Возобновить производство":"Приостановить производство",h.paused))ToggleProduction(h);
         if(BuildingRepairVisible(h)&&ArtButton("building.repair",Slot(1,2),Extra("repair"),"R",
             "Починить (R)\nСтроитель восстанавливает 15 здоровья в секунду · бесплатно",

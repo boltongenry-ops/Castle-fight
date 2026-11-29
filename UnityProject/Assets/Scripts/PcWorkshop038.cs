@@ -166,18 +166,18 @@ public sealed partial class PcGame {
         var state=Workshop;
         string id=(string)item["id"];
         bool outfit=WardrobeCatalog.IsWardrobeProduct(item);
-        bool crimson=id==CrimsonOutfitId;
+        var suite=WardrobeCatalog.Suite(id);
         bool selected=state.item==id,owned=AccountOwns(id),equipped=WorkshopEquipped(item);
         var tint=CosmeticColor(item);
         AtlasTile(card,selected,false);
         Fill(new Rect(card.x+1,card.y+1,card.width-2,outfit?78:73),new Color(tint.r*.16f,tint.g*.16f,tint.b*.19f,.93f));
-        Border(card,crimson?new Color(.99f,.51f,.16f):selected?WorkshopGold:outfit?tint:new Color(.25f,.31f,.30f),selected||crimson?2:1);
+        Border(card,suite!=null?suite.Edge:selected?WorkshopGold:outfit?tint:new Color(.25f,.31f,.30f),selected||suite!=null?2:1);
         if(outfit) Fill(new Rect(card.x+8,card.y+9,22,3),tint);
-        var crimsonBanner=crimson?OutfitTexture("crimson-shop-banner",false):null;
-        if(crimsonBanner){
+        var suiteArt=suite!=null?OutfitTexture(suite.Key+"-shop-tile",false)??OutfitTexture(suite.Key+"-shop-banner",false):null;
+        if(suiteArt){
             var art=new Rect(card.x+3,card.y+3,card.width-6,74);
             Fill(art,new Color(.10f,.045f,.028f));
-            GUI.DrawTexture(art,crimsonBanner,ScaleMode.ScaleToFit,false);
+            GUI.DrawTexture(art,suiteArt,ScaleMode.ScaleToFit,false);
         }
         else DrawWorkshopIcon(outfit?new Rect(card.x+43,card.y+2,132,79):new Rect(card.x+77,card.y+7,64,64),item);
         Text(card.x+8,card.y+79,card.width-16,28,(string)item["title"],state.center);
@@ -196,7 +196,7 @@ public sealed partial class PcGame {
     void DrawWorkshopSelection(JObject row){
         var state=Workshop;
         bool outfit=WardrobeCatalog.IsWardrobeProduct(row);
-        bool crimson=(string)row?["id"]==CrimsonOutfitId;
+        var suite=WardrobeCatalog.Suite((string)row?["id"]);
         bool fitting=state.category<=2&&row!=null&&!outfit;
         var goldEdge=new Color(.52f,.39f,.23f);
         Fill(new Rect(769,101,481,370),new Color(.037f,.044f,.038f,.22f));
@@ -205,14 +205,14 @@ public sealed partial class PcGame {
         if(outfit){
             var tint=CosmeticColor(row);
             Fill(new Rect(782,113,454,302),new Color(tint.r*.15f,tint.g*.15f,tint.b*.15f,.9f));
-            var crimsonBanner=crimson?OutfitTexture("crimson-shop-banner",false):null;
-            if(crimsonBanner)GUI.DrawTexture(new Rect(782,113,454,302),crimsonBanner,ScaleMode.ScaleToFit,false);
-            if(!crimsonBanner)DrawOutfitImage(new Rect(800,115,417,297),row);
+            var suiteArt=suite!=null?OutfitTexture(suite.Key+"-shop-banner",false):null;
+            if(suiteArt)GUI.DrawTexture(new Rect(782,113,454,302),suiteArt,ScaleMode.ScaleToFit,false);
+            if(!suiteArt)DrawOutfitImage(new Rect(800,115,417,297),row);
             string productType=row["model"]!=null?"Облик строителя":(string)row["role"]=="set"?"Набор окрасок":
                 (string)row["role"]=="builder"?"Окраска строителя":"Окраска бойца";
-            if(crimson){
+            if(suite!=null){
                 Text(789,422,269,40,RaceTitle((int)row["race"]),state.center);
-                if(Button("workshop.crimson-stickers",new Rect(1057,422,170,40),"4 стикера"))OpenWorkshopStickers(true);
+                if(Button("workshop."+suite.Key+"-stickers",new Rect(1057,422,170,40),suite.Stickers.Length+" стикера"))OpenWorkshopStickers(suite.Id);
             }else Text(783,422,453,40,RaceTitle((int)row["race"])+"  ·  "+productType,state.center);
         }else if(!fitting&&row!=null){
             Fill(new Rect(915,169,190,190),new Color(.042f,.066f,.07f,.9f));
@@ -279,8 +279,8 @@ public sealed partial class PcGame {
         state.statusUntil=Time.unscaledTime+4;
     }
 
-    void OpenWorkshopStickers(bool crimson=false){
-        LoadStickerCatalog();stickerPack=stickerPacks.FindIndex(pack=>pack.items.Any(item=>StickerPurchase(item.id)==(crimson?CrimsonOutfitId:MemePackId)));
+    void OpenWorkshopStickers(string product=MemePackId){
+        LoadStickerCatalog();stickerPack=stickerPacks.FindIndex(pack=>pack.items.Any(item=>StickerPurchase(item.id)==product));
         if(stickerPack<0)stickerPack=0;
         stickerSelected=0;showStickerPicker=true;
     }

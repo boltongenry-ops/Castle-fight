@@ -33,6 +33,11 @@ PROFILE_SECRET = os.getenv("CF_PROFILE_SECRET")
 VOICE_URL = os.getenv("CF_VOICE_URL")
 RESULT_DIR = Path(os.getenv("CF_RESULT_DIR", "pending-results"))
 CLASSIC_EMOTES = {"orc", "knight", "undead", "naga", "elf", "goblin"}
+WARDROBE_EMOTES = {
+    "crimson": ("outfit_crimson_sharingan", "Алый Архитектор"),
+    "arthur": ("outfit_arthur_orcs", "Свой среди чужих"),
+    "tundra": ("outfit_tundra_north", "Тундра"),
+}
 EMOTE_COOLDOWN = 1.5
 EMOTES = CLASSIC_EMOTES | {
     item["id"]
@@ -515,8 +520,9 @@ class Gateway:
             emote=p.get("id")
             if not isinstance(emote,str) or emote not in EMOTES:
                 return await self.send(peer, dict(type="emote_rejected", message="Стикер недоступен"))
-            if emote.startswith("crimson_") and "outfit_crimson_sharingan" not in peer.profile.get("unlocked", []):
-                return await self.send(peer, dict(type="emote_rejected", message="Откройте комплект «Алый Архитектор»"))
+            pack = WARDROBE_EMOTES.get(emote.split("_", 1)[0])
+            if pack is not None and pack[0] not in peer.profile.get("unlocked", []):
+                return await self.send(peer, dict(type="emote_rejected", message=f"Откройте комплект «{pack[1]}»"))
             now = time.monotonic()
             if now < player.next_emote:
                 return await self.send(peer, dict(type="emote_rejected", retry_after=player.next_emote-now))

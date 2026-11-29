@@ -77,6 +77,10 @@ public sealed partial class PcGame {
         authoredBuildingIcons.Clear();
     }
     Texture2D CatalogBuildingIcon(int race,int row,string raw){var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
+    Texture2D BuilderBuildingIcon(int kind){
+        var outfit=OutfitBuildingArt(match.Lines[kind].building);
+        return outfit?outfit:HdIcon(MatchBuildingIcon(kind));
+    }
     Texture2D MatchBuildingIcon(int kind){string raw=match.Lines[kind].building;int race=raceIndices[matchRace].ContainsKey(raw)?matchRace:matchBotRace;return CatalogBuildingIcon(race,raceIndices[race][raw],raw);}
 }
 }

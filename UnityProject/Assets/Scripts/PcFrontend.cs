@@ -128,7 +128,7 @@ public sealed partial class PcGame {
     IEnumerator LoadVersusArt(int generation){
         for(int side=0;side<(versusWinter?1:2);side++){
             int race=side==0?versusA:versusB;
-            if(side==0&&HasCrimsonOutfit(race)&&OutfitTexture("crimson-versus",false))continue;
+            if(side==0&&OutfitVersusArt(race))continue;
             if(race==PepeContent.Race||race==BlackHand.Race){
                 var painting=race==BlackHand.Race?BlackHandUi.Versus():PepeContent.Load<Texture2D>("Pepe/Versus-pepe");
                 if(painting){if(side==0)versusLeft=painting;else versusRight=painting;}
@@ -151,9 +151,13 @@ public sealed partial class PcGame {
             yield return null;
         }
     }
-    Texture2D VersusLeftArt=>HasCrimsonOutfit(versusA)?OutfitTexture("crimson-versus",false)??(versusLeft?versusLeft:versusLeftFallback):
-        versusLeft?versusLeft:versusLeftFallback;
-    string VersusLeftTitle=>HasCrimsonOutfit(versusA)&&OutfitTexture("crimson-versus",false)?"Алый Архитектор":VersusNames[versusA];
+    Texture2D VersusLeftArt {
+        get {
+            var painting=OutfitVersusArt(versusA);
+            return painting?painting:versusLeft?versusLeft:versusLeftFallback;
+        }
+    }
+    string VersusLeftTitle=>OutfitVersusArt(versusA)?EquippedSuite(versusA).Title:VersusNames[versusA];
     void BeginOfflineVersus(bool next=false){if(versusActive)return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
     IEnumerator OfflineVersus(bool next){
         if(matchMode==1){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);mobileRoundPrepared=true;}

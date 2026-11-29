@@ -35,20 +35,22 @@ public sealed partial class PcGame {
         string[] memeKeys={"naga","mushroom","strategy","ggwp"},memeLabels={"Моё блять","Отменяй нахуй","Это стратегия","ГГВП"};
         for(int i=0;i<4;i++)memes.items.Add(new StickerItem{id="local_meme_"+memeKeys[i],label=memeLabels[i],sound="@meme/"+memeKeys[i],resource="@meme/"+memeKeys[i],uv=new Rect(0,0,1,1)});
         stickerPacks.Add(memes);
-        var crimson=new StickerPack{name="Алый Архитектор"};
-        string[] crimsonKeys={"smirk","sarcasm","cool","applause"},crimsonLabels={"Ухмылка","Ну конечно","Крутость","Браво"};
-        for(int i=0;i<crimsonKeys.Length;i++)crimson.items.Add(new StickerItem{
-            id="crimson_"+crimsonKeys[i],label=crimsonLabels[i],sound="",resource="@wardrobe/crimson-sticker-"+crimsonKeys[i],uv=new Rect(0,0,1,1)});
-        stickerPacks.Add(crimson);
+        foreach(var suite in WardrobeCatalog.Suites){
+            var pack=new StickerPack{name=suite.Title};
+            foreach(var sticker in suite.Stickers)pack.items.Add(new StickerItem{
+                id=suite.Key+"_"+sticker.Key,label=sticker.Label,sound="",
+                resource="@wardrobe/"+suite.Key+"-sticker-"+sticker.Key,uv=new Rect(0,0,1,1)});
+            stickerPacks.Add(pack);
+        }
     }
     const string MemePackId="stickers_local_legends";
     readonly HashSet<string> memeLoading=new HashSet<string>();
-    static string StickerPurchase(string id)=>id.StartsWith("crimson_",StringComparison.Ordinal)?CrimsonOutfitId:
-        id.StartsWith("local_meme_",StringComparison.Ordinal)?MemePackId:null;
+    static string StickerPurchase(string id)=>WardrobeCatalog.StickerSuite(id)?.Id??
+        (id.StartsWith("local_meme_",StringComparison.Ordinal)?MemePackId:null);
     bool CanSendSticker(string id){string item=StickerPurchase(id);return item==null||progression!=null&&
         (AccountOwns(item)||item==MemePackId&&progression.Owned(item));}
-    static string LockedStickerMessage(string id)=>StickerPurchase(id)==CrimsonOutfitId?
-        "Стикеры входят в комплект облика «Алый Архитектор»":"Рофлопак открывается в магазине за 300 жетонов";
+    static string LockedStickerMessage(string id)=>WardrobeCatalog.StickerSuite(id) is WardrobeCatalog.BuilderSuite suite?
+        "Стикеры входят в комплект «"+suite.Title+"»":"Рофлопак открывается в магазине за 300 жетонов";
     Texture2D StickerTexture(string resource){
         if(resource.StartsWith("@wardrobe/",StringComparison.Ordinal))return OutfitTexture(resource.Substring(10),false);
         if(stickerTextures.TryGetValue(resource,out var result)&&result)return result;
@@ -82,9 +84,9 @@ public sealed partial class PcGame {
             pack=stickerPacks[stickerPack];
         }
         var items=pack.items;
-        bool crimson=items.Count>0&&StickerPurchase(items[0].id)==CrimsonOutfitId;
-        int columns=crimson?2:3;
-        float cellWidth=crimson?216:144;
+        var suite=items.Count>0?WardrobeCatalog.StickerSuite(items[0].id):null;
+        int columns=suite!=null?2:3;
+        float cellWidth=suite!=null?216:144;
         var caption=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,wordWrap=true,clipping=TextClipping.Clip};
         for(int i=0;i<items.Count;i++) {
             var art=new Rect(255+i%columns*(cellWidth+12),210+i/columns*162,cellWidth,116);
@@ -99,9 +101,9 @@ public sealed partial class PcGame {
         if(items.Count>0){
             Rect portrait=new Rect(747,190,278,330);
             Fill(portrait,new Color(.027f,.026f,.025f));
-            var painting=crimson?OutfitTexture("crimson-versus",false):null;
+            var painting=suite!=null?OutfitTexture(suite.Key+"-versus",false):null;
             if(painting){var tint=GUI.color;GUI.color=new Color(1,1,1,.32f);GUI.DrawTexture(portrait,painting,ScaleMode.ScaleAndCrop,true);GUI.color=tint;}
-            Border(portrait,crimson?new Color(.84f,.38f,.19f):new Color(.30f,.35f,.30f));
+            Border(portrait,suite!=null?suite.Edge:new Color(.30f,.35f,.30f));
             var item=items[Mathf.Clamp(stickerSelected,0,items.Count-1)];
             StickerImage(new Rect(770,204,232,249),item);
             GUI.Label(new Rect(757,468,258,39),item.label,new GUIStyle(label){alignment=TextAnchor.MiddleCenter,wordWrap=true});
