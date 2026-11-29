@@ -13,11 +13,17 @@ public sealed partial class HumanMatch {
     string ChallengeFamily=>EpochalFamily((string)ChallengeRules?["id"]);
 
     public float CastleHealthLimit(int team){
-        if(team==1&&ChoirTomb)return ChoirTombHealth;
+        team=SideOf(team);
+        if(team==1&&ChoirTomb)return ChoirTombHealth*BossScale;
         if(ChallengeRules==null)return CastleMax;
         float shared=F(ChallengeRules,"castle_hp",CastleMax);
-        return Mathf.Max(1,F(ChallengeRules,team==0?"player_castle_hp":"opponent_castle_hp",shared));
+        return Mathf.Max(1,F(ChallengeRules,team==0?"player_castle_hp":"opponent_castle_hp",shared))*(team==1?BossScale:1);
     }
+
+    public float BossScale=>OwnerCount switch{3=>2.5f,4=>4f,_=>1f};
+    float BossDamageScale(Unit source)=>BossScale>1&&source!=null&&
+        (source==WinterBoss||source==ExpertFinalBoss||IsHordeWarchief(source)||ChaosSealDemon(source)||
+         Lines[source.kind].unit==YurneroRaw&&source.summoned||QuackDownpour&&Lines[source.kind].unit=="pU13")?BossScale:1;
 
     public float NaturalCastleRecovery=>(bool?)ChallengeRules?["no_castle_regen"]==true?0:CastleRegen;
     public bool ChallengeBuilderRepairAllowed(int team)=>team==1?!LastProtocol&&!ChoirTomb:(bool?)ChallengeRules?["no_builder_repair"]!=true;
@@ -26,9 +32,9 @@ public sealed partial class HumanMatch {
     public void BeginChallengeRules(JObject rules){
         ChallengeRules=(JObject)rules.DeepClone();
         int commonWood=(int?)ChallengeRules["start_wood"]??Wood[0];
-        for(int team=0;team<2;team++){
+        for(int team=0;team<OwnerCount;team++){
             string startFraction=team==0?"player_castle_start_fraction":"opponent_castle_start_fraction";
-            CastleHp[team]=Mathf.Max(1,CastleHealthLimit(team)*Mathf.Clamp01(F(ChallengeRules,startFraction,1)));
+            if(team<2)CastleHp[team]=Mathf.Max(1,CastleHealthLimit(team)*Mathf.Clamp01(F(ChallengeRules,startFraction,1)));
             Wood[team]=Mathf.Max(0,team==1?((int?)ChallengeRules["opponent_start_wood"]??commonWood):commonWood);
             if(!ChallengeRescueAllowed)RescueCharges[team]=0;
         }
@@ -37,6 +43,7 @@ public sealed partial class HumanMatch {
     }
 
     public float RestoreCastleHealth(int team,float amount){
+        team=SideOf(team);
         if(amount<=0||CastleHp[team]<=0||team==1&&(WinterCastleFrozen||ChoirTomb||ChaosSealLocked))return 0;
         float before=CastleHp[team];
         CastleHp[team]=Mathf.Min(CastleHealthLimit(team),before+amount);

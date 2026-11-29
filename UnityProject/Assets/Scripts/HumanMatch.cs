@@ -40,7 +40,7 @@ public sealed partial class HumanMatch {
         public Effect Copy()=>(Effect)MemberwiseClone();
     }
     public sealed class Unit {
-        public readonly List<PandaDebt> pandaDebts=new List<PandaDebt>();public bool pandaSplit;public int pandaHits,pandaFocus=-1,pandaFocusHits,nerubScatterHits,ultimateTeam=-2,ultimateChoice=-2;public float pandaGuardAfter,pandaRevelryAfter,nerubAmbushAfter,ultimateHealth,ultimateArmor;public readonly float[] nerubHuntAfter=new float[2];
+        public readonly List<PandaDebt> pandaDebts=new List<PandaDebt>();public bool pandaSplit;public int pandaHits,pandaFocus=-1,pandaFocusHits,nerubScatterHits,ultimateTeam=-2,ultimateChoice=-2;public float pandaGuardAfter,pandaRevelryAfter,nerubAmbushAfter,ultimateHealth,ultimateArmor;public readonly float[] nerubHuntAfter=new float[MaximumOwners];
         public float nightStealth,nightFade,nightSpeed,nightBonus,nightQuiet;public bool nightInvisible;public int nightVengeance,nightVengeanceTeam=-1;public bool elementalIllusion,elementalArmed,elementalDetonated,elementalMirrorPending,elementalLavaPending;public int elementalLavaGeneration,elementalLavaHits,elementalStormAttacks;public float elementalMirrorCd,elementalResonanceCd,elementalPoseLeft,auraSpeed,auraSpeedNegative,auraHasteNegative;public string elementalPose;public Weapon[] elementalWeapons;public bool corruptedThrall;public float corruptedCastPause,auraArmorNegative,auraHaste;public bool spellBorn;public float auraVampiric,auraDamageNegative;
         public bool mechEmpowered,mechFuse,mechActiveExplosion;public float mechMineAge;public int mechRepairTarget=-1000000,mechHeatAttacks;
         public bool northernRageUsed;public int bloodRoll=-1,chaosSeal,chaosSealTeam=-1;public float chaosAttackingUntil;
@@ -59,25 +59,43 @@ public sealed partial class HumanMatch {
     }
     public sealed class Corpse {public Unit unit;public float left;}
     public sealed class Pulse {public int id,visualUnitId=-1;public Vector2 position;public float age,duration,radius;public Color color;public string text,fx;}
-    public readonly Line[] Lines;public readonly int[] BaseKinds;public readonly int[] Aspects=new int[2];public readonly JArray AspectCatalog;public readonly bool IsOrc;public readonly bool[] TeamOrc=new bool[2],TeamNaga=new bool[2],TeamNature=new bool[2],TeamChaos=new bool[2],TeamNorthern=new bool[2],TeamMech=new bool[2],TeamHuman=new bool[2],TeamUndead=new bool[2],TeamCorrupted=new bool[2],TeamElemental=new bool[2],TeamNight=new bool[2],TeamElven=new bool[2];readonly JObject elementalBuildings;readonly HashSet<string>[] teamBuildings=new HashSet<string>[2],teamBaseBuildings=new HashSet<string>[2];readonly float[] reinforcement={30,30};double aspectAge;
+    public readonly Line[] Lines;public readonly int[] BaseKinds;public readonly int[] Aspects=new int[MaximumOwners];public readonly JArray AspectCatalog;public readonly bool IsOrc;public readonly bool[] TeamOrc=new bool[MaximumOwners],TeamNaga=new bool[MaximumOwners],TeamNature=new bool[MaximumOwners],TeamChaos=new bool[MaximumOwners],TeamNorthern=new bool[MaximumOwners],TeamMech=new bool[MaximumOwners],TeamHuman=new bool[MaximumOwners],TeamUndead=new bool[MaximumOwners],TeamCorrupted=new bool[MaximumOwners],TeamElemental=new bool[MaximumOwners],TeamNight=new bool[MaximumOwners],TeamElven=new bool[MaximumOwners];readonly JObject elementalBuildings;readonly HashSet<string>[] teamBuildings=new HashSet<string>[MaximumOwners],teamBaseBuildings=new HashSet<string>[MaximumOwners];readonly float[] reinforcement={30,30,30,30};double aspectAge;
     public readonly List<Hut> Huts=new List<Hut>();public readonly List<Unit> Units=new List<Unit>();public readonly List<Shot> Shots=new List<Shot>();public readonly List<Corpse> Corpses=new List<Corpse>();public readonly List<Pulse> Pulses=new List<Pulse>();
-    public readonly float[] Gold=new float[2],CastleHp=new float[2];public readonly int[] Wood=new int[2],LegendaryLimit={1,1},TeamKills=new int[2],RescueCharges={1,1};public readonly float[] RescueCooldown=new float[2];
-    public readonly Builder[] Builders=new Builder[2];public readonly JObject Abilities;
+    public readonly float[] Gold=new float[MaximumOwners],CastleHp=new float[2];public readonly int[] Wood=new int[MaximumOwners],LegendaryLimit={1,1,1,1},TeamKills=new int[MaximumOwners],RescueCharges={1,1,1,1};public readonly float[] RescueCooldown=new float[MaximumOwners];
+    public readonly Builder[] Builders;public readonly JObject Abilities;
     public const int ArmyLimit=160;
     public const float CastleMax=5000,Cell=128f/30;public readonly float BuilderSpeed,BuilderWalkRate,CastleRegen,CastleArmor,CastleCollision;public readonly string CastleArmorType;
     public int Winner=-2,Kills,Spawned,Rejected,TickCount,ShellsFired,RifleShots,ShellImpacts,Upgrades,Heals,Resurrections,WarlockBlasts,HolyCasts,Prayers,ShrineExtras,Chains,ArtilleryFires,SpellsCast,AspectExtras;public float Elapsed;
-    readonly JObject damageTable;readonly int difficulty;double incomeAge;float botAge=2,auraAge,botRescueAge=1;readonly double[] incomeFraction=new double[2];int nextId=1,botChoice;uint randomState=0xC45F17;
+    readonly JObject damageTable;readonly int difficulty;double incomeAge;float botAge=2,auraAge,botRescueAge=1;readonly double[] incomeFraction=new double[MaximumOwners];int nextId=1,botChoice;uint randomState=0xC45F17;
     public bool Finished=>Winner!=-2;
     public static float F(JToken s,string k,float fallback=0)=>(float?)s?[k]??fallback;
     public static string[] Strings(JToken s)=>s is JArray a?a.Select(v=>(string)v).ToArray():new string[0];
-    public HumanMatch(JObject catalog,int startGold=250,int botDifficulty=1,int playerAspect=-1,int botAspect=-1,JObject botCatalog=null,bool legacyEpochal=false,bool legacyPepe=false) {
-        botCatalog=botCatalog??catalog;InitCentaur((string)catalog["race"],(string)botCatalog["race"]);for(int side=0;side<2;side++){var raceName=(string)(side==0?catalog:botCatalog)["race"];TeamUltimate[side]=raceName=="Ultimate Builder";TeamNerubian[side]=raceName=="Nerubian Swarm";TeamPandaren[side]=raceName=="Pandaren Order";var rows=(JArray)(side==0?catalog:botCatalog)["lines"];teamBaseBuildings[side]=new HashSet<string>(rows.Where(v=>(bool?)v["base"]!=false&&(bool?)v["allowed"]!=false).Select(v=>(string)v["building"]));}TeamOrc[0]=(string)catalog["race"]=="Orcish Horde";TeamOrc[1]=(string)botCatalog["race"]=="Orcish Horde";TeamNaga[0]=(string)catalog["race"]=="Naga Faction";TeamNaga[1]=(string)botCatalog["race"]=="Naga Faction";
-        TeamNature[0]=(string)catalog["race"]=="Nature Force";TeamNature[1]=(string)botCatalog["race"]=="Nature Force";TeamChaos[0]=(string)catalog["race"]=="Chaos Legions";TeamChaos[1]=(string)botCatalog["race"]=="Chaos Legions";TeamNorthern[0]=(string)catalog["race"]=="Northern Realms";TeamNorthern[1]=(string)botCatalog["race"]=="Northern Realms";TeamMech[0]=(string)catalog["race"]=="Mech Coalition";TeamMech[1]=(string)botCatalog["race"]=="Mech Coalition";TeamHuman[0]=((string)catalog["race"]??"Human Alliance")=="Human Alliance";TeamHuman[1]=((string)botCatalog["race"]??"Human Alliance")=="Human Alliance";mechRepairValues=(JObject)(catalog["mechRepairValues"]??botCatalog["mechRepairValues"]??new JObject());mechPayloads=(JObject)(catalog["mechPayloads"]??botCatalog["mechPayloads"]??new JObject());TeamUndead[0]=(string)catalog["race"]=="Undead Forces";TeamUndead[1]=(string)botCatalog["race"]=="Undead Forces";TeamCorrupted[0]=(string)catalog["race"]=="Corrupted Conglomerate";TeamCorrupted[1]=(string)botCatalog["race"]=="Corrupted Conglomerate";TeamElemental[0]=(string)catalog["race"]=="Elementals' Universe";TeamElemental[1]=(string)botCatalog["race"]=="Elementals' Universe";elementalBuildings=(JObject)(catalog["elementalBuildings"]??botCatalog["elementalBuildings"]??new JObject());TeamNight[0]=(string)catalog["race"]=="Night Elfs";TeamNight[1]=(string)botCatalog["race"]=="Night Elfs";TeamElven[0]=(string)catalog["race"]=="Elven Union";TeamElven[1]=(string)botCatalog["race"]=="Elven Union";var playerCatalog=catalog;teamBuildings[0]=new HashSet<string>(((JArray)catalog["lines"]).Where(v=>(bool?)v["allowed"]!=false).Select(v=>(string)v["building"]));teamBuildings[1]=new HashSet<string>(((JArray)botCatalog["lines"]).Where(v=>(bool?)v["allowed"]!=false).Select(v=>(string)v["building"]));
-        if(!ReferenceEquals(botCatalog,catalog)){catalog=(JObject)catalog.DeepClone();var combined=(JArray)catalog["lines"];foreach(var line in (JArray)botCatalog["lines"])if(!combined.Any(v=>(string)v["building"]==(string)line["building"]))combined.Add(line.DeepClone());foreach(var prop in ((JObject)botCatalog["abilities"]).Properties())if(catalog["abilities"][prop.Name]==null)((JObject)catalog["abilities"])[prop.Name]=prop.Value.DeepClone();}
+    public HumanMatch(JObject catalog,int startGold=250,int botDifficulty=1,int playerAspect=-1,int botAspect=-1,JObject botCatalog=null,bool legacyEpochal=false,bool legacyPepe=false,IReadOnlyList<JObject> alliedCatalogs=null) {
+        botCatalog??=catalog;
+        if(alliedCatalogs!=null&&alliedCatalogs.Count>2)throw new ArgumentOutOfRangeException(nameof(alliedCatalogs));
+        var owners=new[]{catalog,botCatalog}.Concat(alliedCatalogs??Array.Empty<JObject>()).ToArray();
+        OwnerCount=owners.Length;Builders=new Builder[OwnerCount];
+        for(int owner=0;owner<OwnerCount;owner++)ConfigureOwner(owner,owners[owner]);
+        mechRepairValues=MergeOwnerData(owners,"mechRepairValues");
+        mechPayloads=MergeOwnerData(owners,"mechPayloads");
+        elementalBuildings=MergeOwnerData(owners,"elementalBuildings");
+        if(owners.Skip(1).Any(other=>!ReferenceEquals(other,catalog))){
+            catalog=(JObject)catalog.DeepClone();
+            var combined=(JArray)catalog["lines"];
+            var rawCodes=new HashSet<string>(combined.Select(row=>(string)row["building"]));
+            foreach(var other in owners.Skip(1))foreach(var line in (JArray)other["lines"])
+                if(rawCodes.Add((string)line["building"]))combined.Add(line.DeepClone());
+            catalog["abilities"]=MergeOwnerData(owners,"abilities");
+        }
         catalog=AuthoredRaceBalance.Apply(catalog,!legacyPepe,pepeOnly:legacyEpochal);
         IsOrc=TeamOrc[0];Aspects[0]=playerAspect;Aspects[1]=botAspect;AspectCatalog=(JArray)catalog["aspects"]??new JArray();
         difficulty=Mathf.Clamp(botDifficulty,0,2);Gold[0]=Gold[1]=startGold;CastleHp[0]=CastleHp[1]=CastleMax;
-        for(int t=0;t<2;t++){var p=new Vector2(t==0?-155:155,12);Builders[t]=new Builder {team=t,position=p,previous=p,goal=p};}
+        for(int owner=0;owner<OwnerCount;owner++){
+            var p=new Vector2(owner==1?155:-155,owner<2?12:12-(owner-1)*10);
+            Builders[owner]=new Builder{team=owner,position=p,previous=p,goal=p};
+            Gold[owner]=startGold;
+            if(owner>=2)Aspects[owner]=-1;
+        }
         InitInventory(catalog);damageTable=(JObject)catalog["damageTable"];Abilities=(JObject)catalog["abilities"]??new JObject();
         NameUndeadPlagueAuras(Abilities);
         ConfigureNerubNets(Abilities);
@@ -93,9 +111,38 @@ public sealed partial class HumanMatch {
             interval=F(v,"seconds"),buildSeconds=F(v,"buildSeconds",1.5f),incomeRate=F(v,"incomeRate"),hp=F(s,"hp"),damage=F(s,"damage"),range=F(s,"range"),cooldown=F(s,"cooldown",1),speed=F(s,"speed"),armor=F(s,"armor"),attack=(string)s["attack_type"],armorType=(string)s["armor_type"]??"normal",regen=F(s,"hp_regen"),flyHeight=F(s,"fly_height"),
             damagePoint=first?.point??.3f,backswing=first?.backswing??.4f,walkRate=F(s,"speed")*30/Mathf.Max(1,F(s,"walk_animation_speed",270))/Mathf.Max(.01f,F(s,"model_scale",1)),weapon=first?.type??"normal",missileSpeed=first?.speed??30,arc=first?.arc??0,
             fullRadius=first?.full??0,halfRadius=first?.half??0,quarterRadius=first?.quarter??0,halfFactor=first?.halfFactor??.5f,quarterFactor=first?.quarterFactor??.2f};}).ToArray();
-        BaseKinds=Enumerable.Range(0,Lines.Length).Where(i=>teamBaseBuildings[0].Contains(Lines[i].building)).OrderBy(i=>Lines[i].ultimateSlot<0?i:Lines[i].ultimateSlot).ToArray();
+        BaseKinds=BaseBuildingKinds(0).OrderBy(i=>Lines[i].ultimateSlot<0?i:Lines[i].ultimateSlot).ToArray();
+    }
+    const int MaximumOwners=4;
+    public int OwnerCount{get;}
+    internal static int SideOf(int owner)=>owner<0?owner:owner==1?1:0;
+    internal static int EnemySide(int owner)=>1-SideOf(owner);
+    internal static bool SameSide(int a,int b)=>SideOf(a)==SideOf(b);
+    bool ValidOwner(int owner)=>owner>=0&&owner<OwnerCount;
+    void ConfigureOwner(int owner,JObject data){
+        string race=(string)data["race"]??"Human Alliance";
+        TeamOrc[owner]=race=="Orcish Horde";TeamNaga[owner]=race=="Naga Faction";
+        TeamNature[owner]=race=="Nature Force";TeamChaos[owner]=race=="Chaos Legions";
+        TeamNorthern[owner]=race=="Northern Realms";TeamMech[owner]=race=="Mech Coalition";
+        TeamHuman[owner]=race=="Human Alliance";TeamUndead[owner]=race=="Undead Forces";
+        TeamCorrupted[owner]=race=="Corrupted Conglomerate";TeamElemental[owner]=race=="Elementals' Universe";
+        TeamNight[owner]=race=="Night Elfs";TeamElven[owner]=race=="Elven Union";
+        TeamUltimate[owner]=race=="Ultimate Builder";TeamNerubian[owner]=race=="Nerubian Swarm";
+        TeamPandaren[owner]=race=="Pandaren Order";centaurTeam[owner]=race=="Centaur Khanates";
+        var lines=((JArray)data["lines"]).Where(row=>(bool?)row["allowed"]!=false).ToArray();
+        teamBuildings[owner]=new HashSet<string>(lines.Select(row=>(string)row["building"]));
+        teamBaseBuildings[owner]=new HashSet<string>(lines.Where(row=>(bool?)row["base"]!=false).Select(row=>(string)row["building"]));
+    }
+    static JObject MergeOwnerData(IEnumerable<JObject> owners,string key){
+        var merged=new JObject();
+        foreach(var owner in owners)if(owner[key] is JObject data)
+            foreach(var property in data.Properties())if(merged[property.Name]==null)
+                merged[property.Name]=property.Value.DeepClone();
+        return merged;
     }
     public bool PlayerHasLine(int kind)=>teamBuildings[0].Contains(Lines[kind].building);
+    internal IEnumerable<int> BaseBuildingKinds(int owner)=>Enumerable.Range(0,Lines.Length)
+        .Where(kind=>teamBaseBuildings[owner].Contains(Lines[kind].building));
     public int Kind(string building)=>Array.FindIndex(Lines,l=>l.building==building);
     public bool PlayerVersusPlayer { get; set; }
     public bool NetworkReplica;public readonly int[] NetworkReservedGold=new int[2],NetworkReservedWood=new int[2],NetworkReservedSlots=new int[2];
@@ -109,8 +156,8 @@ public sealed partial class HumanMatch {
     public float IncomeIn=>Mathf.Max(0,10-(float)incomeAge);
     public int ArmyCount(int t)=>ArmyCount035(t);
     public float Interval(Hut h)=>15+h.spent/20f;
-    public static Vector2 CastlePosition(int t)=>new Vector2(t==0?-5120f/30:5120f/30,64f/30);
-    public static Vector2 Plot(int team,int x,int y)=>new Vector2(((team==0?-6144:2048)+64+x*128)/30f,(y==24?-384:y==25?384:y<12?-1920+y*128:512+(y-12)*128)/30f);
+    public static Vector2 CastlePosition(int t)=>new Vector2(SideOf(t)==0?-5120f/30:5120f/30,64f/30);
+    public static Vector2 Plot(int team,int x,int y)=>new Vector2(((SideOf(team)==0?-6144:2048)+64+x*128)/30f,(y==24?-384:y==25?384:y<12?-1920+y*128:512+(y-12)*128)/30f);
     // CF240_BASE_NERUB.w3x, war3map.wpm: sixteen 32-unit pathing samples per 128-unit plot.
     // Columns run west to east. The two verge rows are appended to preserve existing plot IDs.
     static readonly uint[] BuildablePlots={
@@ -118,7 +165,7 @@ public sealed partial class HumanMatch {
             0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFE3FFu,0xFFFFE3FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0x000FF3FEu,0x000FF3FEu
     };
     public static bool LegalCell(int team,int x,int y){
-        return team>=0&&team<2&&x>=0&&x<32&&y>=0&&y<26&&(BuildablePlots[team*26+y]&(1u<<x))!=0;
+        return team>=0&&team<MaximumOwners&&x>=0&&x<32&&y>=0&&y<26&&(BuildablePlots[SideOf(team)*26+y]&(1u<<x))!=0;
     }
     public static int BuildRow(float wy,bool expanded){
         if(wy>=-1984&&wy< -448)return Mathf.FloorToInt((wy+1984)/128);
@@ -128,7 +175,7 @@ public sealed partial class HumanMatch {
         return -1;
     }
     public string PurchaseError(int team,int kind,int replacing=-1) {
-        if(Finished)return "Матч завершён";if(team<0||team>1||kind<0||kind>=Lines.Length)return "Неизвестная постройка";
+        if(Finished)return "Матч завершён";if(!ValidOwner(team)||kind<0||kind>=Lines.Length)return "Неизвестная постройка";
         string challengeError=ChallengePurchaseError(team,kind,replacing);if(challengeError!="")return challengeError;
         var l=Lines[kind];if(!teamBuildings[team].Contains(l.building))return "Постройка другой расы";if(AvailableGold(team)+.001f<GoldPrice(team,kind))return "Нужно золота: "+GoldPrice(team,kind);if(AvailableWood(team)<l.woodCost)return "Нужно дерева: "+l.woodCost;
         int old=replacing>=0?Lines[replacing].slots:0;return LegendaryUsed(team)+Mathf.Max(0,l.slots-old)>LegendaryLimit[team]?"Нет свободного легендарного места":"";
@@ -136,7 +183,7 @@ public sealed partial class HumanMatch {
     public bool TryBuild(int team,int kind,int x,int y,out string error) {
         error=PurchaseError(team,kind);
         if(error==""&&(!teamBaseBuildings[team].Contains(Lines[kind].building)||!LegalCell(team,x,y)))error="Стройте в своей зоне, вне дороги и стен";
-        if(error==""&&(ProtocolBlocksPlot(team,x,y)||Huts.Any(h=>h.team==team&&h.x==x&&h.y==y)))error="Эта клетка занята";
+        if(error==""&&(ProtocolBlocksPlot(team,x,y)||Huts.Any(h=>SameSide(h.team,team)&&h.x==x&&h.y==y)))error="Эта клетка занята";
         if(error==""&&Builders[team].jobs.Count>=32)error="В очереди уже 32 приказа";
         if(error!=""){Rejected++;return false;}
         var l=Lines[kind];var hut=new Hut {id=nextId++,team=team,kind=kind,x=x,y=y,position=Plot(team,x,y),buildLeft=l.buildSeconds,spawnLeft=l.interval,hp=F(l.buildingStats,"hp",1000),maxHp=F(l.buildingStats,"hp",1000),baseCost=l.cost,spent=l.cost};
@@ -151,7 +198,7 @@ public sealed partial class HumanMatch {
     void RemoveHut(Hut h){Huts.Remove(h);var b=Builders[h.team];if(b.jobs.Remove(h.id)&&b.jobs.Count==0){b.goal=b.position;b.pose="Stand";}}
     public bool Sell(int team,int id){var h=Huts.FirstOrDefault(v=>v.id==id&&v.team==team);if(h==null||Finished||IsProtocolDefense(h))return false;if(h.paid)Gold[team]+=(int)(h.baseCost*.2f);RemoveHut(h);return true;}
     public bool PauseHut(int team,int id,bool paused){var h=Huts.FirstOrDefault(v=>v.id==id&&v.team==team&&v.paid);if(h==null||Finished)return false;h.paused=paused;return true;}
-    readonly Dictionary<Hut,int>[] synchronizedHuts={new Dictionary<Hut,int>(),new Dictionary<Hut,int>()};
+    readonly Dictionary<Hut,int>[] synchronizedHuts=Enumerable.Range(0,MaximumOwners).Select(_=>new Dictionary<Hut,int>()).ToArray();
     int reservedWaveSlots;
 
     public int SynchronizeProduction(int team) {
@@ -223,21 +270,22 @@ public sealed partial class HumanMatch {
         if(pair&&(waveSlots>0||ArmyCount(h.team)<ArmyLimit))Spawn(h.team,h.kind,h.position-Vector2.up*lane,false,h);
     }
     public void PauseAll(int team,bool paused){if(Finished)return;foreach(var h in Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&Lines[h.kind].Producer))h.paused=paused;}
-    public bool InsideBase(int t,Vector2 p)=>Mathf.Abs(p.y)<=2016f/30&&(t==0?p.x>=-6144f/30&&p.x<=-2016f/30:p.x>=2016f/30&&p.x<=6144f/30);
+    public bool InsideBase(int t,Vector2 p)=>Mathf.Abs(p.y)<=2016f/30&&(SideOf(t)==0?p.x>=-6144f/30&&p.x<=-2016f/30:p.x>=2016f/30&&p.x<=6144f/30);
     public bool MoveBuilder(int team,Vector2 point) {
-        if(Finished||team<0||team>1||float.IsNaN(point.x)||float.IsNaN(point.y)||float.IsInfinity(point.x)||float.IsInfinity(point.y)||!InsideBase(team,point))return false;
+        if(Finished||!ValidOwner(team)||float.IsNaN(point.x)||float.IsNaN(point.y)||float.IsInfinity(point.x)||float.IsInfinity(point.y)||!InsideBase(team,point))return false;
         var b=Builders[team];using(var snapshot035_1=SimulationBuffers035.Take(b.jobs))foreach(int id in snapshot035_1){var h=Huts.FirstOrDefault(v=>v.id==id);if(h!=null&&!h.started)Huts.Remove(h);}b.jobs.Clear();b.goal=point;b.repairing=false;return true;
     }
-    public bool ResumeBuilding(int team,int hutId){if(Finished||team<0||team>1)return false;var h=Huts.FirstOrDefault(v=>v.id==hutId&&v.team==team&&!v.paid);if(h==null)return false;var b=Builders[team];if(!b.jobs.Contains(hutId))b.jobs.Insert(0,hutId);b.repairing=false;return true;}
+    public bool ResumeBuilding(int team,int hutId){if(Finished||!ValidOwner(team))return false;var h=Huts.FirstOrDefault(v=>v.id==hutId&&v.team==team&&!v.paid);if(h==null)return false;var b=Builders[team];if(!b.jobs.Contains(hutId))b.jobs.Insert(0,hutId);b.repairing=false;return true;}
     public bool RepairCastle(int team){
-        if(Finished||team<0||team>1||!ChallengeBuilderRepairAllowed(team)||CastleHp[team]>=CastleHealthLimit(team))return false;
+        if(Finished||!ValidOwner(team)||!ChallengeBuilderRepairAllowed(team)||CastleHp[SideOf(team)]>=CastleHealthLimit(team))return false;
         StartRepair(Builders[team],-1);
         return true;
     }
     public const float WorkerRepairRate=15;
+    bool alliedCastleRepairUsed;
     public static bool CanRepairBuilding(int team,Hut hut)=>hut!=null&&hut.team==team&&hut.paid&&hut.hp>0&&hut.hp<hut.maxHp-.05f;
     public bool RepairBuilding(int team,int hutId){
-        if(Finished||team<0||team>1||hutId<=0)return false;
+        if(Finished||!ValidOwner(team)||hutId<=0)return false;
         var hut=Huts.FirstOrDefault(value=>value.id==hutId);
         if(!CanRepairBuilding(team,hut))return false;
         StartRepair(Builders[team],hutId);
@@ -248,7 +296,7 @@ public sealed partial class HumanMatch {
         builder.repairBuilding=hutId;
         builder.repairing=true;
     }
-    public bool Blink(int team,Vector2 p){if(Finished||team<0||team>1||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,"blinkout");if(!InsideBase(team,p))p=new Vector2(team==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,"blinkin");return true;}
+    public bool Blink(int team,Vector2 p){if(Finished||!ValidOwner(team)||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,"blinkout");if(!InsideBase(team,p))p=new Vector2(SideOf(team)==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,"blinkin");return true;}
     static Vector2 BuilderWaypoint(Vector2 from,Vector2 goal) {
         float nearest=float.MaxValue,wall=0;foreach(float x in new[]{-3520f/30,-2016f/30,2016f/30,3520f/30})if((from.x-x)*(goal.x-x)<0&&Mathf.Abs(from.x-x)<nearest){nearest=Mathf.Abs(from.x-x);wall=x;}
         if(nearest<float.MaxValue){if(Mathf.Abs(from.y)>1.5f)return new Vector2(from.x,0);return new Vector2(wall+Mathf.Sign(goal.x-from.x)*2,0);}return goal;
@@ -278,8 +326,11 @@ public sealed partial class HumanMatch {
                     b.repairing=false;b.repairBuilding=-1;b.goal=b.position;
                 }
             }else{
-                RestoreCastleHealth(b.team,WorkerRepairRate*dt);
-                if(CastleHp[b.team]>=CastleHealthLimit(b.team)){b.repairing=false;b.goal=b.position;}
+                if(SideOf(b.team)==1||!alliedCastleRepairUsed){
+                    RestoreCastleHealth(b.team,WorkerRepairRate*dt);
+                    if(SideOf(b.team)==0)alliedCastleRepairUsed=true;
+                }
+                if(CastleHp[SideOf(b.team)]>=CastleHealthLimit(b.team)){b.repairing=false;b.goal=b.position;}
             }
         }
         else b.pose="Stand";
@@ -287,11 +338,12 @@ public sealed partial class HumanMatch {
     void Bot(){if(!PlayerVersusPlayer)ThinkBot();}
     public void Step(float dt) {
         if(Finished||dt<=0||QuackRitualPending||WinterAwakeningPending||ExpertEmergencePending)return;AdvanceWinterPhase();SimulationPhase035.Begin();Elapsed+=dt;TickCount++;RebuildMechPowerCache();RebuildIdCache033();incomeAge+=dt;botAge-=dt;
-        while(incomeAge>=10){incomeAge-=10;for(int t=0;t<2;t++){incomeFraction[t]+=Income(t);int payment=(int)(incomeFraction[t]+.00001f);incomeFraction[t]-=payment;Gold[t]+=payment;}}
+        while(incomeAge>=10){incomeAge-=10;for(int t=0;t<OwnerCount;t++){incomeFraction[t]+=Income(t);int payment=(int)(incomeFraction[t]+.00001f);incomeFraction[t]-=payment;Gold[t]+=payment;}}
         float recovery=NaturalCastleRecovery*dt;
         for(int t=0;t<2;t++)RestoreCastleHealth(t,recovery);
-        foreach(var b in Builders)TickBuilder(b,dt);if(botAge<=0){botAge=difficulty==0?8:difficulty==1?4:2;Bot();}
-        for(int t=0;t<2;t++)RescueCooldown[t]=Mathf.Max(0,RescueCooldown[t]-dt);
+        alliedCastleRepairUsed=false;
+        for(int owner=0;owner<OwnerCount;owner++)TickBuilder(Builders[owner],dt);if(botAge<=0){botAge=difficulty==0?8:difficulty==1?4:2;Bot();}
+        for(int t=0;t<OwnerCount;t++)RescueCooldown[t]=Mathf.Max(0,RescueCooldown[t]-dt);
         foreach(var c in Corpses)c.left-=dt;Corpses.RemoveAll(c=>c.left<=0);
         foreach(var p in Pulses)p.age+=dt;Pulses.RemoveAll(p=>p.age>p.duration);
         SimulationPhase035.Mark("economy_builders");TickCentaur(dt);TickInventory(dt);TickHumanJobs(dt);TickNagaJobs(dt);TickNagaWaves(dt);TickNatureJobs(dt);TickChaosJobs(dt);TickNorthern(dt);TickMech(dt);TickUndead(dt);TickCorrupted(dt);TickElemental(dt);TickNight(dt);TickElven(dt);TickFinal(dt);FlushUndeadBirths();TickAspects(dt);if(!PlayerVersusPlayer)TickBotRescue(dt);EnsureUnitIndex033();RebuildElementalLinkCache033();SetBuildingActive033(true);SimulationPhase035.Mark("race_controllers");
@@ -309,7 +361,7 @@ public sealed partial class HumanMatch {
         if(!WinterAwakeningPending)ResolveChallengeClock(dt);
         FlushWinterDefections();
     }
-    public void Surrender(int team){if(!Finished&&team>=0&&team<2)Winner=1-team;}
+    public void Surrender(int team){if(!Finished&&ValidOwner(team))Winner=EnemySide(team);}
     public float Roll(){randomState^=randomState<<13;randomState^=randomState>>17;randomState^=randomState<<5;return (randomState&0xFFFFFF)/16777216f;}
     public void PulseAt(Vector2 p,float radius,Color color,string text,float duration=.8f,string fx=null,int visualUnitId=-1){if(fx!=null)BattleAudio.For(this)?.Spell(fx,p);Pulses.Add(new Pulse {id=nextId++,position=p,radius=radius,color=color,text=text,duration=duration,fx=fx,visualUnitId=visualUnitId});}
 }

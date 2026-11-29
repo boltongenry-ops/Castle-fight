@@ -44,7 +44,7 @@ public sealed partial class HumanMatch {
         int slot=(unit.id%13*7)%13-6;
         float angle=slot*.155f;
         float radius=Mathf.Max(.5f,reach-.32f);
-        return castle+new Vector2((unit.team==0?-1:1)*Mathf.Cos(angle),Mathf.Sin(angle))*radius;
+        return castle+new Vector2((SideOf(unit.team)==0?-1:1)*Mathf.Cos(angle),Mathf.Sin(angle))*radius;
     }
     void AccumulateGround035(Unit u,Unit other,Vector2 forward,float ownRadius,ref Vector2 result,ref Unit blocker,ref float best){
             if(other==u||other.hp<=0||!other.onRoad)return;
@@ -53,7 +53,7 @@ public sealed partial class HumanMatch {
             // Reject distant actors before status/JSON queries; this preserves the exact local rule.
             if(distance>16||Flying(other)||Hidden(other))return;
             if(distance>.001f&&distance<1.5f)result+=separation.normalized*(1-Mathf.Sqrt(distance)/1.225f)*.6f;
-            if(other.team!=u.team)return;
+            if(!SameSide(other.team,u.team))return;
             Vector2 delta=other.position-u.position;float ahead=Vector2.Dot(delta,forward);
             float radius=Mathf.Clamp(ownRadius+UnitConfig035(other.kind).collision,.8f,2.2f);
             float lateral=Mathf.Abs(delta.x*forward.y-delta.y*forward.x);

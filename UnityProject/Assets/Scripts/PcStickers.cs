@@ -8,7 +8,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
     sealed class StickerItem {public string id,label,sound,resource;public Rect uv;public bool atlas;}
-    sealed class StickerPack {public string name;public bool paid;public readonly List<StickerItem> items=new List<StickerItem>();}
+    sealed class StickerPack {public string name;public readonly List<StickerItem> items=new List<StickerItem>();}
     List<StickerPack> stickerPacks;int stickerPack,stickerSelected;bool showStickerPicker;
     readonly Dictionary<string,Texture2D> stickerTextures=new Dictionary<string,Texture2D>();
     AudioSource stickerAudio;
@@ -31,15 +31,26 @@ public sealed partial class PcGame {
                 if(pack.items.Count>0)stickerPacks.Add(pack);
             }
         } catch(Exception e){Debug.LogWarning("Sticker catalog: "+e.Message);}
-        var memes=new StickerPack{name="Рофлопак · местные легенды",paid=true};
+        var memes=new StickerPack{name="Рофлопак · местные легенды"};
         string[] memeKeys={"naga","mushroom","strategy","ggwp"},memeLabels={"Моё блять","Отменяй нахуй","Это стратегия","ГГВП"};
         for(int i=0;i<4;i++)memes.items.Add(new StickerItem{id="local_meme_"+memeKeys[i],label=memeLabels[i],sound="@meme/"+memeKeys[i],resource="@meme/"+memeKeys[i],uv=new Rect(0,0,1,1)});
         stickerPacks.Add(memes);
+        var crimson=new StickerPack{name="Алый Архитектор"};
+        string[] crimsonKeys={"smirk","sarcasm","cool","applause"},crimsonLabels={"Ухмылка","Ну конечно","Крутость","Браво"};
+        for(int i=0;i<crimsonKeys.Length;i++)crimson.items.Add(new StickerItem{
+            id="crimson_"+crimsonKeys[i],label=crimsonLabels[i],sound="",resource="@wardrobe/crimson-sticker-"+crimsonKeys[i],uv=new Rect(0,0,1,1)});
+        stickerPacks.Add(crimson);
     }
     const string MemePackId="stickers_local_legends";
     readonly HashSet<string> memeLoading=new HashSet<string>();
-    bool CanSendSticker(string id)=>!id.StartsWith("local_meme_",StringComparison.Ordinal)||progression!=null&&(AccountOwns(MemePackId)||progression.Owned(MemePackId));
+    static string StickerPurchase(string id)=>id.StartsWith("crimson_",StringComparison.Ordinal)?CrimsonOutfitId:
+        id.StartsWith("local_meme_",StringComparison.Ordinal)?MemePackId:null;
+    bool CanSendSticker(string id){string item=StickerPurchase(id);return item==null||progression!=null&&
+        (AccountOwns(item)||item==MemePackId&&progression.Owned(item));}
+    static string LockedStickerMessage(string id)=>StickerPurchase(id)==CrimsonOutfitId?
+        "Стикеры входят в комплект облика «Алый Архитектор»":"Рофлопак открывается в магазине за 300 жетонов";
     Texture2D StickerTexture(string resource){
+        if(resource.StartsWith("@wardrobe/",StringComparison.Ordinal))return OutfitTexture(resource.Substring(10),false);
         if(stickerTextures.TryGetValue(resource,out var result)&&result)return result;
         if(!resource.StartsWith("@meme/",StringComparison.Ordinal)){result=ContentResources.Load<Texture2D>(resource);stickerTextures[resource]=result;return result;}
         string path=MobileContent.MediaRoot+"/Frontend/MemeStickers/"+resource.Substring(6)+".png";
@@ -57,6 +68,7 @@ public sealed partial class PcGame {
     }
     void PreviewSticker(StickerItem item) {
         memeSoundSerial++;
+        if(string.IsNullOrEmpty(item.sound))return;
         if(item.sound.StartsWith("@meme/",StringComparison.Ordinal)){StartCoroutine(PlayMemeAudio(item.sound.Substring(6)));return;}
         var clip=ContentResources.Load<AudioClip>("PcStickers/"+item.sound);
         if(clip){if(!stickerAudio){stickerAudio=gameObject.AddComponent<AudioSource>();stickerAudio.playOnAwake=false;stickerAudio.volume=.25f;}stickerAudio.Stop();stickerAudio.volume=.25f;stickerAudio.PlayOneShot(clip);}
@@ -68,11 +80,12 @@ public sealed partial class PcGame {
         var items=stickerPacks[stickerPack].items;
         for(int i=0;i<items.Count;i++) {
             var r=new Rect(255+(i%3)*155,224+(i/3)*160,145,145);
-            if(Button("sticker."+i,r,"")){stickerSelected=i;if(!CanSendSticker(items[i].id)){PreviewSticker(items[i]);Notice("Рофлопак открывается в магазине за 300 жетонов");}else if(!string.IsNullOrEmpty(socialStickerPeer)){socialPeer=socialStickerPeer;SendDirect("sticker",items[i].id);socialStickerPeer="";showStickerPicker=false;}else if(onlineMatch&&onlineStarted){SendNetwork(new JObject { ["type"]="emote",["id"]=items[i].id });showStickerPicker=false;}else PreviewSticker(items[i]);}
+            if(Button("sticker."+i,r,"")){stickerSelected=i;if(!CanSendSticker(items[i].id)){PreviewSticker(items[i]);Notice(LockedStickerMessage(items[i].id));}else if(!string.IsNullOrEmpty(socialStickerPeer)){socialPeer=socialStickerPeer;SendDirect("sticker",items[i].id);socialStickerPeer="";showStickerPicker=false;}else if(onlineMatch&&onlineStarted){SendNetwork(new JObject { ["type"]="emote",["id"]=items[i].id });showStickerPicker=false;}else PreviewSticker(items[i]);}
             StickerImage(new Rect(r.x+13,r.y+8,119,108),items[i]);Text(r.x+5,r.y+118,135,24,items[i].label,small);
         }
         if(items.Count>0){StickerImage(new Rect(768,207,230,230),items[Mathf.Clamp(stickerSelected,0,items.Count-1)]);Text(765,445,235,50,items[stickerSelected].label,label);}
-        Text(255,557,730,32,stickerPacks[stickerPack].paid&&!CanSendSticker("local_meme_naga")?"Предпросмотр · весь набор: 300 жетонов в магазине.":(onlineMatch||!string.IsNullOrEmpty(socialStickerPeer))?"Нажмите стикер, чтобы отправить сопернику.":"Предпросмотр. Отправка доступна во время сетевого боя.",small);
+        bool locked=items.Count>0&&!CanSendSticker(items[0].id);
+        Text(255,557,730,32,locked?LockedStickerMessage(items[0].id):(onlineMatch||!string.IsNullOrEmpty(socialStickerPeer))?"Нажмите стикер, чтобы отправить.":"Предпросмотр. Отправка доступна в чате и сетевом бою.",small);
         if(Button("sticker.close",new Rect(255,598,250,40),"← Назад")){showStickerPicker=false;socialStickerPeer="";}
     }
     void DisposeStickers(){foreach(var clip in memeAudio.Values)if(clip)Destroy(clip);memeAudio.Clear();if(stickerAudio)Destroy(stickerAudio);foreach(var entry in stickerTextures.Where(k=>k.Key.StartsWith("@meme/")))if(entry.Value)Destroy(entry.Value);}

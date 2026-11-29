@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -7,6 +8,17 @@ namespace CastleFight {
 public sealed partial class PcGame {
     PcProgressionStore progression;bool progressShop,challengeSettled;Vector2 progressionScroll;string purchaseConfirm;
     JObject activeChallenge;
+    bool expertDuoTab;
+    int[] duoOwnerRaces;
+    JObject[] duoCatalogs;
+    JObject duoBoss;
+    string duoTransition;
+    bool DuoBattle=>duoOwnerRaces!=null;
+    int NetworkViewSide=>DuoBattle?0:networkSlot;
+    string expertDuoTrial="";
+    int expertDuoSeats=2;
+    string[] expertDuoSupported=Array.Empty<string>();
+    bool ExpertDuoLobby=>networkSlot>=0&&!string.IsNullOrEmpty((string)networkRoom?["challenge"]);
     string ActiveChallengeId=>(string)activeChallenge?["id"];
     string ActiveChallengeFamily=>HumanMatch.EpochalFamily(ActiveChallengeId);
     bool ActiveExpertTrial=>HumanMatch.IsExpertTrial(ActiveChallengeId);
@@ -20,6 +32,14 @@ public sealed partial class PcGame {
         return row;
     }
 
+    internal static JArray ExpertChallengeCatalog()=>new JArray(
+        ExpertDefinition(WinterTrialDefinition(),"Выживите в метели и остановите Ледяную королеву.","Метель замедляет ваших бойцов, а каждые 10 секунд одного сковывает лёд. При первом падении замок вмерзает в лёд, и Джайна уничтожает вашу армию. Остановите королеву, чтобы снова атаковать замок."),
+        ExpertDefinition(ChoirDefinition(),"После падения замка пробуждается надгробие.","На 4:00 начинается Восстание. Из могил в дымке выходят гули. После подготовки десятина отнимает 6% текущего здоровья бойцов каждые 15 секунд. По призрачному некрополю промахиваются 20% атак. При 50% здоровья босса могилы откроются у вашего замка. Падение замка пробуждает надгробие. Выдержите 90 секунд общего наступления и разрушьте его."),
+        ExpertDefinition(HordeDefinition(),"После гибели цитадели Юрнеро штурмует ваш замок.","Уничтожьте цитадель Орды. Багровый Юрнеро с 5000 HP появится у вашего замка. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Юрнеро."),
+        ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
+        ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.","Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP. Она стреляет ядом по трём целям за атаку и замедляет поражённых бойцов. Победите гидру, чтобы завершить бой."),
+        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition());
+
     void LoadProgression(){
         var asset=ContentResources.Load<TextAsset>("PcProgression");
         if(!asset)throw new InvalidOperationException("Missing progression catalog");
@@ -27,13 +47,7 @@ public sealed partial class PcGame {
         ChallengeCatalog034.Extend(data);
         ChallengeCampaign038.Extend(data);
         data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition());
-        data["expert"]=new JArray(
-            ExpertDefinition(WinterTrialDefinition(),"Выживите в метели и остановите Ледяную королеву.","Метель замедляет ваших бойцов, а каждые 10 секунд одного сковывает лёд. При первом падении замок вмерзает в лёд, и Джайна уничтожает вашу армию. Остановите королеву, чтобы снова атаковать замок."),
-            ExpertDefinition(ChoirDefinition(),"После падения замка пробуждается надгробие.","На 4:00 начинается Восстание. Из могил в дымке выходят гули. После подготовки десятина отнимает 6% текущего здоровья бойцов каждые 15 секунд. По призрачному некрополю промахиваются 20% атак. При 50% здоровья босса могилы откроются у вашего замка. Падение замка пробуждает надгробие. Выдержите 90 секунд общего наступления и разрушьте его."),
-            ExpertDefinition(HordeDefinition(),"После гибели цитадели Юрнеро штурмует ваш замок.","Уничтожьте цитадель Орды. Багровый Юрнеро с 5000 HP появится у вашего замка. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Юрнеро."),
-            ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
-            ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.","Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP. Она стреляет ядом по трём целям за атаку и замедляет поражённых бойцов. Победите гидру, чтобы завершить бой."),
-            ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition());
+        data["expert"]=ExpertChallengeCatalog();
         var items=(JArray)data["items"];
         items.Add(new JObject{["id"]=MemePackId,["kind"]="stickers",["title"]="Рофлопак · местные легенды",["description"]="4 стикера: наги, гриб, вышки и Терминатор. Для личного чата и сетевого боя.",["cost"]=300});
         WorkshopCatalog038.Extend(items);
@@ -42,7 +56,7 @@ public sealed partial class PcGame {
     }
     void OpenProgression(bool shop){
         progressShop=shop;progressionScroll=Vector2.zero;purchaseConfirm=null;page=Page.Progression;
-        mythicTab=expertTab=false;mythicSelection=null;
+        mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;
         Workshop.dragFinger=-1;Workshop.dragged=false;
         if(shop)OpenWorkshop();
     }
@@ -99,19 +113,30 @@ public sealed partial class PcGame {
         int experience=all.OfType<JObject>().Where(row=>AccountCompleted((string)row["id"])).Sum(ChallengeCatalog034.Experience);
         int level=ChallengeCatalog034.Level(experience);
         Text(128,77,895,27,"Ур. "+level+" · "+ChallengeCatalog034.Title(level)+"  |  "+experience+" / "+ChallengeCatalog034.Threshold(level+1)+" опыта  |  "+all.Count(row=>AccountCompleted((string)row["id"]))+" / "+all.Count+" пройдено  |  "+AccountCoins+" жетонов",small);
-        if(Button("progress.back",new Rect(1074,38,164,42),MythicRacePicker?"← Назад":"← В меню")){
-            if(MythicRacePicker)mythicSelection=null;else MainMenu();
+        if(Button("progress.back",new Rect(1074,38,164,42),ExpertDuoLobby?"Покинуть":MythicRacePicker?"← Назад":"← В меню")){
+            if(ExpertDuoLobby){SendNetwork(new JObject{["type"]="leave"});networkRoom=null;networkSlot=-1;ResetRecovery();}
+            else if(MythicRacePicker)mythicSelection=null;else MainMenu();
         }
         if(HasNetworkProfile)DrawFriendsShortcut(new Rect(1011,38,49,42));
-        if(Button("progress.challenges",new Rect(42,116,208,42),"Все испытания",!state.siegeOnly&&!mythicTab)){
-            state.siegeOnly=mythicTab=expertTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
+        bool menuEnabled=GUI.enabled;
+        GUI.enabled=menuEnabled&&!ExpertDuoLobby;
+        if(Button("progress.challenges",new Rect(42,116,208,42),"Все испытания",!state.siegeOnly&&!mythicTab&&!expertDuoTab)){
+            state.siegeOnly=mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
         }
-        if(Button("progress.siege",new Rect(260,116,180,42),"Осадные",state.siegeOnly&&!mythicTab)){
-            state.siegeOnly=true;mythicTab=expertTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
+        if(Button("progress.siege",new Rect(260,116,180,42),"Осадные",state.siegeOnly&&!mythicTab&&!expertDuoTab)){
+            state.siegeOnly=true;mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
         }
-        if(Button("progress.mythic",new Rect(450,116,205,42),"Эпохальные",mythicTab&&!expertTab))OpenMythicTab(false);
-        if(Button("progress.expert",new Rect(665,116,160,42),"Эксперт",mythicTab&&expertTab))OpenMythicTab(true);
-        if(Button("progress.shop",new Rect(835,116,180,42),"Магазин")){OpenProgression(true);return;}
+        if(Button("progress.mythic",new Rect(450,116,205,42),"Эпохальные",mythicTab&&!expertTab)){expertDuoTab=false;OpenMythicTab(false);}
+        if(Button("progress.expert",new Rect(665,116,160,42),"Эксперт",mythicTab&&expertTab)){expertDuoTab=false;OpenMythicTab(true);}
+        GUI.enabled=menuEnabled;
+        if(Button("progress.expert-duo",new Rect(835,116,194,42),"Эксперт duo",expertDuoTab)&&!ExpertDuoLobby){
+            mythicTab=expertTab=false;mythicSelection=null;expertDuoTab=true;
+            if(!directoryReady&&!directoryLoading)BeginDirectory();
+        }
+        GUI.enabled=menuEnabled&&!ExpertDuoLobby;
+        if(Button("progress.shop",new Rect(1040,116,198,42),"Магазин")){GUI.enabled=menuEnabled;OpenProgression(true);return;}
+        GUI.enabled=menuEnabled;
+        if(expertDuoTab){DrawExpertDuo();return;}
         if(MythicRacePicker){DrawMythicRacePicker();return;}
         if(mythicTab){DrawMythicChallenges();return;}
         var rows=all.OfType<JObject>().Where(row=>!state.siegeOnly||ChallengeCampaign038.IsSiege(row)).ToArray();
@@ -141,8 +166,157 @@ public sealed partial class PcGame {
         GUI.EndScrollView();
         GUI.enabled=enabled;
     }
+
+    void DrawExpertDuo(){
+        if(showNetworkProfile){DrawNetworkProfile();return;}
+        AtlasSurface(new Rect(42,177,514,492));
+        AtlasSurface(new Rect(569,177,669,492));
+        Text(66,195,464,45,"Испытание",heading);
+        Text(593,195,618,45,"Команда",heading);
+        bool joined=ExpertDuoLobby;
+        string trial=joined?(string)networkRoom["challenge"]:expertDuoTrial;
+        var trials=((JArray)progression.Catalog["expert"]).OfType<JObject>().ToArray();
+        var selected=trials.FirstOrDefault(row=>(string)row["id"]==trial);
+        int target=joined?(int?)networkRoom["party_size"]??2:expertDuoSeats;
+        bool enabled=GUI.enabled;
+        GUI.enabled=enabled&&(!joined||networkSlot==0);
+        for(int i=0;i<trials.Length;i++){
+            var row=trials[i];
+            string id=(string)row["id"];
+            if(!Button("duo.trial."+id,new Rect(65,252+i*44,468,39),(string)row["title"],trial==id))continue;
+            if(joined)ConfigureExpertDuo(id,target);else expertDuoTrial=id;
+        }
+        if(Button("duo.size.2",new Rect(65,578,228,45),"2 игрока · ×2,5",target==2)){
+            if(joined)ConfigureExpertDuo(trial,2);else expertDuoSeats=2;
+        }
+        if(Button("duo.size.3",new Rect(305,578,228,45),"3 игрока · ×4",target==3)){
+            if(joined)ConfigureExpertDuo(trial,3);else expertDuoSeats=3;
+        }
+        GUI.enabled=enabled;
+        Text(593,238,618,28,"У каждого своя раса и казна. Замок общий.",small);
+        var roster=joined?networkRoom["players"] as JArray:null;
+        for(int slot=0;slot<3;slot++){
+            float y=278+slot*75;
+            AtlasTile(new Rect(593,y,621,66),joined&&slot==networkSlot,false);
+            var member=roster!=null&&slot<roster.Count?roster[slot] as JObject:null;
+            bool occupied=member?.HasValues==true;
+            int race=occupied?Array.IndexOf(networkRaceNames,(string)member["race"]):-1;
+            var emblem=race>=0?RaceEmblem(race):null;
+            if(emblem)GUI.DrawTexture(new Rect(607,y+8,48,48),emblem,ScaleMode.ScaleToFit);
+            Text(670,y+6,346,27,FitAtlasLabel(occupied?(string)member["name"]??"Игрок":slot>=target?"Резервное место":"Свободное место",346,label),label);
+            if(occupied)Text(670,y+34,346,23,race<0?"":networkRaceLabels[race],small);
+            if(occupied)Text(1032,y+15,158,30,(bool?)member["ready"]==true?"Готов":"Не готов",small);
+        }
+        Text(593,512,622,33,FitAtlasLabel(directoryStatus,622,small),small);
+        if(joined){
+            bool ready=(bool?)roster?[networkSlot]?["ready"]==true;
+            if(LobbyButton("duo.race",new Rect(593,558,197,47),"Выбрать расу"))ChangeRace();
+            GUI.enabled=enabled&&networkSlot==0&&(roster?.Count(p=>p is JObject member&&member.HasValues)??0)<target;
+            if(LobbyButton("duo.invite",new Rect(802,558,197,47),"Пригласить друга"))OpenFriendsOverlay();
+            GUI.enabled=enabled;
+            if(LobbyButton("duo.ready",new Rect(1010,558,204,47),ready?"Снять готовность":"Я готов",!ready))SetNetworkReady(!ready);
+            if(showNetworkRacePicker)DrawNetworkRacePicker();
+        }else{
+            GUI.enabled=enabled&&directoryReady&&directoryCanCreate&&HasNetworkProfile&&selected!=null&&expertDuoSupported.Contains(trial);
+            if(LobbyButton("duo.create",new Rect(593,558,342,47),"Создать комнату",true)){
+                var request=PcNetworkClient.Handshake("create","",networkName,networkRaceNames[networkRace]);
+                request["challenge"]=trial;request["party_size"]=target;
+                SendNetwork(request);
+            }
+            GUI.enabled=enabled;
+            if(!HasNetworkProfile&&LobbyButton("duo.sign-in",new Rect(949,558,265,47),"Войти в профиль")){
+                showNetworkProfile=true;profileName=networkName;if(!directoryReady)BeginDirectory();
+            }
+            if(directoryReady&&expertDuoSupported.Length==0)Text(593,617,621,29,"Сервер пока не поддерживает совместные испытания.",small);
+        }
+    }
+
+    void ConfigureExpertDuo(string challenge,int seats)=>SendNetwork(new JObject{
+        ["type"]="coop_config",["challenge"]=challenge,["party_size"]=seats
+    });
+
+    int BattleOwnerRace(int owner)=>DuoBattle?duoOwnerRaces[owner]:owner==0?matchRace:matchBotRace;
+    int NetworkPartyOwner(int slot)=>slot==0?0:slot+1;
+
+    IEnumerator ExpertDuoVersus(JObject packet){
+        var names=packet["races"] as JArray;
+        var draws=packet["ultimate_loadouts"] as JArray;
+        string challenge=(string)packet["challenge"];
+        var rules=ExpertChallengeCatalog().OfType<JObject>().FirstOrDefault(row=>(string)row["id"]==challenge);
+        if(names==null||names.Count<2||names.Count>3||networkSlot<0||networkSlot>=names.Count||rules==null||
+           (string)packet["opponent"]!=(string)rules["opponent"])
+            throw new InvalidDataException("Не удалось открыть совместное испытание.");
+        var seats=names.Values<string>().Select(name=>Array.IndexOf(networkRaceNames,name)).ToArray();
+        int a=seats[networkSlot],b=Array.IndexOf(networkRaceNames,(string)rules["opponent"]);
+        if(seats.Any(race=>race<0)||b<0)throw new InvalidDataException("Неизвестная раса совместного боя.");
+        int[] order=new[]{networkSlot}.Concat(Enumerable.Range(0,seats.Length).Where(slot=>slot!=networkSlot)).ToArray();
+        int[] races=new[]{a,b}.Concat(order.Skip(1).Select(slot=>seats[slot])).ToArray();
+        int[] owners=new[]{NetworkPartyOwner(networkSlot),1}.Concat(order.Skip(1).Select(NetworkPartyOwner)).ToArray();
+
+        BeginVersus(a,b,true);int generation=versusSerial;
+        versusNameB=(string)rules["title"];
+        yield return LoadVersusArt(generation);
+        if(generation!=versusSerial)yield break;
+        if(MobileContent.Active){
+            yield return PrepareMobileMatch(a,b);
+            foreach(int race in races.Skip(2).Distinct())if(race!=a&&race!=b)yield return PrepareMobileRace(race);
+            MobileContent.Current.Ready();
+        }else{
+            yield return PrepareDesktopMatch(a,b,generation);
+            foreach(int race in races.Skip(2).Distinct())if(race!=a&&race!=b){
+                if(race==BlackHand.Race)yield return BlackHandArt.Open();
+                LoadDesktopRace(race);
+            }
+        }
+        if(generation!=versusSerial)yield break;
+        yield return PrepareWardrobeModel(a,generation);
+        if(generation!=versusSerial)yield break;
+        if(races.Any(RaceCanProduceTwins))yield return LoadDemonTwinArt(generation);
+        if(races.Contains(PepeContent.Race))yield return LoadGreatQuackArt(generation);
+        if(generation!=versusSerial)yield break;
+
+        var playable=new JObject[races.Length];
+        for(int owner=0;owner<races.Length;owner++){
+            int race=races[owner];
+            playable[owner]=JObject.Parse(RaceCatalog(race));
+            if(race==12)ApplySpectatorUltimate(ref playable[owner],race,draws,order[owner==0?0:owner-1]);
+        }
+        SaveOfflineNetworkSetup();
+        activeChallenge=rules;raceChoice=a;botRaceChoice=b;matchMode=0;roundsChoice=1;aspectsOn=false;
+        startGold=(int?)rules["start_gold"]??500;difficulty=2;
+        duoOwnerRaces=races;duoCatalogs=playable;
+        series=new PcSeries(1);
+        try{StartRound();}
+        finally{duoCatalogs=null;}
+        onlineFog=true;match.NetworkReplica=true;
+        onlineReplica=new PcServerReplica(match,0,OnlineKind,owners);
+        onlineMatch=true;onlineStarted=false;onlineDecision=false;
+        ResetBattleSocial();
+        if(match.EternalWinter)yield return PrepareWinterPresentation(generation);
+        else if(match.FuneralChoir){yield return PrepareRitualGround(generation,true);yield return PrepareChoirMusic(generation);}
+        else{
+            if(match.CursedHorde){yield return PrepareYurneroArt(generation);yield return PrepareHordeGround(generation);}
+            yield return PrepareBossSoundtrack(generation);
+        }
+        if(generation!=versusSerial)yield break;
+        RenderMatch();versusPrepared=true;
+        yield return HoldReadyVersus(generation);
+        if(generation!=versusSerial)yield break;
+        CloseVersus();
+        StartBossSoundtrack();
+        while(onlineMatch&&ChallengePresentationPlaying)yield return null;
+        if(onlineMatch)SendNetwork(new JObject{["type"]="loaded"});
+    }
+
     void DrawChallengeHud(){
         if(activeChallenge==null)return;
+        if(DuoBattle&&!string.IsNullOrEmpty(duoTransition)){
+            var stage=new Rect(342,132,596,53);
+            AtlasSurface(stage,true);
+            string line=duoTransition=="winter"?"Ледяная королева пробуждается":
+                duoTransition=="horde"?"Юрнеро выходит на бой":"Великий Квак взывает к ливню";
+            FitBossText(new Rect(stage.x+16,stage.y+5,stage.width-32,43),line,heading,23);
+        }
         if(match.QuackActive){DrawQuackHud();return;}
         if(match.LastProtocol){DrawProtocolHud();return;}
         if(match.AbyssTrialActive){DrawAbyssHud();return;}

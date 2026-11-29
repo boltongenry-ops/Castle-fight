@@ -73,7 +73,7 @@ public sealed partial class HumanMatch {
         if(!unit.abilities.Contains(DeathSlime))return;
         float radius=F(Abilities[DeathSlime],"area");
         foreach(var enemy in PepeInRange(unit.position,radius)){
-            if(enemy.team==unit.team||enemy.hp<=0||Flying(enemy)||CorruptedAirborne(enemy)||
+            if(SameSide(enemy.team,unit.team)||enemy.hp<=0||Flying(enemy)||CorruptedAirborne(enemy)||
                 Invulnerable(enemy)||enemy.spellResist>=1)continue;
             ApplyEffect(enemy,DeathSlime,unit.team);
         }
@@ -96,10 +96,10 @@ public sealed partial class HumanMatch {
         Vector2 center=shot.end;
         var skills=Lines[shot.line].stats["abilities"];
         var cfg=Abilities[PepeCastleBreach];
-        if(shot.target==-1&&structureBefore>CastleHp[1-shot.team]&&CastleHp[1-shot.team]>0){
-            pepeCastleCrackedUntil[1-shot.team]=Elapsed+F(cfg,"duration");
+        if(shot.target==-1&&structureBefore>CastleHp[EnemySide(shot.team)]&&CastleHp[EnemySide(shot.team)]>0){
+            pepeCastleCrackedUntil[EnemySide(shot.team)]=Elapsed+F(cfg,"duration");
             PulseAt(center,1.6f,Color.yellow,"Пролом",.75f,"pepe-wc3:stomp");
-        } else if(structure!=null&&structure.team!=shot.team&&structure.hp>0&&structure.hp<structureBefore){
+        } else if(structure!=null&&!SameSide(structure.team,shot.team)&&structure.hp>0&&structure.hp<structureBefore){
             structure.pepeBreachUntil=Elapsed+F(cfg,"duration");
             PulseAt(center,1.3f,Color.yellow,"Пролом",.75f,"pepe-wc3:stomp");
         }
@@ -166,7 +166,7 @@ public sealed partial class HumanMatch {
     bool PepeMainFighter(Unit unit) => unit.hp > 0 && !unit.summoned && !ElementalIllusion(unit) &&
         !Invulnerable(unit) && Lines[unit.kind].Producer && Lines[unit.kind].category != "visual";
 
-    bool PepeGround(Unit unit, int team,bool requireVision=true) => unit.team != team && !Flying(unit) &&
+    bool PepeGround(Unit unit, int team,bool requireVision=true) => !SameSide(unit.team,team) && !Flying(unit) &&
         PepeMainFighter(unit) && PepeVisible(unit, team, requireVision);
 
     bool PepeHasMark(Unit unit, int team) => unit.effects.Any(effect =>
@@ -294,7 +294,7 @@ public sealed partial class HumanMatch {
         .Where(unit => (unit.position - center).sqrMagnitude <= radius * radius);
 
     void PepeArtilleryImpact(Shot shot) {
-        if (FindUnit(shot.sourceId) is not Unit source || source.team != shot.team) return;
+        if (FindUnit(shot.sourceId) is not Unit source || !SameSide(source.team,shot.team)) return;
         string id = source.abilities.Contains("PSg1") ? "PSg1" :
             source.abilities.Contains("PSg2") ? "PSg2" : null;
         if (id == null || !PepeReady(source.spellTimers, id)) return;

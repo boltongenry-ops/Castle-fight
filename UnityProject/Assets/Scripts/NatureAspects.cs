@@ -12,10 +12,10 @@ namespace CastleFight {
 public sealed partial class HumanMatch {
     public int NatureAspect=>TeamNature[0]||TeamNature[1]?0:-1;
     public bool NatureResilience(int team)=>TeamNature[team]&&Aspects[team]==0;
-    public bool NatureForest(int team)=>team>=0&&team<2&&TeamNature[team]&&Aspects[team]==1;
+    public bool NatureForest(int team)=>ValidOwner(team)&&TeamNature[team]&&Aspects[team]==1;
     public bool ForestBuilding(Hut hut){var l=Lines[hut.kind];return l.category=="special"||l.category=="lethal";}
     public int GoldPrice(int team,int kind) {
-        if(team<0||team>1||kind<0||kind>=Lines.Length)return 0;
+        if(!ValidOwner(team)||kind<0||kind>=Lines.Length)return 0;
         var l=Lines[kind];int price=l.cost;
         if(NatureResilience(team)&&!string.IsNullOrEmpty(l.unit))price=Mathf.CeilToInt(l.cost*1.1f);
         return price;
@@ -28,7 +28,7 @@ public sealed partial class HumanMatch {
     }
     // Godot aspects.gd ticks the forest aura at 2 Hz with a step capped at one second.
     public void TickNatureForest(float step) {
-        for(int team=0;team<2;team++) {
+        for(int team=0;team<OwnerCount;team++) {
             if(!NatureForest(team))continue;
             var huts=Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&!h.paused).ToArray();
             if(huts.Length==0)continue;

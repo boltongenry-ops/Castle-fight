@@ -49,7 +49,7 @@ public sealed partial class HumanMatch {
         Movement=next;choirStart=Elapsed;ChoirRevealed=false;
         if(next==ChoirMovement.Interlude||next==ChoirMovement.Rest)nextVerseEnd=Elapsed+8*ChoirBar;
     }
-    bool ChoirVictim(Unit u)=>u.team==0&&ChaosFighter(u)&&!Invulnerable(u);
+    bool ChoirVictim(Unit u)=>SideOf(u.team)==0&&ChaosFighter(u)&&!Invulnerable(u);
     Unit GraveSpawn(string raw,Vector2 at,bool markGrave=true){
         int kind=Array.FindIndex(Lines,line=>line.unit==raw);
         if(ChoirRevealed&&markGrave)GraveSites.Add(at);
@@ -131,7 +131,7 @@ public sealed partial class HumanMatch {
         ClearChoirHaunts();
         EndGraves();
         NextChoir(ChoirMovement.FinalSiege);
-        CastleHp[team]=ChoirTombHealth;
+        CastleHp[team]=ChoirTombHealth*BossScale;
         PulseAt(CastlePosition(team),12,GraveGreen,"НАДГРОБИЕ ПРОБУДИЛОСЬ",2.6f,"undead_raise");
         return true;
     }

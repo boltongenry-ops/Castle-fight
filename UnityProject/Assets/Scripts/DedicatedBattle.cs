@@ -10,9 +10,11 @@ namespace CastleFight {
     internal sealed class DedicatedBattle {
         readonly HumanMatch match;
         readonly bool fogEnabled, aspects;
+        readonly bool cooperative;
         readonly FogGrid[] fog = { new FogGrid(), new FogGrid() };
         readonly HashSet<int>[] knownHuts = { new HashSet<int>(), new HashSet<int>() };
         float aspectTime=30f, fogTime;
+        float transitionTime;
         public bool Paused { get; set; }
         public bool Finished => match.Finished;
         bool ChoosingAspect => aspects && (match.Aspects[0]<0 || match.Aspects[1]<0);
@@ -25,6 +27,21 @@ namespace CastleFight {
             UpdateSight();
         }
 
+        public DedicatedBattle(JObject[] party,JObject opponent,JObject rules){
+            cooperative=true;
+            fogEnabled=true;
+            var family=HumanMatch.EpochalFamily((string)rules["id"]);
+            if(family==HumanMatch.WinterTrial)opponent=HumanMatch.WinterBossCatalog(opponent);
+            if(family is HumanMatch.HordeTrial or HumanMatch.AbyssTrial)opponent=HumanMatch.ExpertFinaleCatalog(opponent,family);
+            match=new HumanMatch(party[0],(int?)rules["start_gold"]??500,(int?)rules["difficulty"]??2,
+                botCatalog:opponent,alliedCatalogs:party.Skip(1).ToArray());
+            match.BeginChallengeRules(rules);
+            match.VisionTest=Visible;
+            UpdateSight();
+        }
+
+        public static int PartyOwner(int slot)=>slot==0?0:slot+1;
+
         public void Step(float seconds) {
             if(Paused||Finished)return;
             if(ChoosingAspect) {
@@ -33,26 +50,42 @@ namespace CastleFight {
                 return;
             }
             if((fogTime-=seconds)<=0){fogTime=.15f;UpdateSight();}
+            if(cooperative&&(match.WinterAwakeningPending||match.ExpertEmergencePending||match.QuackRitualPending)){
+                transitionTime+=seconds;
+                if(match.WinterAwakeningPending){
+                    if(match.BeginWinterAwakening())match.FreezeWinterArmy();
+                    if(transitionTime>=3)match.ReleaseWinterQueen();
+                }else if(match.ExpertEmergencePending){
+                    match.RevealYurnero();
+                    if(transitionTime>=2.5f)match.ReleaseYurnero();
+                }else if(transitionTime>=3)match.OpenQuackDownpour();
+                return;
+            }
+            transitionTime=0;
             match.Step(seconds);
         }
 
         static Vector2 Mirror(int team,Vector2 p)=>team==0?p:new Vector2(-p.x,p.y);
-        bool Visible(int team,Vector2 p)=>!fogEnabled||fog[team].Visible(Mirror(team,p));
+        bool Visible(int team,Vector2 p){
+            int side=HumanMatch.SideOf(team);
+            return !fogEnabled||fog[side].Visible(Mirror(side,p));
+        }
 
         void UpdateSight(){
             if(!fogEnabled)return;
             for(int team=0;team<2;team++){
                 var grid=fog[team];
                 grid.Clear();grid.RevealBase();
-                grid.Reveal(Mirror(team,match.Builders[team].position),800f/30);
+                foreach(var builder in match.Builders)if(HumanMatch.SameSide(builder.team,team))
+                    grid.Reveal(Mirror(team,builder.position),800f/30);
                 foreach(var u in match.Units)
-                    if(u.hp>0&&(u.team==team||match.ElvenReveals(u,team)))
+                    if(u.hp>0&&(HumanMatch.SameSide(u.team,team)||match.ElvenReveals(u,team)))
                         grid.Reveal(Mirror(team,u.position),HumanMatch.F(match.Lines[u.kind].stats,"sight",800f/30));
                 foreach(var h in match.Huts)
-                    if(h.hp>0&&h.team==team)grid.Reveal(Mirror(team,h.position),HumanMatch.F(match.Lines[h.kind].buildingStats,"sight",1000f/30));
-                foreach(var orb in match.NorthernOrbs)if(orb.team==team)grid.Reveal(Mirror(team,orb.position),700f/30);
-                foreach(var zone in match.NightZones)if(zone.team==team&&zone.age<8)grid.Reveal(Mirror(team,zone.point),1100f/30);
-                foreach(var h in match.Huts)if(h.team==team||Visible(team,h.position))knownHuts[team].Add(h.id);
+                    if(h.hp>0&&HumanMatch.SameSide(h.team,team))grid.Reveal(Mirror(team,h.position),HumanMatch.F(match.Lines[h.kind].buildingStats,"sight",1000f/30));
+                foreach(var orb in match.NorthernOrbs)if(HumanMatch.SameSide(orb.team,team))grid.Reveal(Mirror(team,orb.position),700f/30);
+                foreach(var zone in match.NightZones)if(HumanMatch.SameSide(zone.team,team)&&zone.age<8)grid.Reveal(Mirror(team,zone.point),1100f/30);
+                foreach(var h in match.Huts)if(HumanMatch.SameSide(h.team,team)||Visible(team,h.position))knownHuts[team].Add(h.id);
             }
         }
 
@@ -69,9 +102,14 @@ namespace CastleFight {
         static int Int(JToken n,int fallback=-1)=>n?.Type==JTokenType.Integer?(int)n:fallback;
 
         public JObject Command(int team,JObject command){
-            if(team<0||team>1||command==null||Paused||Finished)return Result(false,"Бой недоступен");
+            if(team<0||team>=PlayerCount||command==null||Paused||Finished)return Result(false,"Бой недоступен");
+            if(cooperative)team=PartyOwner(team);
+            int side=HumanMatch.SideOf(team);
             string kind=(string)command["kind"];
-            if(kind=="surrender"){match.Surrender(team);return Result(true);}
+            if(kind=="surrender"){
+                if(cooperative&&team!=0)return Result(false,"Сдачу всей команды подтверждает создатель комнаты");
+                match.Surrender(team);return Result(true);
+            }
             int index=Int(command["index"]);
             if(ChoosingAspect){
                 if(kind!="aspect"||index<0||index>1||match.Aspects[team]>=0)return Result(false,"Сначала выберите аспект");
@@ -81,8 +119,8 @@ namespace CastleFight {
             int id=Int(command["id"]);
             switch(kind){
                 case "build":
-                    if(!TryPoint(team,command["point"],out var plot))break;
-                    int x=Mathf.RoundToInt((plot.x*30-(team==0?-6080:2112))/128);
+                    if(!TryPoint(side,command["point"],out var plot))break;
+                    int x=Mathf.RoundToInt((plot.x*30-(side==0?-6080:2112))/128);
                     int y=HumanMatch.BuildRow(plot.y*30,true);
                     int building=match.Kind((string)command["raw"]);
                     if(building<0||(HumanMatch.Plot(team,x,y)-plot).sqrMagnitude>.25f)break;
@@ -102,26 +140,40 @@ namespace CastleFight {
                     int count=match.SynchronizeProduction(team);
                     return new JObject{["ok"]=count>=2,["count"]=count,["message"]=count<0?"Отряд превышает лимит армии":"Нужно хотя бы два действующих здания выпуска"};
                 case "move":
-                    return Result(TryPoint(team,command["point"],out var move)&&match.MoveBuilder(team,move));
+                    return Result(TryPoint(side,command["point"],out var move)&&match.MoveBuilder(team,move));
                 case "stop":return Result(match.MoveBuilder(team,match.Builders[team].position));
                 case "repair":return Result(match.RepairCastle(team));
                 case "repair_building":return Result(match.RepairBuilding(team,id));
                 case "builder_spell":
-                    if(!TryPoint(team,command["point"],out var point))break;
+                    if(!TryPoint(side,command["point"],out var point))break;
                     string spell=(string)command["spell"];
                     return Result(spell=="blink"?match.Blink(team,point):spell=="rescue"&&match.Rescue(team,point));
                 case "buy_rescue":return Result(match.BuyRescue(team));
                 case "buy_item":return Result(match.BuyItem(team,index,out var buyError),buyError);
                 case "use_item":
-                    if(!TryPoint(team,command["point"],out var itemPoint))break;
+                    if(!TryPoint(side,command["point"],out var itemPoint))break;
                     return Result(match.UseItem(team,index,Int(command["target"],0),itemPoint,out var itemError),itemError);
             }
             return Result(false,"Команда недоступна");
         }
 
         static JObject Result(bool ok,string error=null)=>ok?new JObject{["ok"]=true}:new JObject{["ok"]=false,["message"]=string.IsNullOrEmpty(error)?"Команда недоступна":error};
-        public JObject Snapshot(int viewer)=>BattleSnapshot.Capture(match,viewer,
-            point=>Visible(viewer,point),hut=>knownHuts[viewer].Contains(hut.id),aspects,aspectTime);
+        public int PlayerCount=>cooperative?match.OwnerCount-1:2;
+#if CF_AUTHORITY_QA
+        internal HumanMatch TestMatch=>match;
+#endif
+        public JObject Snapshot(int slot){
+            int viewer=cooperative?PartyOwner(slot):slot;
+            int side=HumanMatch.SideOf(viewer);
+            var snapshot=BattleSnapshot.Capture(match,viewer,point=>Visible(side,point),
+                hut=>knownHuts[side].Contains(hut.id),aspects,aspectTime);
+            if(cooperative){
+                snapshot["boss"]=match.ChallengeBossState();
+                snapshot["transition"]=match.WinterAwakeningPending?"winter":match.ExpertEmergencePending?"horde":match.QuackRitualPending?"quack":null;
+                snapshot["boss_scale"]=match.BossScale;
+            }
+            return snapshot;
+        }
 
     }
 }

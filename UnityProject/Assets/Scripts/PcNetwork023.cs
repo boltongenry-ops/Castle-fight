@@ -26,7 +26,7 @@ public sealed partial class PcGame {
     static float NetworkStatusValue(JObject row,string key)=>HumanMatch.F(row["aura_stats"],key)+HumanMatch.F(row["aura_stats"],key+"_negative")+HumanMatch.F(row["stats"],key)+HumanMatch.F(row["passive"],key);
     float NetworkCardStat(int id,string key,float fallback,bool building=false){
         var table=building?networkBuildingCards:networkUnitCards;if(!ReplicaCardTelemetry||!table.TryGetValue(id,out var row))return fallback;
-        if(SpectatorSceneReady)return HumanMatch.F(row,key,fallback);
+        if(SpectatorSceneReady||DuoBattle)return HumanMatch.F(row,key,fallback);
         var state=row["state"];if(building)return HumanMatch.F(row,key,fallback);
         if(key=="armor")return HumanMatch.F(row,"armor",fallback)+HumanMatch.F(state,"buff_armor")+HumanMatch.F(state,"item_armor")+NetworkStatusValue(row,"armor");
         if(key=="damage"){
@@ -98,8 +98,8 @@ public sealed partial class PcGame {
     void ApplyNetworkSight(JObject packet){
         networkSight.Clear();
         foreach(string key in new[]{"north_sight","night_sight"})if(packet[key] is JArray rows)foreach(var row in rows.OfType<JObject>()){
-            if((int?)row["team"]!=networkSlot||!(row["p"] is JArray p)||p.Count<3)continue;
-            networkSight.Add(new NetworkSight{position=new Vector2((networkSlot==1?-1:1)*(float)p[0],(float)p[2]),radius=(key=="north_sight"?700:1100)/30f});
+            if((int?)row["team"]!=NetworkViewSide||!(row["p"] is JArray p)||p.Count<3)continue;
+            networkSight.Add(new NetworkSight{position=new Vector2((NetworkViewSide==1?-1:1)*(float)p[0],(float)p[2]),radius=(key=="north_sight"?700:1100)/30f});
         }
     }
 }

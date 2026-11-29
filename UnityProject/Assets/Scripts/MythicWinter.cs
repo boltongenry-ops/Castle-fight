@@ -79,6 +79,7 @@ public sealed partial class HumanMatch {
         if(kind<0)throw new System.InvalidOperationException("Missing Winter Queen challenge unit.");
         winterAwakeningStarted=true;
         winterBoss=Spawn(WinterBossTeam,kind,CastlePosition(WinterBossTeam)+Vector2.left*13);
+        winterBoss.hp=winterBoss.maxHp*=BossScale;
         winterBoss.onRoad=true;winterBoss.noBounty=winterBoss.noCorpse=true;
         winterBoss.pose="Stand";
         return true;
@@ -86,7 +87,7 @@ public sealed partial class HumanMatch {
 
     internal void FreezeWinterArmy(){
         if(!WinterAwakeningPending||winterBoss==null)return;
-        foreach(var unit in Units)if(unit.team==0&&unit.hp>0){
+        foreach(var unit in Units)if(SideOf(unit.team)==0&&unit.hp>0){
             unit.effects.Add(new Effect{id=WinterJudgment,group=WinterJudgment,sourceTeam=WinterBossTeam,
                 left=4,lifetime=4,root=true,ground=true,config=new JObject{["id"]=WinterJudgment,
                     ["name"]="Ледяной приговор",["kind"]="debuff",["disable"]=true,["undispellable"]=true}});
@@ -97,13 +98,13 @@ public sealed partial class HumanMatch {
 
     internal bool ReleaseWinterQueen(){
         if(!WinterAwakeningPending||winterBoss==null)return false;
-        foreach(var unit in Units)if(unit.team==0&&unit.hp>0){
+        foreach(var unit in Units)if(SideOf(unit.team)==0&&unit.hp>0){
             unit.hp=0;unit.deathProcessed=unit.noCorpse=true;unit.deadAge=0;
             unit.pandaSplit=false;unit.pendingSpell=null;unit.strikeLeft=unit.castLeft=-1;
             unit.effects.Clear();unit.pose="Death";Kills++;TeamKills[WinterBossTeam]++;
         }
         InvalidateArmyCounts035();
-        Shots.RemoveAll(shot=>shot.team==0);
+        Shots.RemoveAll(shot=>SideOf(shot.team)==0);
         winterFallen.Clear();
         winterBoss.pose="Walk";
         WinterAwakeningPending=false;
@@ -117,7 +118,7 @@ public sealed partial class HumanMatch {
         PulseAt(CastlePosition(WinterBossTeam),10,Color.cyan,"Лёд треснул · замок уязвим",2);
     }
 
-    bool WinterQueenTarget(Unit unit)=>unit.team==0&&unit.hp>0&&!Hidden(unit)&&!Invulnerable(unit)&&
+    bool WinterQueenTarget(Unit unit)=>SideOf(unit.team)==0&&unit.hp>0&&!Hidden(unit)&&!Invulnerable(unit)&&
         !CorruptedAirborne(unit)&&unit.spellResist<1&&Lines[unit.kind].unit!="YTct";
 
     bool TryWinterQueenCast(Unit unit){
@@ -202,7 +203,7 @@ public sealed partial class HumanMatch {
     float WinterAttackFactor(Unit unit)=>WinterAffects(unit)?.7f:1;
 
     void AdvanceWinterPhase(){
-        if(!EternalWinter||WinterPhaseTwo||CastleHp[WinterBossTeam]<=0||CastleHp[WinterBossTeam]>WinterPhaseTwoHp)return;
+        if(!EternalWinter||WinterPhaseTwo||CastleHp[WinterBossTeam]<=0||CastleHp[WinterBossTeam]>WinterPhaseTwoHp*BossScale)return;
         WinterPhaseTwo=true;
         winterChain["dps"]=PhaseTwoIceDamage;
     }

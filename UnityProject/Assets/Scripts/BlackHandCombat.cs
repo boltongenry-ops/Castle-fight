@@ -34,7 +34,7 @@ public sealed partial class HumanMatch {
     }
 
     bool ReadyHand(Unit u,string key) => !u.spellTimers.TryGetValue(key,out var t)||t<=0;
-    bool HandTarget(Unit target,int team) => target.team!=team && target.hp>0 && !Invulnerable(target) && PepeVisible(target,team);
+    bool HandTarget(Unit target,int team) => !SameSide(target.team,team) && target.hp>0 && !Invulnerable(target) && PepeVisible(target,team);
     void HandEffect(Unit target,int team,string id,int duration,float power=0) {
         var e=target.effects.Find(x=>x.id==id && x.sourceTeam==team);
         if(e==null){e=new Effect{id=id,group=id,sourceTeam=team,config=(JObject)Abilities[id]};target.effects.Add(e);}
@@ -144,7 +144,7 @@ public sealed partial class HumanMatch {
         }
         // The split is drawn by the in-flight shard views. Ground effects start on impact.
     }
-    readonly float[] handReserveReady=new float[2];
+    readonly float[] handReserveReady=new float[MaximumOwners];
 
     void CallHandReserve(Hut hut,string skill,JObject config){
         int team=hut.team;
@@ -156,7 +156,7 @@ public sealed partial class HumanMatch {
         bool threatened=PepeInRange(hut.position,F(config,"range")).Count(u=>HandTarget(u,team)&&!Flying(u)&&PepeVisible(u,team))>=2;
         if(!threatened||guard<0||pike<0||ArmyCount(team)+3>ArmyLimit){hut.spellTimers[skill]=.75f;return;}
         for(int i=-1;i<=1;i++){
-            Vector2 point=hut.position+new Vector2(team==0?3:-3,i*2.2f);
+            Vector2 point=hut.position+new Vector2(SideOf(team)==0?3:-3,i*2.2f);
             var fighter=Spawn(team,i==0?guard:pike,point);
             fighter.summoned=fighter.noBounty=fighter.noCorpse=true;
             fighter.summonLeft=F(config,"reserve_duration");

@@ -42,7 +42,7 @@ public sealed partial class HumanMatch {
     void ChaosDeath(Unit victim) {
         var stats=Lines[victim.kind].stats;
         if(Hidden(victim)||(bool?)stats["invulnerable"]==true||Lines[victim.kind].unit=="YTct"||Lines[victim.kind].unit=="n02E"||victim.summoned||victim.summonLeft>0||victim.noBounty||victim.spellBorn||(bool?)stats["illusion"]==true)return;
-        int team=1-victim.team;if(!TeamChaos[team]||Aspects[team]!=1)return;
+        int team=EnemySide(victim.team);if(!TeamChaos[team]||Aspects[team]!=1)return;
         var recipient=Units.Where(u=>ChaosFighter(u)&&u.team==team&&Vector2.Distance(u.position,victim.position)<=600f/30).OrderBy(u=>(u.position-victim.position).sqrMagnitude).FirstOrDefault();if(recipient==null)return;
         ChaosSealBonus(recipient);recipient.chaosSeal=Mathf.Min(10,recipient.chaosSeal+1);ChaosSeals++;PulseAt(recipient.position,1.5f,new Color(1,.6f,.1f),"Печать · "+recipient.chaosSeal);
     }

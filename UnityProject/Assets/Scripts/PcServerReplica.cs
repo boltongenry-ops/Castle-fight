@@ -10,16 +10,17 @@ namespace CastleFight {
 public sealed class PcServerReplica {
     readonly HumanMatch world;
     readonly int slot;
+    readonly int[] owners;
     readonly Func<int,string,int> unitKind;
     public int UnknownUnits { get; private set; }
     public int UnknownBuildings { get; private set; }
     public bool SupportsBuildingRepair { get; private set; }
-    public PcServerReplica(HumanMatch world,int slot,Func<int,string,int> unitKind) {
+    public PcServerReplica(HumanMatch world,int slot,Func<int,string,int> unitKind,int[] owners=null) {
         this.world=world??throw new ArgumentNullException(nameof(world));
         if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
-        this.slot=slot;this.unitKind=unitKind??throw new ArgumentNullException(nameof(unitKind));
+        this.slot=slot;this.owners=owners;this.unitKind=unitKind??throw new ArgumentNullException(nameof(unitKind));
     }
-    int Team(int serverTeam)=>serverTeam==slot?0:1;
+    int Team(int serverTeam)=>owners==null?(serverTeam==slot?0:1):Array.IndexOf(owners,serverTeam);
     Vector2 Point(JToken token) {
         if(!(token is JArray a)||a.Count<3)throw new FormatException("Invalid position in server snapshot");
         float x=(float)a[0],z=(float)a[2];
@@ -37,7 +38,8 @@ public sealed class PcServerReplica {
         var nextUnits=new List<HumanMatch.Unit>();var nextHuts=new List<HumanMatch.Hut>();
         var previous=world.Units.ToDictionary(x=>x.id);int unknownUnits=0,unknownBuildings=0;
         foreach(JObject row in actors.OfType<JObject>()) {
-            int team=(int?)row["t"]??-1;if(team<0||team>1)continue;int local=Team(team);var point=Point(row["p"]);
+            int team=(int?)row["t"]??-1;if(team<0||team>=world.OwnerCount)continue;int local=Team(team);if(local<0)continue;
+            var point=Point(row["p"]);
             string pose=Pose(row);float yaw=Number(row["yaw"]);var direction=new Vector2(Mathf.Sin(yaw)*(slot==1?-1:1),Mathf.Cos(yaw));
             if((bool?)row["builder"]==true) {
                 var builder=world.Builders[local];builder.previous=builder.position;builder.position=point;builder.direction=direction;builder.pose=pose;builder.repairing=(bool?)row["repair"]??false;
@@ -82,14 +84,15 @@ public sealed class PcServerReplica {
             nextUnits.Add(unit);
         }
         foreach(JObject row in structures.OfType<JObject>()) {
-            int team=(int?)row["team"]??-1;if(team<0||team>1)continue;int local=Team(team);int kind=world.Kind((string)row["line_raw"]??"");
+            int team=(int?)row["team"]??-1;if(team<0||team>=world.OwnerCount)continue;int local=Team(team);if(local<0)continue;
+            int kind=world.Kind((string)row["line_raw"]??"");
             if(kind<0){unknownBuildings++;continue;}int id=(int?)row["id"]??0;if(id<=0)continue;
             Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(local==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
             nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row) });
         }
         world.Units.Clear();world.Units.AddRange(nextUnits);world.Huts.Clear();world.Huts.AddRange(nextHuts);
         for(int serverTeam=0;serverTeam<2;serverTeam++) {
-            int local=Team(serverTeam);var bank=banks[serverTeam];world.Gold[local]=Number(bank["gold"]);world.Wood[local]=(int?)bank["wood"]??0;world.LegendaryLimit[local]=(int?)bank["limit"]??1;world.CastleHp[local]=Number(castles[serverTeam]?["hp"],HumanMatch.CastleMax);
+            int local=owners!=null?serverTeam:Team(serverTeam);var bank=banks[serverTeam];world.Gold[local]=Number(bank["gold"]);world.Wood[local]=(int?)bank["wood"]??0;world.LegendaryLimit[local]=(int?)bank["limit"]??1;world.CastleHp[local]=Number(castles[serverTeam]?["hp"],HumanMatch.CastleMax);
             world.NetworkReservedGold[local]=(int?)bank["reserved_gold"]??0;world.NetworkReservedWood[local]=(int?)bank["reserved_wood"]??0;world.NetworkReservedSlots[local]=(int?)bank["reserved_slots"]??0;
             var bag=world.Inventories[local];bag.slots.Clear();if(bank["items"] is JArray items)foreach(JObject item in items.OfType<JObject>()){string id=(string)item["id"]??"";if(world.ItemCatalog[id]!=null)bag.slots.Add(new HumanMatch.ItemSlot {id=id,count=(int?)item["count"]??1,cooldown=Number(item["cooldown"])});}
             if(bank["stock"] is JObject stocks)foreach(var entry in stocks.Properties())if(bag.stocks.TryGetValue(entry.Name,out var stock)){stock.count=(int?)entry.Value["count"]??0;stock.next=Number(entry.Value["next"]);}
@@ -99,7 +102,19 @@ public sealed class PcServerReplica {
             if(snapshot["kills"] is JArray kills&&kills.Count==2)world.TeamKills[local]=(int?)kills[serverTeam]??0;
         }
         world.Elapsed=Number(snapshot["elapsed"]);UnknownUnits=unknownUnits;UnknownBuildings=unknownBuildings;
-        if((bool?)snapshot["over"]==true){int winner=(int?)snapshot["winner"]??-1;world.Winner=winner<0?-1:Team(winner);}
+        if(owners!=null&&snapshot["pulses"] is JArray pulses){
+            world.Pulses.Clear();
+            foreach(var row in pulses.OfType<JObject>()){
+                var color=row["color"];
+                world.Pulses.Add(new HumanMatch.Pulse{
+                    id=(int?)row["i"]??0,position=Point(row["p"]),radius=Number(row["r"]),
+                    text=(string)row["txt"],fx=(string)row["fx"],age=Number(row["age"]),duration=Number(row["duration"]),
+                    visualUnitId=(int?)row["unit"]??-1,
+                    color=new Color(Number(color[0]),Number(color[1]),Number(color[2]),Number(color[3],1))
+                });
+            }
+        }
+        if((bool?)snapshot["over"]==true){int winner=(int?)snapshot["winner"]??-1;world.Winner=winner<0||owners!=null?winner:Team(winner);}
     }
     public static JObject Command(string kind,JObject data=null) {var command=data==null?new JObject():(JObject)data.DeepClone();command["kind"]=kind;return new JObject { ["type"]="command",["command"]=command };}
     // Coordinates use the local west-side view; server_commands.gd mirrors X for slot 1.

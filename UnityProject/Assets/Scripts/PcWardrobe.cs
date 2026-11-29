@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace CastleFight {
 internal static class WardrobeCatalog {
@@ -56,12 +57,25 @@ internal static class WardrobeCatalog {
 }
 
 public sealed partial class PcGame {
+    const string CrimsonOutfitId="outfit_crimson_sharingan";
+    const string CrimsonModelId="crimson-architect";
+    const string CrimsonModelTitle="Crimson Architect";
     sealed class WardrobeArt {
         public readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
         public readonly Dictionary<(Material,string),Material> materials=new Dictionary<(Material,string),Material>();
         public GameObject moonleaf;
         public GltfImport moonleafImport;
         public Material[] moonleafMaterials;
+        public GameObject crimson;
+        public GltfImport crimsonImport;
+        public Material[] crimsonMaterials;
+        public GameObject sealView;
+        public Mesh sealMesh;
+        public Material sealMaterial;
+        public bool sealEnabled=true;
+        public readonly List<Vector3> sealVertices=new List<Vector3>();
+        public readonly List<Vector2> sealUvs=new List<Vector2>();
+        public readonly List<int> sealIndices=new List<int>();
     }
 
     static readonly ConditionalWeakTable<PcGame,WardrobeArt> wardrobeArt=new ConditionalWeakTable<PcGame,WardrobeArt>();
@@ -115,8 +129,26 @@ public sealed partial class PcGame {
     }
 
     IEnumerator PrepareWardrobeModel(int race,int generation){
-        if((string)EquippedOutfit(race,true)?["model"]=="moonleaf-artisan")
+        string model=(string)EquippedOutfit(race,true)?["model"];
+        if(model=="moonleaf-artisan")
             yield return LoadMoonleafModel(generation);
+        if(model==CrimsonModelId)yield return LoadCrimsonModel(generation);
+    }
+
+    IEnumerator LoadCrimsonModel(int generation){
+        var art=OutfitArt;
+        if(art.crimson)yield break;
+        var data=WardrobeCatalog.Bytes(CrimsonModelId);
+        if(data==null)yield break;
+        var job=ImportRitualActor(data,"h075",CrimsonModelTitle,1,1.55f,0,true,mipmaps:true);
+        while(!job.IsCompleted)yield return null;
+        if(job.IsFaulted){Debug.LogWarning("Crimson outfit: "+job.Exception.GetBaseException().Message);yield break;}
+        if(generation!=versusSerial||art.crimson){
+            var (unused,importer,materials)=job.Result;
+            ReleaseRitualArt(unused,importer,materials);
+            yield break;
+        }
+        (art.crimson,art.crimsonImport,art.crimsonMaterials)=job.Result;
     }
 
     IEnumerator LoadMoonleafModel(int generation){
@@ -139,8 +171,90 @@ public sealed partial class PcGame {
     }
 
     GameObject WardrobeBuilder(int race,int team){
-        if(team!=0||SpectatorSceneReady||(string)EquippedOutfit(race,true)?["model"]!="moonleaf-artisan") return null;
-        return wardrobeArt.TryGetValue(this,out var art)?art.moonleaf:null;
+        if(team!=0||SpectatorSceneReady||!wardrobeArt.TryGetValue(this,out var art))return null;
+        switch((string)EquippedOutfit(race,true)?["model"]){
+            case "moonleaf-artisan":return art.moonleaf;
+            case CrimsonModelId:return art.crimson;
+            default:return null;
+        }
+    }
+
+    bool CrimsonSealAvailable=>matchRace==12&&!SpectatorSceneReady&&builders[0]&&
+        builders[0].name.StartsWith(CrimsonModelTitle,StringComparison.Ordinal);
+
+    Texture2D BuilderCommandArt(string action,Texture2D standard)=>CrimsonSealAvailable?
+        OutfitTexture("crimson-command-"+action,false)??standard:standard;
+
+    void DrawCrimsonSealCommand(){
+        if(!CrimsonSealAvailable)return;
+        var state=OutfitArt;
+        string action=state.sealEnabled?"Выключить свечение":"Включить свечение";
+        if(ArtButton("builder.crimson-glow",Slot(3,1),OutfitTexture("crimson-sharingan",true),"",
+            action+"\nШаринган под строителем и наземными бойцами",state.sealEnabled)){
+            state.sealEnabled=!state.sealEnabled;
+            if(!state.sealEnabled&&state.sealView)state.sealView.SetActive(false);
+        }
+    }
+
+    void RenderCrimsonSeal(){
+        if(!wardrobeArt.TryGetValue(this,out var art))return;
+        if(!CrimsonSealAvailable||!art.sealEnabled){
+            if(art.sealView)art.sealView.SetActive(false);
+            return;
+        }
+        if(!art.sealView){
+            var texture=OutfitTexture("crimson-sharingan",true);
+            var shader=Shader.Find("CastleFight/NativeUnit");
+            if(!texture||!shader)return;
+            art.sealView=new GameObject("Crimson Sharingan decals");
+            art.sealView.transform.SetParent(visuals.transform,false);
+            art.sealMesh=new Mesh{name="Shared Sharingan decals",indexFormat=IndexFormat.UInt32};
+            art.sealMesh.MarkDynamic();
+            art.sealView.AddComponent<MeshFilter>().sharedMesh=art.sealMesh;
+            var renderer=art.sealView.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            art.sealMaterial=new Material(shader){mainTexture=texture,renderQueue=2990};
+            art.sealMaterial.SetInt("_SrcBlend",(int)BlendMode.SrcAlpha);
+            art.sealMaterial.SetInt("_DstBlend",(int)BlendMode.OneMinusSrcAlpha);
+            art.sealMaterial.SetInt("_ZWrite",0);
+            art.sealMaterial.SetFloat("_Unlit",1);
+            art.sealMaterial.SetFloat("_Cutoff",.006f);
+            renderer.sharedMaterial=art.sealMaterial;
+        }
+        float time=Time.unscaledTime;
+        art.sealMaterial.SetColor("_Tint",new Color(1,.88f,.87f,.60f+.09f*Mathf.Sin(time*1.8f)));
+        float angle=time*.78f, c=Mathf.Cos(angle),s=Mathf.Sin(angle);
+        var horizontal=new Vector3(c,0,s);
+        var vertical=new Vector3(-s,0,c);
+        var vertices=art.sealVertices;var uvs=art.sealUvs;var indices=art.sealIndices;
+        vertices.Clear();uvs.Clear();indices.Clear();
+        void Add(Vector3 position,float radius){
+            int first=vertices.Count;
+            position.y+=.085f;
+            var right=horizontal*radius;var front=vertical*radius;
+            vertices.Add(position-right-front);vertices.Add(position-right+front);
+            vertices.Add(position+right+front);vertices.Add(position+right-front);
+            uvs.Add(Vector2.zero);uvs.Add(Vector2.up);uvs.Add(Vector2.one);uvs.Add(Vector2.right);
+            indices.Add(first);indices.Add(first+1);indices.Add(first+2);
+            indices.Add(first);indices.Add(first+2);indices.Add(first+3);
+        }
+        Add(builders[0].transform.position,1.75f);
+        foreach(var unit in match.Units){
+            if(unit.hp<=0||match.Flying(unit)||!units.TryGetValue(unit.id,out var view)||!view.gameObject.activeSelf)continue;
+            Add(view.transform.position,Mathf.Clamp(view.godotHeight*.52f,1.05f,2.1f));
+        }
+        art.sealMesh.Clear();
+        art.sealMesh.SetVertices(vertices);art.sealMesh.SetUVs(0,uvs);
+        art.sealMesh.SetTriangles(indices,0,true);
+        art.sealView.SetActive(true);
+    }
+
+    void ClearCrimsonSeal(){
+        if(!wardrobeArt.TryGetValue(this,out var art))return;
+        if(art.sealView)Destroy(art.sealView);
+        if(art.sealMesh)Destroy(art.sealMesh);
+        if(art.sealMaterial)Destroy(art.sealMaterial);
+        art.sealView=null;art.sealMesh=null;art.sealMaterial=null;art.sealEnabled=true;
     }
 
     void DressBattleActor(PcModel model,int team,bool builder){
@@ -180,6 +294,8 @@ public sealed partial class PcGame {
 
     void DisposeOutfits(){
         if(!wardrobeArt.TryGetValue(this,out var art)) return;
+        ClearCrimsonSeal();
+        ReleaseRitualArt(art.crimson,art.crimsonImport,art.crimsonMaterials);
         ReleaseRitualArt(art.moonleaf,art.moonleafImport,art.moonleafMaterials);
         foreach(var material in art.materials.Values) if(material) Destroy(material);
         foreach(var texture in art.textures.Values) if(texture) Destroy(texture);

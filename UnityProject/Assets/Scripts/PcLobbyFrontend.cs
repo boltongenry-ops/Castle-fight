@@ -37,11 +37,18 @@ public sealed partial class PcGame {
                 case "directory":
                     networkProductionSync=(int?)packet["production_sync"]==1;
                     spectatorSupported=(bool?)packet["spectator_supported"]==true;
+                    expertDuoSupported=HumanMatch.Strings(packet["expert_duo"]);
                     socialSupported=(int?)packet["social_supported"]==1;directoryRooms=packet["rooms"] as JArray??new JArray();directoryReady=true;directoryLoading=false;directoryCanCreate=(bool?)packet["can_create"]??false;
                     networkServerRaces=packet["races"] is JArray roster?roster.Select(row=>(string)row).Where(name=>!string.IsNullOrEmpty(name)).ToArray():null;
                     TryAccountAuthentication();
                     directoryStatus=profilePending?"Проверяем сохранённый вход…":"Подключено · открытых игр: "+directoryRooms.Count;break;
-                case "joined":ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";break;
+                case "joined":
+                    ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";
+                    networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";
+                    if(!string.IsNullOrEmpty((string)packet["challenge"])){
+                        OpenProgression(false);expertDuoTab=true;showNetworkProfile=false;
+                    }
+                    break;
                 case "lobby":networkRoom=packet;roomMessages=(JArray)(packet["messages"]?.DeepClone()??new JArray());break;
                 case "chat":if(packet["message"] is JObject message){roomMessages.Add(message.DeepClone());while(roomMessages.Count>40)roomMessages.RemoveAt(0);chatScroll.y=100000;if(onlineMatch&&onlineStarted)AddBattleMessage(message);}break;
                 case "profile":
@@ -81,7 +88,11 @@ public sealed partial class PcGame {
                 case "emote":if(onlineMatch)ReceiveEmote(packet);break;
                 case "emote_rejected":if(onlineMatch)ReceiveStickerRejection(packet);break;
                 case "post_match":if(onlineMatch){onlineChoices=packet["choices"] as JArray??new JArray();Notice("Ожидаем решение соперника");}break;
-                case "return_lobby":ResetBattleSocial();ResetRecovery(false);socialTab=0;onlineChoices=new JArray();onlineMatch=false;onlineStarted=false;onlineReplica=null;ClearMatch();ReleaseIdleRaceAssets(true);series=null;page=Page.Network;directoryStatus="Вернулись в комнату";break;
+                case "return_lobby":
+                    ResetBattleSocial();ResetRecovery(false);socialTab=0;onlineChoices=new JArray();onlineMatch=false;onlineStarted=false;
+                    onlineReplica=null;ClearMatch();ReleaseIdleRaceAssets(true);series=null;
+                    if(DuoBattle){duoOwnerRaces=null;duoBoss=null;duoTransition=null;EndChallenge();OpenProgression(false);expertDuoTab=true;}else page=Page.Network;
+                    directoryStatus="Вернулись в комнату";break;
             }
         }
     }
@@ -121,6 +132,8 @@ public sealed partial class PcGame {
         CloseVersus();showNetworkRacePicker=false;networkLoadError="";failedNetworkLoad=null;networkSight.Clear();networkUnitCards.Clear();networkBuildingCards.Clear();RestoreOfflineNetworkSetup();
         ResetRecovery();ResetSocial();var previous=network;network=null;connectedEndpoint="";directoryLoading=false;directoryReady=false;directoryCanCreate=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;showNetworkProfile=false;showStickerPicker=false;profilePassword="";directoryRooms=new JArray();roomMessages=new JArray();
         ResetBattleSocial();DisposeVoice();if(previous!=null)_=previous.LeaveAsync();
+        expertDuoSupported=Array.Empty<string>();
+        duoOwnerRaces=null;duoCatalogs=null;duoBoss=null;duoTransition=null;
     }
     void BeginDirectory() {
         if(directoryLoading)return;

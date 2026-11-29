@@ -101,12 +101,13 @@ public sealed partial class PcGame {
         GUI.Label(new Rect(913,0,75,28),match.AvailableWood(0).ToString(),new GUIStyle(hudText){alignment=TextAnchor.MiddleRight});
         GUI.DrawTexture(new Rect(1015,2,24,24),HdIcon(armyIcon));
         GUI.Label(new Rect(1047,0,81,28),match.LegendaryUsed(0)+" / "+match.LegendaryLimit[0],new GUIStyle(hudText){alignment=TextAnchor.MiddleRight});
-        GUI.Label(new Rect(1156,0,117,28),SpectatorSceneReady?"Просмотр":"Castle Fight 1×1",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+        GUI.Label(new Rect(1156,0,117,28),SpectatorSceneReady?"Просмотр":DuoBattle?"Эксперт duo":"Castle Fight 1×1",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
         if(new Rect(738,0,125,28).Contains(Event.current.mousePosition))hudTip=GoldTooltip();
         if(new Rect(875,0,125,28).Contains(Event.current.mousePosition))hudTip="Древесина: "+match.Wood[0]+"\nРезерв очереди: "+match.ReservedWood(0)+"\nДоступно: "+match.AvailableWood(0);
         if(new Rect(1012,0,125,28).Contains(Event.current.mousePosition))hudTip="Легендарные места: "+match.LegendaryUsed(0)+" / "+match.LegendaryLimit[0]+"\nГотовые здания: "+(match.LegendaryUsed(0)-match.ReservedLegendary(0))+"\nРезерв очереди: "+match.ReservedLegendary(0);
         StoneFrame(new Rect(948,31,327,scoreExpanded?112:29));
-        string scoreTitle=SpectatorSceneReady?RaceName+" · "+BotRaceName:RaceName+" · Раунд "+series.Round+"/"+series.Rounds+" · "+series.Wins[0]+":"+series.Wins[1];
+        string scoreTitle=DuoBattle?(match.OwnerCount-1)+" игрока · Босс ×"+(match.OwnerCount==3?"2,5":"4"):
+            SpectatorSceneReady?RaceName+" · "+BotRaceName:RaceName+" · Раунд "+series.Round+"/"+series.Rounds+" · "+series.Wins[0]+":"+series.Wins[1];
         GUI.Label(new Rect(966,37,270,18),scoreTitle,hudSmall);
         if(Button("hud.score-toggle",new Rect(1243,34,27,22),scoreExpanded?"−":"+",false,topButton))scoreExpanded=!scoreExpanded;
         if(scoreExpanded){
@@ -177,7 +178,7 @@ public sealed partial class PcGame {
     (string buildings,string army,string income,string castle) TeamOverview(int team){
         string castle=Mathf.Max(0,match.CastleHp[team]).ToString("F0");
         if(ReplicaCardTelemetry){
-            int slot=SpectatorSceneReady?0:networkSlot;
+            int slot=SpectatorSceneReady?0:NetworkViewSide;
             if(onlineTeamOverview?.Count!=2||slot<0||slot>1)
                 return ("—","—","—",castle);
             var row=onlineTeamOverview[team==0?slot:1-slot];
@@ -425,6 +426,11 @@ public sealed partial class PcGame {
                 var offset=portraitModel.raw=="hfoo"?new Vector3(-distance*.625f,span*.6f,distance):new Vector3(0,span*.03f,distance);
                 portraitCamera.transform.position=point+offset;portraitCamera.transform.LookAt(point);
                 Debug.Log("CF_REFORGED_PORTRAIT raw="+portraitModel.raw+" head="+face.center+" size="+face.size+" camera="+portraitCamera.transform.position);
+            }
+            else if(prefab.name==CrimsonModelTitle&&head){
+                var point=head.position+Vector3.up*.09f;
+                portraitCamera.transform.position=point+new Vector3(.13f,.03f,1.23f);
+                portraitCamera.transform.LookAt(point);
             }
             else if(prefab.name=="Moonleaf Artisan"&&portraitModel.HeadBounds(out var moonleafHead)){
                 float width=Mathf.Max(moonleafHead.size.x,moonleafHead.size.y);

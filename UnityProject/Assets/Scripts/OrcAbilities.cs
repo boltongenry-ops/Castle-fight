@@ -6,7 +6,7 @@ public sealed partial class HumanMatch {
     public int OrcNetShots {get;private set;}
     public int OrcNetHits {get;private set;}
     public int OrcFrenzies {get;private set;}
-    bool OrcNetTarget(int team,Unit target)=>target!=null&&target.hp>0&&target.team!=team&&Flying(target)&&Organic(target)&&((string)Lines[target.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper");
+    bool OrcNetTarget(int team,Unit target)=>target!=null&&target.hp>0&&!SameSide(target.team,team)&&Flying(target)&&Organic(target)&&((string)Lines[target.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper");
     bool CastOrcNets(Unit source,JToken cfg,Unit center) {
         if(!OrcNetTarget(source.team,center)||Vector2.Distance(source.position,center.position)>F(cfg,"range"))return false;
         string effect=(string)cfg["effect_id"];var child=Abilities[effect];

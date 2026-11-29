@@ -76,7 +76,7 @@ public sealed partial class HumanMatch {
             ||PepeShield(attacker)!=null||current!=null&&PepeHasMark(current,1))return current;
         float best=5.5f*5.5f;
         foreach(var candidate in RadiusUnits035(attacker.position,5.5f)){
-            if(candidate.team!=0||candidate.hp<=0||!PepeHasMark(candidate,1)||OnForcedRetreat(candidate))continue;
+            if(SideOf(candidate.team)!=0||candidate.hp<=0||!PepeHasMark(candidate,1)||OnForcedRetreat(candidate))continue;
             var weapon=WeaponFor(attacker,candidate);
             if(weapon==null)continue;
             float d=(candidate.position-attacker.position).sqrMagnitude;
@@ -88,7 +88,7 @@ public sealed partial class HumanMatch {
     }
 
     bool TryQuackInfiltration(Hut producer){
-        if(!QuackOpening||producer.team!=0||quackInfiltratorKind<0||
+        if(!QuackOpening||SideOf(producer.team)!=0||quackInfiltratorKind<0||
            ArmyCount(1)>=ArmyLimit||quackInfiltrationRandom.NextDouble()>=QuackInfiltrationChance)return false;
         QuackInfiltrations++;
         var point=producer.position+Vector2.up*(producer.position.y>0?-2.4f:2.4f);
@@ -103,7 +103,7 @@ public sealed partial class HumanMatch {
     internal Vector2 QuackRescueAim(){
         Unit front=null;
         foreach(var unit in Units)
-            if(unit.team==0&&unit.hp>0&&(front==null||unit.position.x>front.position.x))front=unit;
+            if(SideOf(unit.team)==0&&unit.hp>0&&(front==null||unit.position.x>front.position.x))front=unit;
         return front?.position??Builders[0].position;
     }
 
@@ -111,7 +111,7 @@ public sealed partial class HumanMatch {
         Unit target=null;
         float distance=float.PositiveInfinity;
         foreach(var unit in Units){
-            if(unit.team!=0||unit.hp<=0)continue;
+            if(SideOf(unit.team)!=0||unit.hp<=0)continue;
             float squared=(unit.position-requested).sqrMagnitude;
             if(squared>=distance)continue;
             target=unit;
@@ -136,7 +136,7 @@ public sealed partial class HumanMatch {
         quackBackfireFrog=null;
         using(var victims=SimulationBuffers035.Take(Units)){
             foreach(var victim in victims)
-                if(victim.team==0&&victim.hp>0&&
+                if(SideOf(victim.team)==0&&victim.hp>0&&
                    (victim.position-quackBackfirePoint).sqrMagnitude<=QuackBackfireRadius*QuackBackfireRadius)
                     DamageUnit(victim,victim.maxHp+1,1,"chaos",true,true,frog);
         }
@@ -178,8 +178,8 @@ public sealed partial class HumanMatch {
         if(!QuackRitualPending||Finished||CastleHp[0]<=0)return false;
         quackStage=2;
         CastleHp[1]=CastleHealthLimit(1);
-        Units.RemoveAll(unit=>unit.team==0);
-        Corpses.RemoveAll(corpse=>corpse.unit.team==0);
+        Units.RemoveAll(unit=>SideOf(unit.team)==0);
+        Corpses.RemoveAll(corpse=>SideOf(corpse.unit.team)==0);
         Shots.Clear();
         InvalidateArmyCounts035();
         RebuildIdCache033();
@@ -248,6 +248,7 @@ public sealed partial class HumanMatch {
         int space=Mathf.Min(ArmyLimit-ArmyCount(1),QuackRainLimit-QuackRainAlive());
         for(int i=0;i<Mathf.Min(6,space);i++){
             var unit=Spawn(1,quackRainKind,QuackSpawnPoint(pool,i));
+            if(Lines[unit.kind].unit=="pU13")unit.hp=unit.maxHp*=BossScale;
             unit.noBounty=unit.noCorpse=true;
         }
         PulseAt(pool,5,PepeRules.ReedGreen,"",1.1f,"pepe:PTmp");

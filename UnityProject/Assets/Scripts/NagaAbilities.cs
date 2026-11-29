@@ -13,7 +13,7 @@ public sealed partial class HumanMatch {
     public int NagaQuakes {get;private set;}
     public int NagaControls {get;private set;}
     public int NagaWaves {get;private set;}
-    bool NagaCandidate(Unit u,int team)=>u.hp>0&&u.team!=team&&((bool?)Lines[u.kind].stats["invulnerable"]??false)==false&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")&&!u.abilities.Contains("A08H");
+    bool NagaCandidate(Unit u,int team)=>u.hp>0&&!SameSide(u.team,team)&&((bool?)Lines[u.kind].stats["invulnerable"]??false)==false&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")&&!u.abilities.Contains("A08H");
     bool IsNagaHero(Unit unit) {string raw=(string)Lines[unit.kind].stats["base"]??Lines[unit.kind].unit;return unit==expertFinalBoss||!string.IsNullOrEmpty(raw)&&char.IsLetter(raw[0])&&char.IsUpper(raw[0]);}
     bool NagaShieldBlock(Unit unit) {
         if(unit.abilities.Contains("A10A")) {
@@ -55,11 +55,11 @@ public sealed partial class HumanMatch {
             if(raw=="h00M") {
                 bool blocked=NagaShieldBlock(target);
                 if(!blocked&&Valid(target,h.team,Abilities["A00N"],false)&&!IsNagaHero(target)&&F(Lines[target.kind].stats,"level",1)<=F(cfg,"level_limit",5)) {
-                    PepeChangeTeam(target);target.team=h.team;ApplyUltimate(target);target.combatTarget=target.attackTarget=-1;target.strikeLeft=-1;target.castLeft=-1;target.pendingSpell=null;target.leaveCastleLane=false;target.onRoad=true;target.direction=h.team==0?Vector2.right:Vector2.left;NagaControls++;
+                    PepeChangeTeam(target);target.team=h.team;ApplyUltimate(target);target.combatTarget=target.attackTarget=-1;target.strikeLeft=-1;target.castLeft=-1;target.pendingSpell=null;target.leaveCastleLane=false;target.onRoad=true;target.direction=SideOf(h.team)==0?Vector2.right:Vector2.left;NagaControls++;
                     PulseAt(target.position,2,new Color(.4f,.8f,1),"Подчинение",3.3f,"naga_charm");
                 }
             } else {
-                Vector2 delta=target.position-h.position;var direction=delta.sqrMagnitude<.001f?(h.team==0?Vector2.right:Vector2.left):delta.normalized;
+                Vector2 delta=target.position-h.position;var direction=delta.sqrMagnitude<.001f?(SideOf(h.team)==0?Vector2.right:Vector2.left):delta.normalized;
                 ActiveNagaWaves.Add(new NagaWave {team=h.team,origin=h.position,direction=direction,
                     turnAt=AbyssTrialActive&&h.team==1?AbyssWaveEdge(h.position,direction):0});NagaWaves++;
             }

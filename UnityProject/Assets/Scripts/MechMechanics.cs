@@ -8,34 +8,34 @@ public sealed partial class HumanMatch {
     public sealed class MechJob {public string kind;public int team,source;public Vector2 point;public float left;public JObject config;}
     public readonly List<MechJob> MechJobs=new List<MechJob>();
     public int MechMines,MechExplosions,MechGrenades,MechRepairs,MechShields,MechCleanses,MechEmpowered,MechChains,MechHeatBursts;
-    public readonly double[] MechRepairGold=new double[2],MechRepairWood=new double[2];
+    public readonly double[] MechRepairGold=new double[MaximumOwners],MechRepairWood=new double[MaximumOwners];
     JObject mechRepairValues,mechPayloads;float mechCleanseClock;public float MechCleanseRemaining=>4-mechCleanseClock;
     public bool MechMine(Unit u)=>Lines[u.kind].unit=="n025";
     void RebuildMechPowerCache() {
         var s=Opt(this);s.mechPos0.Clear();s.mechPos1.Clear();
-        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid)continue;if(Lines[p.kind].building!="h09T")continue;(p.team==0?s.mechPos0:s.mechPos1).Add(p.position);}
+        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid)continue;if(Lines[p.kind].building!="h09T")continue;(SideOf(p.team)==0?s.mechPos0:s.mechPos1).Add(p.position);}
         s.mechTick=TickCount;
     }
     public bool MechPowered(Hut building) {
         float r=F(Abilities["A09S"],"area",6);float rsqr=r*r;
         var s=Opt(this);
         if(s.mechTick==TickCount) {
-            var list=building.team==0?s.mechPos0:s.mechPos1;
+            var list=SideOf(building.team)==0?s.mechPos0:s.mechPos1;
             for(int i=0;i<list.Count;i++)if((list[i]-building.position).sqrMagnitude<=rsqr)return true;
             return false;
         }
-        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid||p.team!=building.team)continue;if(Lines[p.kind].building!="h09T")continue;if((p.position-building.position).sqrMagnitude<=rsqr)return true;}
+        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid||!SameSide(p.team,building.team))continue;if(Lines[p.kind].building!="h09T")continue;if((p.position-building.position).sqrMagnitude<=rsqr)return true;}
         return false;
     }
     public bool MechCastlePowered(int team) {
         float r=F(Abilities["A09S"],"area",6);float rsqr=r*r;Vector2 c=CastlePosition(team);
         var s=Opt(this);
         if(s.mechTick==TickCount) {
-            var list=team==0?s.mechPos0:s.mechPos1;
+            var list=SideOf(team)==0?s.mechPos0:s.mechPos1;
             for(int i=0;i<list.Count;i++)if((list[i]-c).sqrMagnitude<=rsqr)return true;
             return false;
         }
-        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid||p.team!=team)continue;if(Lines[p.kind].building!="h09T")continue;if((p.position-c).sqrMagnitude<=rsqr)return true;}
+        for(int i=0;i<Huts.Count;i++) {var p=Huts[i];if(p.hp<=0||!p.paid||!SameSide(p.team,team))continue;if(Lines[p.kind].building!="h09T")continue;if((p.position-c).sqrMagnitude<=rsqr)return true;}
         return false;
     }
     bool MechFighter(Unit u)=>u!=null&&u.hp>0&&!Hidden(u)&&!Invulnerable(u)&&!ElementalIllusion(u)&&Lines[u.kind].unit!="n02E"&&Lines[u.kind].unit!="YTct";
@@ -63,7 +63,7 @@ public sealed partial class HumanMatch {
             else if(job.kind=="sapper"){var source=FindUnit(job.source);if(source!=null){MechBlast(source.team,source.position,(JObject)Abilities["A099"]);source.mechActiveExplosion=true;MechSuicide(source);}}
         }
     }
-    bool MechTrigger(Unit u,int team,bool grenade=false)=>u.hp>0&&u.team!=team&&!Hidden(u)&&!Flying(u)&&(!grenade||!u.abilities.Contains("A08H"))&&!Invulnerable(u)&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper");
+    bool MechTrigger(Unit u,int team,bool grenade=false)=>u.hp>0&&!SameSide(u.team,team)&&!Hidden(u)&&!Flying(u)&&(!grenade||!u.abilities.Contains("A08H"))&&!Invulnerable(u)&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper");
     public void MechCleanse() {
         foreach(var plant in Huts.Where(p=>p.hp>0&&p.paid&&Lines[p.kind].building=="h09T").ToArray())using(var snapshot035_2=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_2)if(h.hp>0&&h.paid&&Lines[h.kind].building!="h09T"&&Vector2.Distance(h.position,plant.position)<=252f/30) {
             int removed=NorthernFreezes.RemoveAll(v=>v.target==HutTarget(h));removed+=HellCurses.RemoveAll(v=>v.target==h.id);
@@ -88,7 +88,7 @@ public sealed partial class HumanMatch {
     void TickMechBuilding(Hut h) {foreach(string id in Lines[h.kind].abilities)if((string)Abilities[id]?["kind"]=="mech_shield"&&(!h.spellTimers.TryGetValue(id,out float t)||t<=0))h.spellTimers[id]=CastMechBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
     public bool MechBuildingChannel(Hut h)=>Lines[h.kind].abilities.Any(id=>(string)Abilities[id]?["kind"]=="mech_shield")&&h.attackPoseLeft>0;
     void MechGrenade(int team,Vector2 point) {
-        var cfg=Abilities["A09E"];using(var snapshot035_3=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_3)if(u.hp>0&&u.team!=team&&Vector2.Distance(u.position,point)<=F(cfg,"area")) {
+        var cfg=Abilities["A09E"];using(var snapshot035_3=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_3)if(u.hp>0&&!SameSide(u.team,team)&&Vector2.Distance(u.position,point)<=F(cfg,"area")) {
             if(Valid(u,team,cfg,false)){DamageUnit(u,F(cfg,"power"),team);if(u.hp>0){var status=(JObject)cfg.DeepClone();status["power"]=0;ApplyEffectData(u,status,team);}}
             if(!MechTrigger(u,team,true))continue;float drained=Mathf.Min(100,u.mana);u.mana-=drained;if(drained>0)DamageUnit(u,drained,team,"chaos",false);
         }MechGrenades++;PulseAt(point,F(cfg,"area"),new Color(.5f,.75f,1),"Импульсная граната");
@@ -100,27 +100,27 @@ public sealed partial class HumanMatch {
         using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(Valid(u,team,cfg,false)){float d=Vector2.Distance(u.position,point);if(d<=Mathf.Max(full,outer))DamageUnit(u,F(fields,d<=full?"Dda2":"Dda4"),team);}
         if(flags.Contains("structure")) {
             float modifier=(string)cfg["id"]=="A099"?F(fields,"Sds1",1):1;
-            using(var snapshot035_5=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_5)if(h.paid&&h.hp>0&&h.team!=team){float d=Vector2.Distance(h.position,point);if(d<=Mathf.Max(full,outer))DamageHut(h,F(fields,d<=full?"Dda2":"Dda4")*modifier,"magic",team,true);}
-            float castle=Vector2.Distance(BattleCastlePosition(1-team),point);if(castle<=Mathf.Max(full,outer))DamageCastle(1-team,F(fields,castle<=full?"Dda2":"Dda4")*modifier,"magic",true);
+            using(var snapshot035_5=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_5)if(h.paid&&h.hp>0&&!SameSide(h.team,team)){float d=Vector2.Distance(h.position,point);if(d<=Mathf.Max(full,outer))DamageHut(h,F(fields,d<=full?"Dda2":"Dda4")*modifier,"magic",team,true);}
+            float castle=Vector2.Distance(BattleCastlePosition(EnemySide(team)),point);if(castle<=Mathf.Max(full,outer))DamageCastle(EnemySide(team),F(fields,castle<=full?"Dda2":"Dda4")*modifier,"magic",true);
         }MechExplosions++;PulseAt(point,Mathf.Max(full,outer),new Color(1,.55f,.1f),"Взрыв");
     }
     bool TickMechUnit(Unit u,float dt) {
         if(MechMine(u)){u.pose="Stand";return true;}if(Lines[u.kind].unit=="n01U")return MechRepair(u,dt);if(Lines[u.kind].unit!="n01V")return false;
         if(u.mechFuse){u.pose="Stand";return true;}
-        bool near=Units.Any(v=>MechTrigger(v,u.team)&&Vector2.Distance(v.position,u.position)<=5)||Huts.Any(h=>h.hp>0&&h.paid&&h.team!=u.team&&Vector2.Distance(h.position,u.position)<=5+F(Lines[h.kind].buildingStats,"collision"))||Vector2.Distance(u.position,BattleCastlePosition(1-u.team))<=5+CastleCollision;
+        bool near=Units.Any(v=>MechTrigger(v,u.team)&&Vector2.Distance(v.position,u.position)<=5)||Huts.Any(h=>h.hp>0&&h.paid&&!SameSide(h.team,u.team)&&Vector2.Distance(h.position,u.position)<=5+F(Lines[h.kind].buildingStats,"collision"))||Vector2.Distance(u.position,BattleCastlePosition(EnemySide(u.team)))<=5+CastleCollision;
         if(!near)return false;u.mechFuse=true;u.strikeLeft=-1;MechJobs.Add(new MechJob {kind="sapper",source=u.id,team=u.team,left=F(Abilities["A099"],"duration")});return true;
     }
     bool MechRepair(Unit u,float dt) {
-        var target=FindUnit(u.mechRepairTarget);var hut=FindHut(u.mechRepairTarget);bool castle=u.mechRepairTarget==-1&&CastleHp[u.team]<CastleHealthLimit(u.team);
-        if(!castle&&(target==null||target.team!=u.team||target.hp>=target.maxHp)&&(hut==null||hut.team!=u.team||hut.hp>=hut.maxHp)) {
-            var candidates=Huts.Where(h=>h.paid&&h.hp>0&&h.team==u.team&&h.maxHp-h.hp>100).Select(HutTarget).ToList();if(CastleHealthLimit(u.team)-CastleHp[u.team]>100)candidates.Add(-1);
+        var target=FindUnit(u.mechRepairTarget);var hut=FindHut(u.mechRepairTarget);bool castle=u.mechRepairTarget==-1&&CastleHp[SideOf(u.team)]<CastleHealthLimit(u.team);
+        if(!castle&&(target==null||!SameSide(target.team,u.team)||target.hp>=target.maxHp)&&(hut==null||!SameSide(hut.team,u.team)||hut.hp>=hut.maxHp)) {
+            var candidates=Huts.Where(h=>h.paid&&h.hp>0&&h.team==u.team&&h.maxHp-h.hp>100).Select(HutTarget).ToList();if(CastleHealthLimit(u.team)-CastleHp[SideOf(u.team)]>100)candidates.Add(-1);
             if(candidates.Count==0)candidates.AddRange(Units.Where(v=>v!=u&&v.hp>0&&v.team==u.team&&!Organic(v)&&v.maxHp-v.hp>100).Select(v=>v.id));
             u.mechRepairTarget=candidates.Count>0?candidates[Mathf.Min(candidates.Count-1,(int)(Roll()*candidates.Count))]:-1000000;target=FindUnit(u.mechRepairTarget);hut=FindHut(u.mechRepairTarget);castle=u.mechRepairTarget==-1;
         }
         if(target==null&&hut==null&&!castle){u.pose="Stand";return true;}
         Vector2 point=target?.position??hut?.position??BattleCastlePosition(u.team),delta=point-u.position;u.direction=delta.normalized;
         if(delta.magnitude>F(Abilities["A09K"],"range")){u.position=Vector2.MoveTowards(u.position,point,MoveSpeed(u)*dt);u.pose="Walk";return true;}
-        float max=target?.maxHp??hut?.maxHp??CastleHealthLimit(u.team),hp=target?.hp??hut?.hp??CastleHp[u.team];string raw=target!=null?Lines[target.kind].unit:hut!=null?Lines[hut.kind].building:"hcas";var values=mechRepairValues[raw];if(values==null){u.pose="Stand";return true;}
+        float max=target?.maxHp??hut?.maxHp??CastleHealthLimit(u.team),hp=target?.hp??hut?.hp??CastleHp[SideOf(u.team)];string raw=target!=null?Lines[target.kind].unit:hut!=null?Lines[hut.kind].building:"hcas";var values=mechRepairValues[raw];if(values==null){u.pose="Stand";return true;}
         float rate=max/Mathf.Max(1,F(values,"seconds")*F(Abilities["A09K"]?["fields"],"Rep2",1));float healed=PayMechRepair(u.team,raw,max,Mathf.Min(rate*dt,max-hp));
         if(target!=null)target.hp+=healed;else if(hut!=null)hut.hp+=healed;else healed=RestoreCastleHealth(u.team,healed);if(healed>0)MechRepairs++;u.pose="Attack";return true;
     }
@@ -155,7 +155,7 @@ public sealed partial class HumanMatch {
         return ++source.mechHeatAttacks%5==0;
     }
     void MechHeatBurst(int team,Vector2 point,int primary) {
-        var targets=Units.Where(u=>MechFighter(u)&&u.team!=team&&Vector2.Distance(u.position,point)<=200f/30).OrderBy(u=>u.id==primary?0:1).ThenBy(u=>(u.position-point).sqrMagnitude).Take(6).ToArray();foreach(var u in targets)DamageUnit(u,80,team);MechHeatBursts++;PulseAt(point,200f/30,new Color(1,.5f,.1f),"Перегрев");
+        var targets=Units.Where(u=>MechFighter(u)&&!SameSide(u.team,team)&&Vector2.Distance(u.position,point)<=200f/30).OrderBy(u=>u.id==primary?0:1).ThenBy(u=>(u.position-point).sqrMagnitude).Take(6).ToArray();foreach(var u in targets)DamageUnit(u,80,team);MechHeatBursts++;PulseAt(point,200f/30,new Color(1,.5f,.1f),"Перегрев");
     }
 }
 }

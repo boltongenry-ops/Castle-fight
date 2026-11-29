@@ -185,22 +185,23 @@ public sealed partial class PcGame {
         if(buildMenu) {
             int slot=0;foreach(int i in ConstructionPageKinds()){var l=match.Lines[i];string tip=l.name+" ("+l.hotkey+")\n"+Cost(l)+"\n"+(l.Producer?l.unitName+" · выпуск "+l.interval.ToString("F1")+" сек.":BuildingSummary(l.building));
                 if(ArtButton("build."+i,Slot(slot%4,slot/4),HdIcon(MatchBuildingIcon(i)),l.hotkey,tip,chosen==i))Select(i);slot++;}
-            if(ConstructionKinds().Length>11&&ArtButton("builder.next-page",Slot(2,2),CommandIcon(4),"Tab","Следующая страница построек · "+(constructionPage+1)+" / 2 (Tab)"))constructionPage=1-constructionPage;
-            if(ArtButton("builder.cancel",Slot(3,2),CommandIcon(8),"Esc","Закрыть строительство")){selectedItem=-1;chosen=-1;buildMenu=false;}
+            if(ConstructionKinds().Length>11&&ArtButton("builder.next-page",Slot(2,2),BuilderCommandArt("page",CommandIcon(4)),"Tab","Следующая страница построек · "+(constructionPage+1)+" / 2 (Tab)"))constructionPage=1-constructionPage;
+            if(ArtButton("builder.cancel",Slot(3,2),BuilderCommandArt("back",CommandIcon(8)),"Esc","Закрыть строительство")){selectedItem=-1;chosen=-1;buildMenu=false;}
             return;
         }
-        if(Icon("builder.move",Slot(0,0),4,"M","Двигаться (M)",moveOrder)){chosen=-1;moveOrder=true;targetedSpell=null;}
-        if(Icon("builder.stop",Slot(1,0),5,"S","Стоп (S)"))StopBuilder();
-        if(Icon("builder.hold",Slot(2,0),7,"H","Удерживать позицию (H)"))StopBuilder();
-        if(Icon("builder.build",Slot(0,2),6,"B","Строительство (B)")){selectedItem=-1;constructionPage=0;buildMenu=true;moveOrder=false;targetedSpell=null;}
-        if(ArtButton("builder.blink",Slot(1,2),Extra("blink"),"D","Скачок (D)\nМгновенное перемещение в своей базе",targetedSpell=="blink"))BeginBuilderSpell("blink");
-        if(ArtButton("builder.repair",Slot(1,1),Extra("repair"),"R","Ремонтировать замок (R)\n15 здоровья в секунду · бесплатно",match.Builders[0].repairing))RepairOrder();
-        if(RescueVisible&&ArtButton("builder.rescue",Slot(3,2),Extra("rescue"),"V","Спасительный удар (V)\nЗарядов: "+match.RescueCharges[0]+" · готов через "+Mathf.CeilToInt(match.RescueCooldown[0])+" сек.",targetedSpell=="rescue"))BeginBuilderSpell("rescue");
+        if(ArtButton("builder.move",Slot(0,0),BuilderCommandArt("move",CommandIcon(4)),"M","Двигаться (M)",moveOrder)){chosen=-1;moveOrder=true;targetedSpell=null;}
+        if(ArtButton("builder.stop",Slot(1,0),BuilderCommandArt("stop",CommandIcon(5)),"S","Стоп (S)"))StopBuilder();
+        if(ArtButton("builder.hold",Slot(2,0),BuilderCommandArt("hold",CommandIcon(7)),"H","Удерживать позицию (H)"))StopBuilder();
+        if(ArtButton("builder.build",Slot(0,2),BuilderCommandArt("build",CommandIcon(6)),"B","Строительство (B)")){selectedItem=-1;constructionPage=0;buildMenu=true;moveOrder=false;targetedSpell=null;}
+        if(ArtButton("builder.blink",Slot(1,2),BuilderCommandArt("blink",Extra("blink")),"D","Скачок (D)\nМгновенное перемещение в своей базе",targetedSpell=="blink"))BeginBuilderSpell("blink");
+        if(ArtButton("builder.repair",Slot(1,1),BuilderCommandArt("repair",Extra("repair")),"R","Ремонтировать замок (R)\n15 здоровья в секунду · бесплатно",match.Builders[0].repairing))RepairOrder();
+        if(RescueVisible&&ArtButton("builder.rescue",Slot(3,2),BuilderCommandArt("rescue",Extra("rescue")),"V","Спасительный удар (V)\nЗарядов: "+match.RescueCharges[0]+" · готов через "+Mathf.CeilToInt(match.RescueCooldown[0])+" сек.",targetedSpell=="rescue"))BeginBuilderSpell("rescue");
         DrawPassiveAspect(0,Slot(2,2));
         bool productionPaused=match.Huts.Any(h=>h.team==0&&h.paid&&match.Lines[h.kind].Producer)&&!match.Huts.Any(h=>h.team==0&&h.paid&&match.Lines[h.kind].Producer&&!h.paused);
-        if(ArtButton(productionPaused?"builder.resume-all":"builder.pause-all",Slot(0,1),ProductionToggleArt(),productionPaused?"O":"P",productionPaused?"Возобновить выпуск бойцов (O)":"Остановить выпуск бойцов (P)\nБашни и специальные здания продолжают работать"))SetProductionPaused(!productionPaused);
-        if((!onlineMatch||networkProductionSync)&&ArtButton("builder.sync",Slot(2,1),ProductionToggleArt(),"Y",
+        if(ArtButton(productionPaused?"builder.resume-all":"builder.pause-all",Slot(0,1),BuilderCommandArt(productionPaused?"resume":"pause",ProductionToggleArt()),productionPaused?"O":"P",productionPaused?"Возобновить выпуск бойцов (O)":"Остановить выпуск бойцов (P)\nБашни и специальные здания продолжают работать"))SetProductionPaused(!productionPaused);
+        if((!onlineMatch||networkProductionSync)&&ArtButton("builder.sync",Slot(2,1),BuilderCommandArt("sync",ProductionToggleArt()),"Y",
             "Синхронизация отряда (Y)\nСледующая волна выйдет по самому длинному оставшемуся таймеру."))SynchronizeSquad();
+        DrawCrimsonSealCommand();
     }
     string BuildingSummary(string raw){
         if(raw is "pB07" or "pB16"){
@@ -219,7 +220,7 @@ public sealed partial class PcGame {
     void DrawBuildingCard(HumanMatch.Hut h) {
         var l=match.Lines[h.kind];DrawBuildingCombat(h);
         string info=BuildingStatus(h);
-        int race=h.team==0?matchRace:matchBotRace;
+        int race=BattleOwnerRace(h.team);
         var productionIcon=l.Producer?(race==PepeContent.Race?PepeContent.FighterIcon(l.unit):
             race==BlackHand.Race?BlackHandUi.Fighter(l.unit):null):null;
         float inset=productionIcon?34:0;

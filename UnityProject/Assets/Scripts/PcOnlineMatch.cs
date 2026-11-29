@@ -15,7 +15,7 @@ public sealed partial class PcGame {
     readonly Dictionary<int,GameObject> onlineProjectiles=new Dictionary<int,GameObject>();
     sealed class OnlineSticker {public StickerItem item;public string name;public float started;}
     readonly OnlineSticker[] onlineStickers=new OnlineSticker[2];
-    readonly int[] onlineStickerSerials={-1,-1};
+    readonly int[] onlineStickerSerials={-1,-1,-1};
     float nextBattleSticker,stickerDrawerProgress;
     sealed class BattleMessage {public string text;public bool own;public float time;}
     readonly List<BattleMessage> battleMessages=new List<BattleMessage>(4);
@@ -28,16 +28,20 @@ public sealed partial class PcGame {
         battleChat="";battleMessages.Clear();showBattleChat=focusBattleChat=false;
         showStickerPicker=false;stickerDrawerProgress=0;nextBattleSticker=0;
         onlineEmoteId="";
-        for(int side=0;side<onlineStickers.Length;side++){onlineStickers[side]=null;onlineStickerSerials[side]=-1;}
+        Array.Clear(onlineStickers,0,onlineStickers.Length);
+        for(int seat=0;seat<onlineStickerSerials.Length;seat++)onlineStickerSerials[seat]=-1;
     }
     int OnlineKind(int team,string raw) {
         if(raw=="u00F")raw="h030"; // Native immediate lava replacement has no renderable parent model.
-        int race=team==0?matchRace:matchBotRace;
+        int race=BattleOwnerRace(team);
         for(int i=0;i<match.Lines.Length;i++)if(match.Lines[i].unit==raw&&raceIndices[race].ContainsKey(match.Lines[i].building))return i;
         for(int i=0;i<match.Lines.Length;i++)if(match.Lines[i].unit==raw)return i;
         return -1;
     }
-    void NetworkLoad(JObject packet){failedNetworkLoad=(JObject)packet.DeepClone();networkLoadError="";StartCoroutine(GuardNetworkLoad(NetworkVersus(packet)));}
+    void NetworkLoad(JObject packet){
+        failedNetworkLoad=(JObject)packet.DeepClone();networkLoadError="";
+        StartCoroutine(GuardNetworkLoad(packet["challenge"]?.Type==JTokenType.String?ExpertDuoVersus(packet):NetworkVersus(packet)));
+    }
     void NetworkLoadCore(JObject packet) {
         ResetRecovery(false);resultDetails=false;onlineChoices=new JArray();onlineBattleStats=new JArray();
         var races=packet["races"] as JArray;var config=packet["config"] as JObject;
@@ -66,10 +70,20 @@ public sealed partial class PcGame {
     void NetworkSnapshot(JObject packet) {
         if(!onlineMatch||onlineReplica==null||match==null)return;
         try {
-            onlineReplica.Apply(packet);ApplyNetworkCards(packet,networkSlot);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,(float?)packet["elapsed"]??match.Elapsed,packet["effects"] as JArray);
+            onlineReplica.Apply(packet);ApplyNetworkCards(packet,NetworkViewSide);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,(float?)packet["elapsed"]??match.Elapsed,packet["effects"] as JArray);
+            if(DuoBattle){
+                duoBoss=packet["boss"] as JObject;
+                duoTransition=(string)packet["transition"];
+                match.ApplyDuoBossState(duoBoss,duoTransition);
+            }
             onlineTeamOverview=packet["team_overview"] as JArray;onlineIncomeIn=(float?)packet["income_in"];
             if(onlineReplica.UnknownUnits+onlineReplica.UnknownBuildings>0)Debug.LogWarning("CF_NETWORK_UNKNOWN units="+onlineReplica.UnknownUnits+" buildings="+onlineReplica.UnknownBuildings);
-            if(match.Finished&&!series.RoundFinished){if(packet["wins"] is JArray score&&score.Count==2)series.ApplyNetworkResult((int?)packet["round"]??1,(int?)score[networkSlot]??0,(int?)score[1-networkSlot]??0,(bool?)packet["series_finished"]??false,match.Winner<0);else series.FinishRound(match.Winner);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;}
+            if(match.Finished&&!series.RoundFinished){
+                if(!DuoBattle&&packet["wins"] is JArray score&&score.Count==2)series.ApplyNetworkResult((int?)packet["round"]??1,(int?)score[networkSlot]??0,(int?)score[1-networkSlot]??0,(bool?)packet["series_finished"]??false,match.Winner<0);
+                else series.FinishRound(match.Winner);
+                if(DuoBattle)StopBossSoundtrack();
+                page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;
+            }
         } catch(Exception e){Debug.LogError("CF_NETWORK_SNAPSHOT_ERROR "+e);Notice("Ошибка данных боя; соединение закрыто");NetworkReturnToMenu();}
     }
     void DrawOnlineProjectiles(JArray rows,float stamp=float.NaN,JArray effects=null) {
@@ -79,7 +93,7 @@ public sealed partial class PcGame {
             int id=(int?)row["id"]??0;var p=row["p"] as JArray;if(id<=0||p==null||p.Count<3)continue;live.Add(id);
             HdModels.ShotPaths[id]=(string)row["path"];
             if(!onlineProjectiles.TryGetValue(id,out var obj)||!obj){var prefab=ClassicOnlineMissile(row);if(prefab){obj=Instantiate(prefab,visuals.transform);}else{obj=GameObject.CreatePrimitive(PrimitiveType.Sphere);Destroy(obj.GetComponent<Collider>());obj.GetComponent<Renderer>().sharedMaterial=shellMaterial;obj.transform.localScale=Vector3.one*.35f;obj.transform.SetParent(visuals.transform);}obj.name="Сетевой снаряд "+id;onlineProjectiles[id]=obj;}
-            float yaw=(float?)row["yaw"]??0,pitch=(float?)row["pitch"]??0;var forward=new Vector3((networkSlot==1?-1:1)*Mathf.Sin(yaw)*Mathf.Cos(pitch),-Mathf.Sin(pitch),-Mathf.Cos(yaw)*Mathf.Cos(pitch));var rotation=Quaternion.LookRotation(forward);
+            float yaw=(float?)row["yaw"]??0,pitch=(float?)row["pitch"]??0;var forward=new Vector3((NetworkViewSide==1?-1:1)*Mathf.Sin(yaw)*Mathf.Cos(pitch),-Mathf.Sin(pitch),-Mathf.Cos(yaw)*Mathf.Cos(pitch));var rotation=Quaternion.LookRotation(forward);
             if(!projectileTracks.TryGetValue(id,out var track)){
                 track=new ProjectileTrack();projectileTracks[id]=track;
                 var originPoint=row["origin"] as JArray??p;var soundPoint=NetworkProjectilePoint(originPoint,relativeHeight);
@@ -253,11 +267,11 @@ public sealed partial class PcGame {
             GUI.Label(new Rect(cell.x+2,cell.y+51,60,24),item.label,captionStyle);
             if(!owned)Fill(new Rect(cell.x,cell.y,cell.width,cell.height),new Color(0,0,0,.38f));
             if(!clicked)continue;
-            if(!owned){Notice("Рофлопак открывается в магазине за 300 жетонов");PreviewSticker(item);}
+            if(!owned){Notice(LockedStickerMessage(item.id));PreviewSticker(item);}
             else if(NetworkCommand(new JObject{["type"]="emote",["id"]=item.id}))nextBattleSticker=Time.unscaledTime+1.5f;
         }
         string hint=remaining>0?"Следующий стикер через "+Mathf.CeilToInt(remaining)+" с":
-            pack.paid&&!CanSendSticker(pack.items[0].id)?"Рофлопак · 300 жетонов в магазине":"Нажмите стикер, чтобы отправить";
+            !CanSendSticker(pack.items[0].id)?LockedStickerMessage(pack.items[0].id):"Нажмите стикер, чтобы отправить";
         Text(10,51+81*Mathf.CeilToInt(pack.items.Count/5f),345,23,hint,small);
         GUI.EndGroup();
     }
@@ -274,7 +288,7 @@ public sealed partial class PcGame {
     void ReceiveEmote(JObject packet){
         if(!(packet["message"] is JObject message))return;
         int sender=(int?)message["slot"]??-1,serial=(int?)message["serial"]??-1;
-        if(sender<0||sender>1||serial>=0&&serial<=onlineStickerSerials[sender])return;
+        if(sender<0||sender>=(DuoBattle?match.OwnerCount-1:2)||serial>=0&&serial<=onlineStickerSerials[sender])return;
         LoadStickerCatalog();
         string id=(string)message["id"]??"";
         var item=stickerPacks.SelectMany(p=>p.items).FirstOrDefault(x=>x.id==id);

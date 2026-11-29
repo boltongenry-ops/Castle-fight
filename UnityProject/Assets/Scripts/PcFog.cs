@@ -14,8 +14,8 @@ public sealed partial class PcGame {
     bool FogVisible(Vector2 point)=>!FogActive||fog!=null&&fog.Visible(point);
     // Spectator entities come from a snapshot already filtered by the host's vision.
     bool CanSeeUnit(HumanMatch.Unit unit)=>unit!=null&&(SpectatorSceneReady?!unit.pandaSplit:
-        match.NightCanDetect(0,unit)&&(unit.team==0||FogVisible(unit.position)));
-    bool CanInspectHut(HumanMatch.Hut hut)=>hut!=null&&(SpectatorSceneReady||hut.team==0||FogVisible(hut.position));
+        match.NightCanDetect(0,unit)&&(HumanMatch.SideOf(unit.team)==0||FogVisible(unit.position)));
+    bool CanInspectHut(HumanMatch.Hut hut)=>hut!=null&&(SpectatorSceneReady||HumanMatch.SideOf(hut.team)==0||FogVisible(hut.position));
     void UpdateFog(bool force=false){
         if(match==null)return;
         if(fogMatch!=match){fogMatch=match;fog=new FogGrid();fogKnownHuts.Clear();fogNext=screenFogNext=0;match.VisionTest=(team,point)=>team!=0||FogVisible(point);}
@@ -29,13 +29,13 @@ public sealed partial class PcGame {
             return;
         }
         if(!force&&Time.unscaledTime<fogNext)return;fogNext=Time.unscaledTime+.18f;fog.Clear();fog.RevealBase();
-        fog.Reveal(match.Builders[0].position,800f/30);
-        foreach(var unit in match.Units)if(unit.hp>0&&(unit.team==0||match.ElvenReveals(unit,0)))fog.Reveal(unit.position,HumanMatch.F(match.Lines[unit.kind].stats,"sight",800f/30));
-        foreach(var hut in match.Huts)if(hut.team==0&&hut.hp>0)fog.Reveal(hut.position,HumanMatch.F(match.Lines[hut.kind].buildingStats,"sight",1000f/30));
+        foreach(var builder in match.Builders)if(HumanMatch.SideOf(builder.team)==0)fog.Reveal(builder.position,800f/30);
+        foreach(var unit in match.Units)if(unit.hp>0&&(HumanMatch.SideOf(unit.team)==0||match.ElvenReveals(unit,0)))fog.Reveal(unit.position,HumanMatch.F(match.Lines[unit.kind].stats,"sight",800f/30));
+        foreach(var hut in match.Huts)if(HumanMatch.SideOf(hut.team)==0&&hut.hp>0)fog.Reveal(hut.position,HumanMatch.F(match.Lines[hut.kind].buildingStats,"sight",1000f/30));
         if(onlineMatch)foreach(var point in networkSight)fog.Reveal(point.position,point.radius);
         foreach(var orb in match.NorthernOrbs)if(orb.team==0)fog.Reveal(orb.position,700f/30);
         foreach(var zone in match.NightZones)if(zone.team==0&&zone.age<8)fog.Reveal(zone.point,1100f/30);
-        fog.Remember();foreach(var hut in match.Huts)if(hut.team==0||fog.Visible(hut.position))fogKnownHuts.Add(hut.id);
+        fog.Remember();foreach(var hut in match.Huts)if(HumanMatch.SideOf(hut.team)==0||fog.Visible(hut.position))fogKnownHuts.Add(hut.id);
         RefreshFogPreview();
     }
     void RefreshFogPreview(){
@@ -51,8 +51,8 @@ public sealed partial class PcGame {
     }
     void ApplyFogViews(){
         if(match==null)return;
-        foreach(var unit in match.Units)if(units.TryGetValue(unit.id,out var view)&&unit.hp>0)view.gameObject.SetActive(CanSeeUnit(unit)&&(match.MechMine(unit)?unit.team==0||unit.mechMineAge<2:!match.Hidden(unit)));
-        foreach(var hut in match.Huts)if(huts.TryGetValue(hut.id,out var view))view.gameObject.SetActive(SpectatorSceneReady||!FogActive||hut.team==0||fogKnownHuts.Contains(hut.id));
+        foreach(var unit in match.Units)if(units.TryGetValue(unit.id,out var view)&&unit.hp>0)view.gameObject.SetActive(CanSeeUnit(unit)&&(match.MechMine(unit)?HumanMatch.SideOf(unit.team)==0||unit.mechMineAge<2:!match.Hidden(unit)));
+        foreach(var hut in match.Huts)if(huts.TryGetValue(hut.id,out var view))view.gameObject.SetActive(SpectatorSceneReady||!FogActive||HumanMatch.SideOf(hut.team)==0||fogKnownHuts.Contains(hut.id));
         var enemyCastle=match.BattleCastlePosition(1);
         bool castleKnown=!ChoirTombPresentation&&!ExpertCastleHidden&&(!FogActive||(match.ProtocolMarch?fog.Visible(enemyCastle):fog.Known(enemyCastle)));castleObjects[1].SetActive(castleKnown&&!castleViews[1]);if(castleViews[1])castleViews[1].gameObject.SetActive(castleKnown);
         if(builders[1])builders[1].gameObject.SetActive(SpectatorSceneReady?spectatorEnemyBuilder:FogVisible(match.Builders[1].position));

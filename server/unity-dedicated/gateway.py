@@ -119,11 +119,23 @@ class Room:
     deadline: float = 0.0
     emote_serial: int = 0
     finished_snapshot: list = field(default_factory=list)
+    challenge: str = ""
+    party_size: int = 2
+    invitees: set = field(default_factory=set)
+
+    @property
+    def seats(self):
+        return self.players[:self.party_size]
+
+    @property
+    def open(self):
+        return self.phase == "waiting" and not all(self.seats)
 
 
 class Gateway:
-    def __init__(self, races):
+    def __init__(self, races, expert_duo=()):
         self.races = races
+        self.expert_duo = frozenset(expert_duo) if PROFILE_SECRET else frozenset()
         self.rooms = {}
         self.peers = set()
         self.lock = asyncio.Lock()
@@ -145,23 +157,24 @@ class Gateway:
     async def directory(self, peer=None):
         rooms = [dict(id=room.code, host=room.players[0].public()["name"], players=sum(bool(p) for p in room.players),
                       capacity=2, state=room.phase, joinable=room.phase=="waiting" and not room.players[1])
-                 for room in self.rooms.values()]
+                 for room in self.rooms.values() if not room.challenge]
         folder = dict(type="directory", rooms=rooms, can_create=len(rooms)<MAX_ROOMS, build=BUILD,
                       social_supported=int(bool(PROFILE_SECRET)), production_sync=1, races=self.races,
-                      spectator_supported=bool(PROFILE_SECRET))
+                      spectator_supported=bool(PROFILE_SECRET), expert_duo=sorted(self.expert_duo))
         await asyncio.gather(*(self.send(p,folder) for p in ([peer] if peer else self.peers) if p.browse and p.room is None))
 
     async def lobby(self, room):
         await self.room_send(room, dict(type="lobby", code=room.code, config=room.config,
                              players=[p.public() if p else {} for p in room.players], messages=room.messages,
-                             aspects_supported=True, post_match_supported=True))
+                             aspects_supported=True, post_match_supported=True,
+                             challenge=room.challenge, party_size=room.party_size))
         await self.directory()
 
     async def error(self, peer, message):
         await self.send(peer, {"type": "error", "message": message})
 
     async def voice(self, room, peer):
-        if not (VOICE_URL and PROFILE_SECRET and room.players[0]):
+        if room.challenge or not (VOICE_URL and PROFILE_SECRET and room.players[0]):
             return
         expiry = int(time.time())+600
         prefix = hashlib.sha256(room.players[0].resume.encode()).hexdigest()[:16]
@@ -185,9 +198,12 @@ class Gateway:
         payload = dict(packet)
         if kind!="profile_auth":
             payload["token"]=peer.token
-        if kind=="profile_social" and action=="send" and payload.get("kind")=="invite":
-            if not peer.room or peer.room.phase!="waiting" or all(peer.room.players):
+        invitation=kind=="profile_social" and action=="send" and payload.get("kind")=="invite"
+        if invitation:
+            if not peer.room or not peer.room.open:
                 return dict(ok=False, message="Для приглашения нужна открытая комната со свободным местом.")
+            if peer.room.challenge and (peer.slot!=0 or not isinstance(payload.get("peer"),str)):
+                return dict(ok=False, message="Приглашения отправляет создатель комнаты.")
             payload["text"]=peer.room.code
         if kind=="profile_logout" and peer.token:
             await self.mark_last_seen(peer)
@@ -196,6 +212,8 @@ class Gateway:
         except (OSError, ValueError):
             return dict(ok=False,message="Сервис профилей временно недоступен.")
         if result.get("ok"):
+            if invitation and peer.room.challenge:
+                peer.room.invitees.add(payload["peer"])
             if kind=="profile_logout":
                 await self.spectators.disconnect(peer)
                 peer.profile={};peer.token=""
@@ -263,25 +281,36 @@ class Gateway:
             return
         creating=packet["type"]=="create"
         if creating:
+            challenge=text(packet.get("challenge"),48)
+            party_size=packet.get("party_size",2) if challenge else 2
+            if challenge and (challenge not in self.expert_duo or not peer.profile.get("id") or
+                              type(party_size) is not int or party_size not in (2,3)):
+                return await self.error(peer,"Для совместного испытания нужны поддерживаемый босс и вход в профиль.")
             if len(self.rooms)>=MAX_ROOMS:
                 return await self.error(peer,"Сейчас все игровые комнаты заняты.")
             code=secrets.token_hex(3).upper()
             while code in self.rooms:
                 code=secrets.token_hex(3).upper()
-            room=self.rooms[code]=Room(code)
+            room=self.rooms[code]=Room(code,players=[None]*(3 if challenge else 2),challenge=challenge,party_size=party_size)
             slot=0
         else:
             room=self.rooms.get(text(packet.get("code"),16).upper())
-            if not room or room.phase!="waiting" or room.players[1]:
+            if not room or not room.open:
                 return await self.error(peer,"Комната закрыта или уже заполнена.")
-            slot=1
-            if peer.profile.get("id") and peer.profile["id"]==room.players[0].peer.profile.get("id"):
+            identity=peer.profile.get("id")
+            if room.challenge and (packet.get("expert_duo")!=1 or identity not in room.invitees):
+                return await self.error(peer,"Для этой комнаты нужно приглашение и поддержка «Эксперт duo».")
+            slot=room.seats.index(None)
+            if identity and any(p and identity==p.peer.profile.get("id") for p in room.seats):
                 return await self.error(peer,"Этот аккаунт уже в комнате.")
         race=packet.get("race")
         if race not in self.races:race=self.races[0]
         player=room.players[slot]=Player(peer,text(packet.get("name"),24) or "Гость",race)
+        if room.challenge:
+            for member in room.seats:
+                if member:member.ready=False
         peer.room,peer.slot=room,slot
-        await self.send(peer,dict(type="joined",slot=slot,resume_token=player.resume,production_sync=1))
+        await self.send(peer,dict(type="joined",slot=slot,resume_token=player.resume,production_sync=1,challenge=room.challenge))
         await self.lobby(room)
         await self.voice(room,peer)
 
@@ -294,7 +323,7 @@ class Gateway:
                         peer.token,peer.profile=player.peer.token,player.peer.profile
                         player.peer=peer;player.absent_until=0
                         peer.room,peer.slot=room,slot
-                        waiting=any(p.absent_until for p in room.players)
+                        waiting=any(p.absent_until for p in room.seats if p)
                         await self.send(peer,dict(type="resumed",slot=slot,waiting=waiting,
                                                   loading=room.phase=="loading",playing=room.phase in ("playing","finished")))
                         if room.phase=="playing" and not waiting:
@@ -327,27 +356,38 @@ class Gateway:
         elif room.phase!="waiting" or peer.slot==0:
             await self.close_room(room,"Комната закрыта.")
         else:
-            room.players[1]=None
+            room.players[peer.slot]=None
             room.players[0].ready=False
+            if room.challenge:
+                for member in room.seats:
+                    if member:member.ready=False
             peer.room=None;peer.slot=-1
             await self.lobby(room)
 
     async def start(self, room):
-        races=[p.race for p in room.players]
+        races=[p.race for p in room.seats]
         if room.config["mode"]=="mirror":
             races[1]=races[0]
         elif room.config["mode"]=="random":
             races=[secrets.choice(self.races),secrets.choice(self.races)]
         config=dict(room.config)
+        if room.challenge:
+            config.update(challenge=room.challenge, party_size=room.party_size)
         result=await authority("create",room,races=races,**config)
         if not result.get("ok"):
+            if room.challenge:
+                for player in room.seats:player.ready=False
+                await self.lobby(room)
             return await self.error(room.players[0].peer,result.get("message","Не удалось начать бой."))
         room.phase="loading"
         room.deadline=time.monotonic()+120
         room.finished_snapshot=[]
-        for p in room.players:p.loaded=False
+        for p in room.seats:p.loaded=False
         room.load=dict(type="load",races=races,config=config,round=room.round,wins=room.wins,
                        ultimate_loadouts=result["ultimate_loadouts"])
+        if room.challenge:
+            room.load["challenge"]=room.challenge
+            room.load["opponent"]=result["opponent"]
         await self.room_send(room,room.load)
         await self.directory()
 
@@ -358,6 +398,8 @@ class Gateway:
             result=await authority("state",room)
             if not result.get("ok"):return
             frames=result["snapshots"]
+        if len(frames)!=room.party_size:
+            raise ValueError("Unexpected snapshot count")
         if not room.finished_snapshot and frames[0].get("over"):
             winner=frames[0]["winner"]
             if winner in (0,1):
@@ -366,11 +408,11 @@ class Gateway:
             room.phase="finished";room.choices=["",""]
             room.finished_snapshot=frames
             room.deadline=time.monotonic()+240
-            ids=[p.peer.profile.get("id","") for p in room.players]
-            if winner in (0,1) and any(ids) and PROFILE_SECRET:
+            ids=[p.peer.profile.get("id","") for p in room.seats]
+            if not room.challenge and winner in (0,1) and any(ids) and PROFILE_SECRET:
                 result_id=hashlib.sha256(f"{room.series_id}:{room.round}".encode()).hexdigest()[:32]
                 result=dict(match=result_id,players=ids,winner=winner,
-                            names=[p.public()["name"] for p in room.players],races=room.load["races"],
+                            names=[p.public()["name"] for p in room.seats],races=room.load["races"],
                             round=room.round,duration=frames[0]["elapsed"])
                 RESULT_DIR.mkdir(parents=True,exist_ok=True,mode=0o700)
                 temporary=RESULT_DIR/(result_id+".tmp")
@@ -381,6 +423,13 @@ class Gateway:
             await self.send(room.players[slot].peer,enriched)
 
     async def post_match(self, room, slot, kind):
+        if room.challenge:
+            await authority("drop",room)
+            room.phase="waiting";room.wins=[0,0];room.series_finished=False
+            room.finished_snapshot=[]
+            for player in room.seats:player.ready=False
+            await self.room_send(room,dict(type="return_lobby"))
+            return await self.lobby(room)
         room.choices[slot]="lobby" if kind=="return_lobby" else "rematch"
         await self.room_send(room,dict(type="post_match",choices=room.choices))
         if not all(room.choices):return
@@ -440,6 +489,8 @@ class Gateway:
             emote=p.get("id")
             if not isinstance(emote,str) or emote not in EMOTES:
                 return await self.send(peer, dict(type="emote_rejected", message="Стикер недоступен"))
+            if emote.startswith("crimson_") and "outfit_crimson_sharingan" not in peer.profile.get("unlocked", []):
+                return await self.send(peer, dict(type="emote_rejected", message="Откройте комплект «Алый Архитектор»"))
             now = time.monotonic()
             if now < player.next_emote:
                 return await self.send(peer, dict(type="emote_rejected", retry_after=player.next_emote-now))
@@ -452,20 +503,33 @@ class Gateway:
                 player.race=p["race"];player.ready=False
             elif kind=="ready":
                 player.ready=p.get("ready") is True
-            elif kind=="configure" and slot==0 and isinstance(p.get("config"),dict):
+                if room.challenge and all(member and member.ready for member in room.seats):
+                    return await self.start(room)
+            elif kind=="coop_config" and room.challenge and slot==0:
+                size=p.get("party_size")
+                challenge=text(p.get("challenge"),48)
+                if type(size) is not int or size not in (2,3) or challenge not in self.expert_duo:
+                    return await self.error(peer,"Недоступное испытание или размер команды.")
+                if size==2 and room.players[2]:
+                    return await self.error(peer,"В комнате уже трое игроков.")
+                room.party_size=size
+                room.challenge=challenge
+                for member in room.seats:
+                    if member:member.ready=False
+            elif kind=="configure" and not room.challenge and slot==0 and isinstance(p.get("config"),dict):
                 cfg=p["config"]
                 for field, choices in {"gold":(250,500,1000),"rounds":(1,3,5,7),"mode":("fixed","mirror","random"),"fog":(True,False),"aspects":(True,False)}.items():
                     value=cfg.get(field)
                     if type(value) is type(choices[0]) and value in choices:room.config[field]=value
                 for other in room.players:
                     if other:other.ready=False
-            elif kind=="start" and slot==0 and all(other and other.ready for other in room.players):
+            elif kind=="start" and not room.challenge and slot==0 and all(other and other.ready for other in room.players):
                 return await self.start(room)
             else:return
             return await self.lobby(room)
         if room.phase=="loading" and kind=="loaded":
             player.loaded=True
-            if all(p.loaded and not p.absent_until for p in room.players):
+            if all(p.loaded and not p.absent_until for p in room.seats):
                 room.phase="playing"
                 await self.snapshot(room)
                 await self.room_send(room,dict(type="start"))
@@ -553,7 +617,7 @@ async def flush_results():
 
 async def main():
     health=await authority("health")
-    gateway=Gateway(health["races"])
+    gateway=Gateway(health["races"],health.get("expert_duo",()))
     port=int(os.getenv("CF_GATEWAY_PORT","49291"))
     async with serve(gateway.receiver,"127.0.0.1",port,max_size=32768,max_queue=16):
         print(f"CF_UNITY_GATEWAY_READY port={port} races={len(gateway.races)}",flush=True)

@@ -8,7 +8,7 @@ public sealed partial class PcGame {
     readonly List<int> retiredProjectiles=new List<int>();
     float projectileLatest,projectileRender,projectileSince;bool projectileClock;
     Vector3 NetworkProjectilePoint(JArray p,bool relativeHeight=false){
-        float x=(networkSlot==1?-1:1)*(float)p[0],y=(float)p[2];
+        float x=(NetworkViewSide==1?-1:1)*(float)p[0],y=(float)p[2];
         return new Vector3(x,(float)p[1]+(relativeHeight?terrain.Height(x*30,y*30,true):0),-y);
     }
     void ClearOnlineProjectiles(){foreach(var obj in onlineProjectiles.Values)if(obj)Destroy(obj);onlineProjectiles.Clear();projectileTracks.Clear();HdModels.ShotPaths.Clear();projectileClock=false;}

@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.50.2";
+    string Version=>MobileContent.Active?Application.version:"0.51.0";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -30,7 +30,7 @@ public sealed partial class PcGame : MonoBehaviour {
     readonly Dictionary<int,int> unitViewTeams=new Dictionary<int,int>();
     readonly Dictionary<int,PcShotView> projectiles=new Dictionary<int,PcShotView>();
     GameObject visuals,preview;Material previewMaterial;Vector2Int hover;bool hoverValid,confirmDisplay;
-    readonly PcModel[] builders=new PcModel[2];GameObject selectedRing,moveMarker;Mesh ringMesh;
+    readonly PcModel[] builders=new PcModel[4];GameObject selectedRing,moveMarker;Mesh ringMesh;
     bool builderSelected=true,buildMenu,moveOrder;
     GameObject localGrid;Mesh gridMesh;Material gridMaterial;Vector2Int gridCenter=new Vector2Int(-99,-99);Vector2Int? testPreviewCell;
     readonly string[] sizes={"1280 × 720","1600 × 900","1920 × 1080","2560 × 1440","3840 × 2160"};
@@ -203,13 +203,14 @@ public sealed partial class PcGame : MonoBehaviour {
         matchRace=raceChoice;matchBotRace=matchMode==2?raceChoice:botRaceChoice<0?matchRace:botRaceChoice;
         if(!MobileContent.Active){LoadDesktopRace(matchRace);LoadDesktopRace(matchBotRace);}
         PrepareRaceIndices();
-        var first=JObject.Parse(RaceCatalog(matchRace));var second=matchRace==matchBotRace?first:JObject.Parse(RaceCatalog(matchBotRace));
-        ApplyUltimateRound(ref first,ref second);
+        var first=duoCatalogs?[0]??JObject.Parse(RaceCatalog(matchRace));
+        var second=duoCatalogs?[1]??(matchRace==matchBotRace?first:JObject.Parse(RaceCatalog(matchBotRace)));
+        if(duoCatalogs==null)ApplyUltimateRound(ref first,ref second);
         if(ActiveExpertTrial&&ActiveChallengeFamily==HumanMatch.WinterTrial)second=HumanMatch.WinterBossCatalog(second);
         if(HasExpertFinale(ActiveChallengeId))second=HumanMatch.ExpertFinaleCatalog(second,ActiveChallengeFamily);
         bool aspectRound=aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
         match=new HumanMatch(first,startGold,difficulty,-1,-1,second,
-            legacyEpochal:HumanMatch.KeepsLegacyEpochalBalance(ActiveChallengeId));
+            legacyEpochal:HumanMatch.KeepsLegacyEpochalBalance(ActiveChallengeId),alliedCatalogs:duoCatalogs?.Skip(2).ToArray());
         if(activeChallenge!=null)match.BeginChallengeRules(activeChallenge);
         if(match.LastProtocol&&AspectCount(matchRace)==2)match.Aspects[0]=Mathf.Clamp((int?)activeChallenge["player_aspect"]??-1,-1,1);
         challengeReward=0;challengeSettled=false;AspectBeginRound(aspectRound);
@@ -234,7 +235,7 @@ public sealed partial class PcGame : MonoBehaviour {
     void ClearMatch() {
         ClearChoirCastle();castleThemes.Clear();
         ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearQuack();ClearGreatQuackArt();ClearExpertBossArt();
-        ClearWorkshopBattle();
+        ClearWorkshopBattle();ClearCrimsonSeal();
         ClearOnlineProjectiles();
         aspectInfoOpen=false;skillCardUnit=-1;skillCardPage=0;
         if(visuals){visuals.SetActive(false);Destroy(visuals);}units.Clear();huts.Clear();projectiles.Clear();match=null;chosen=-1;
@@ -242,7 +243,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(preview)Destroy(preview);if(previewMaterial)Destroy(previewMaterial);preview=null;previewMaterial=null;
         Art036.casts.Clear();Art036.hutTeams.Clear();Art036.unitKinds.Clear();ClearHumanEffects();ClearNorthernViews();ClearMechViews();ClearUndeadViews();ClearCorruptedViews();ClearElementalViews();ClearNightViews();ClearElvenViews();ClearFinalViews();
         ClearPortraits();ClearRacePrefabCaches();
-        for(int i=0;i<2;i++){builders[i]=null;castleViews[i]=null;}selectedRing=null;moveMarker=null;
+        Array.Clear(builders,0,builders.Length);Array.Clear(castleViews,0,castleViews.Length);selectedRing=null;moveMarker=null;
         localGrid=null;if(gridMesh)Destroy(gridMesh);if(gridMaterial)Destroy(gridMaterial);gridMesh=null;gridMaterial=null;gridCenter=new Vector2Int(-99,-99);
         controls.buildGrid.SetActive(false);foreach(var c in castleObjects)c.SetActive(true);
     }
@@ -321,7 +322,7 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(page==Page.Settings&&HdModels.Panel){if(HdModels.Busy)HdModels.Cancel();else HdModels.Panel=false;}
             else if(page==Page.Settings){page=settingsReturn;}
             else if(page==Page.Network&&showStickerPicker)showStickerPicker=false;
-            else if((page==Page.Network||page==Page.Profile)&&showNetworkProfile)CloseNetworkAccount();
+            else if((page==Page.Network||page==Page.Profile||page==Page.Progression&&expertDuoTab)&&showNetworkProfile)CloseNetworkAccount();
             else if(page==Page.Network&&!string.IsNullOrEmpty(socialViewed))socialViewed="";
             else if(page==Page.Network&&socialTab==2&&!string.IsNullOrEmpty(socialPeer))socialPeer="";
             else if(page==Page.Network&&socialTab>0)OpenSocialTab(0);
@@ -361,7 +362,7 @@ public sealed partial class PcGame : MonoBehaviour {
         } else {if(preview)preview.SetActive(false);if(localGrid)localGrid.SetActive(false);}
         if(match!=null)RenderMatch();
     }
-    bool LocalBuildCell(int x,int y)=>HumanMatch.LegalCell(onlineMatch?networkSlot:0,onlineMatch&&networkSlot==1?31-x:x,y);
+    bool LocalBuildCell(int x,int y)=>HumanMatch.LegalCell(onlineMatch?NetworkViewSide:0,onlineMatch&&NetworkViewSide==1?31-x:x,y);
     void UpdatePlacement() {
         hoverValid=false;if(chosen<0){if(preview)preview.SetActive(false);if(localGrid)localGrid.SetActive(false);return;}
         if(!preview) {
@@ -413,7 +414,7 @@ public sealed partial class PcGame : MonoBehaviour {
                 castleThemes.Apply(castle, race, t, castleViews[t]);
         }
         float alpha=(onlineMatch||SpectatorSceneReady)?Mathf.Clamp01((Time.unscaledTime-onlineSnapshotAt)/(SpectatorSceneReady?SpectatorFrameInterval:.1f)):page==Page.Match&&(!testing||!testHoldAuthority)?Mathf.Clamp01(accumulator/.05f):1;
-        for(int team=0;team<2;team++) {
+        for(int team=0;team<match.OwnerCount;team++) {
             bool born=!builders[team];if(born){builders[team]=Instantiate(RaceBuilder(team),visuals.transform).GetComponent<PcModel>();DressBattleActor(builders[team],team,true);}
             var builder=match.Builders[team];var model=builders[team];model.transform.position=World(Vector2.Lerp(builder.previous,builder.position,alpha));
             model.Face(builder.direction,born);model.Play(builder.pose,builder.pose=="Walk"?match.BuilderWalkRate:1);
@@ -422,7 +423,7 @@ public sealed partial class PcGame : MonoBehaviour {
         UpdateSelectionRing();
         foreach(var h in match.Huts) {
             if(huts.TryGetValue(h.id,out var previousView)&&(previousView.raw!=match.Lines[h.kind].building||!art036.hutTeams.TryGetValue(h.id,out int previousTeam)||previousTeam!=h.team)){previousView.gameObject.SetActive(false);Destroy(previousView.gameObject);huts.Remove(h.id);orcDecorAnchors.Remove(h.id);}
-            if(!huts.TryGetValue(h.id,out var view)){var prefab=RaceModel(h.team,h.kind,true);if(!prefab)continue;view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();huts.Add(h.id,view);art036.hutTeams[h.id]=h.team;view.transform.position=World(h.position);view.transform.rotation=Quaternion.Euler(0,h.team==0?0:180,0);}
+            if(!huts.TryGetValue(h.id,out var view)){var prefab=RaceModel(h.team,h.kind,true);if(!prefab)continue;view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();huts.Add(h.id,view);art036.hutTeams[h.id]=h.team;view.transform.position=World(h.position);view.transform.rotation=Quaternion.Euler(0,HumanMatch.SideOf(h.team)==0?0:180,0);}
             string hutPose=match.NorthernChannel(h)||match.MechBuildingChannel(h)?"Death":h.attackPoseLeft>0?"Attack":"Stand";
             float poseSpeed=1;
             if(view.raw=="h01O"&&!view.reforged&&hutPose=="Attack"){
@@ -498,7 +499,7 @@ public sealed partial class PcGame : MonoBehaviour {
         RenderWispBursts();
         RenderClassicSpells036();
         RenderNativeFlame();RenderOrcArmorAuras();
-        RenderReforgedEffects();RenderNorthernEffects(alpha);RenderMechEffects();RenderUndeadEffects();RenderCorruptedEffects();RenderElementalEffects(alpha);RenderNightEffects();RenderElvenEffects();RenderFinalEffects();RenderPepeSkills();RenderHumanEffects();RenderBuilderCosmetic();ApplyFogViews();DrawOptionalVortices();
+        RenderReforgedEffects();RenderNorthernEffects(alpha);RenderMechEffects();RenderUndeadEffects();RenderCorruptedEffects();RenderElementalEffects(alpha);RenderNightEffects();RenderElvenEffects();RenderFinalEffects();RenderPepeSkills();RenderHumanEffects();RenderBuilderCosmetic();ApplyFogViews();RenderCrimsonSeal();DrawOptionalVortices();
         if(match.QuackActive)RenderQuackCastle(castleViews[1]?castleViews[1].gameObject:castleObjects[1]);
         RenderHordeBattle();
         RenderProtocol(alpha);

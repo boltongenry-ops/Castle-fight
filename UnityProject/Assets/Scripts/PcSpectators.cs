@@ -276,6 +276,8 @@ public sealed partial class PcGame {
         spectatorFog=current;spectatorExplored=explored;
         spectatorBoss=frame["boss"] as JObject;
         spectatorPaused=state=="paused";
+        if(SpectatorChallengeFamily==HumanMatch.ChaosSealTrial)
+            UpdateSealCastAudio((int?)spectatorBoss?["casts"]??0,firstFrame);
         ApplyNetworkCards(frame,0);
         onlineTeamOverview=frame["team_overview"] as JArray;onlineIncomeIn=(float?)frame["income_in"];
         spectatorEnemyBuilder=(bool?)frame["enemy_builder"]==true;
@@ -324,27 +326,9 @@ public sealed partial class PcGame {
     }
 
     static bool SpectatorUsesBossSoundtrack(string id)=>id==HumanMatch.WinterTrial||id==HumanMatch.HordeTrial||
-        id==HumanMatch.ProtocolTrial||id==HumanMatch.AbyssTrial||id==HumanMatch.QuackTrial;
+        id==HumanMatch.ProtocolTrial||id==HumanMatch.AbyssTrial||id==HumanMatch.QuackTrial||id==HumanMatch.ChaosSealTrial;
 
-    JObject CaptureSpectatorBoss(){
-        if(match.ChaosSealActive)return new JObject{["left"]=match.SealTimeLeft,["target"]=match.SealTargetName,
-            ["locked"]=match.ChaosSealLocked,["finale"]=match.ChaosSealFinale,["alive"]=match.SealDemonsAlive,
-            ["total"]=match.SealDemonsTotal,["guards"]=match.SealGuardIds(),["morph_at"]=match.SealMorphAt};
-        if(match.EternalWinter)return new JObject{["left"]=match.WinterChainIn,["second"]=match.WinterPhaseTwo,
-            ["frozen"]=match.WinterCastleFrozen,["defeated"]=match.WinterQueenFelled,["storm"]=match.WinterStormActive,
-            ["queen_id"]=match.WinterBoss?.id??-1,["queen_hp"]=match.WinterBoss?.hp??0};
-        if(match.FuneralChoir)return new JObject{["movement"]=(int)match.Movement,["age"]=match.MovementAge,
-            ["left"]=match.ChoirTomb?match.ChoirFinalLeft:match.TollIn};
-        if(match.CursedHorde)return new JObject{["left"]=match.HordeNextWaveIn,["second"]=match.HordeSecondStage,
-            ["shamans"]=match.HordeShamansAlive,["rage"]=match.HordeAnyRage,
-            ["fallen"]=match.ExpertCastleFallen,["final_hp"]=match.ExpertFinalBoss?.hp??0};
-        if(match.AbyssTrialActive)return new JObject{["left"]=match.AbyssRaidIn,["second"]=match.AbyssSecondPhase,["warning"]=match.AbyssRaidWarning,
-            ["fallen"]=match.ExpertCastleFallen,["final_hp"]=match.ExpertFinalBoss?.hp??0};
-        if(match.LastProtocol)return new JObject{["left"]=match.ProtocolTimeLeft,["march"]=match.ProtocolMarch,
-            ["mask"]=(match.ProtocolStationAlive(0)?1:0)|(match.ProtocolStationAlive(1)?2:0),["second"]=match.ProtocolSecondStage,
-            ["open"]=match.ProtocolGatesOpen,["open_for"]=match.ProtocolOpenFor,["shot"]=match.ProtocolShotIn,["warning"]=match.ProtocolWarningActive};
-        return null;
-    }
+    JObject CaptureSpectatorBoss()=>match.ChallengeBossState();
 
     string SpectatorChallengeId=>(string)spectatorChallenge?["id"]??"";
     HumanMatch.ChoirMovement SpectatorChoirMovement=>(HumanMatch.ChoirMovement)((int?)spectatorBoss?["movement"]??0);

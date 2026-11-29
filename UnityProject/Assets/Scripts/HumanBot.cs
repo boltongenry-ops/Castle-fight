@@ -31,7 +31,7 @@ public sealed partial class HumanMatch {
         foreach(var zone in NightZones)if(zone.team==1&&zone.age<8&&Vector2.Distance(point,zone.point)<=1100f/30)return true;
         return false;
     }
-    bool BotSeesUnit(Unit unit)=>unit.team==0&&unit.hp>0&&!Hidden(unit)&&!Invulnerable(unit)&&NightCanDetect(1,unit)&&(ElvenReveals(unit,1)||BotSeesPoint(unit.position));
+    bool BotSeesUnit(Unit unit)=>SideOf(unit.team)==0&&unit.hp>0&&!Hidden(unit)&&!Invulnerable(unit)&&NightCanDetect(1,unit)&&(ElvenReveals(unit,1)||BotSeesPoint(unit.position));
     void ObserveBot(){
         botVisible.Clear();botDanger=0;
         foreach(var u in Units){

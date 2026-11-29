@@ -9,8 +9,8 @@ using UnityEngine;
 namespace CastleFight {
 public partial class PcGame {
     const string SealTitle="Печать забвения";
-    const float SealIntroDuration=10;
-    const float SealIntroCast=1.80f,SealIntroMorph=2.65f,SealIntroFly=4.55f;
+    const float SealIntroDuration=11.2f;
+    const float SealIntroCast=1.65f,SealIntroMorph=3.15f,SealIntroFly=5.55f;
     static readonly Rect SealHud=new Rect(218,29,382,94);
     static readonly int SealFrontProperty=Shader.PropertyToID("_SealFront");
     static readonly int SealMainTexture=Shader.PropertyToID("_MainTex");
@@ -32,7 +32,13 @@ public partial class PcGame {
     Texture2D sealSparkTexture;
     MaterialPropertyBlock sealVentBlock;
     ParticleSystem sealSparks;
+    AudioSource sealAudio;
+    AudioClip sealDarkness;
+    int sealHeardCast;
     PcModel sealCaster,sealBlade;
+    LineRenderer[] sealSigils,sealSpirals;
+    LineRenderer sealShockwave;
+    static readonly Vector2[] SealCircle=CreateSealCircle();
     Vector3 sealOrigin;
     float sealIntroAge,sealNextEmit;
     bool sealIntro,sealVersus,sealIntroMorphed;
@@ -47,7 +53,7 @@ public partial class PcGame {
 
     static JObject ChaosSealExpertDefinition(){
         var row=ExpertDefinition(ChaosSealDefinition(),"Восемь Даров Хаоса. Пять стражей Печати.",
-            "Обойдите гейзеры и восемь башен «Дар Хаоса». Любой боец армии босса при гибели применяет случайный Дар Хаоса по бойцу поблизости. Печать стирает треть бойцов выбранного типа с округлением вверх, максимум двенадцать. На 30% здоровья замок запирают пять демонов. Победите всех стражей и разрушьте замок.");
+            "Обойдите гейзеры и восемь башен «Дар Хаоса». Любой боец армии босса при гибели применяет случайный Дар Хаоса по бойцу поблизости. За 8 секунд Печать объявляет цель, затем стирает всех бойцов выбранного типа по всей карте. На 30% здоровья замок запирают пять демонов. Победите всех стражей и разрушьте замок.");
         row["opponent_start_gold"]=650;
         row["opponent_castle_hp"]=15000;
         return row;
@@ -94,6 +100,10 @@ public partial class PcGame {
         SetSealFront(0);
         sealScene=new GameObject(SealTitle);
         sealScene.transform.SetParent(visuals.transform,false);
+        sealDarkness=CreateSealDarkness();
+        sealAudio=sealScene.AddComponent<AudioSource>();
+        sealAudio.playOnAwake=false;
+        sealAudio.spatialBlend=0;
         sealRingMaterial=new Material(Shader.Find("Sprites/Default")??shellMaterial.shader);
         PrepareSealGeysers();
         for(int i=0;i<sealRings.Length;i++){
@@ -213,6 +223,105 @@ public partial class PcGame {
     static Vector2 SealCasterStage=>HumanMatch.CastlePosition(1)+new Vector2(-24,1);
     static Vector2 SealBladeStage=>HumanMatch.CastlePosition(1)+new Vector2(-19,8);
 
+    static AudioClip CreateSealDarkness(){
+        const int rate=22050;
+        var samples=new float[rate*2];
+        var random=new System.Random(719);
+        float wind=0,rumble=0,phase=0;
+        for(int i=0;i<samples.Length;i++){
+            float t=i/(float)rate;
+            float noise=(float)random.NextDouble()*2-1;
+            wind+=(noise-wind)*.25f;
+            rumble+=(noise-rumble)*.038f;
+            phase+=2*Mathf.PI*Mathf.Lerp(77,39,t*.5f)/rate;
+            float surge=Mathf.SmoothStep(0,1,t/.48f)*Mathf.Exp(-2.1f*Mathf.Max(0,t-.48f));
+            float hit=t<.48f?0:Mathf.Exp(-8*(t-.48f))*(.26f*Mathf.Sin(phase)+.27f*wind);
+            float shiver=.72f+.28f*Mathf.Sin(t*57);
+            float voice=.17f*Mathf.Sin(phase)+.11f*Mathf.Sin(phase*2.022f)+.038f*Mathf.Sin(phase*4.06f);
+            samples[i]=(surge*(voice+rumble*.58f+(wind-rumble)*.22f*shiver)+hit)*
+                (1-Mathf.SmoothStep(0,1,(t-1.55f)/.45f));
+        }
+        var clip=AudioClip.Create("Гул Печати",samples.Length,1,rate,false);
+        clip.SetData(samples,0);
+        return clip;
+    }
+
+    void PlaySealDarkness(float pitch,float volume){
+        if(!sealAudio||!sealDarkness)return;
+        sealAudio.pitch=pitch;
+        sealAudio.PlayOneShot(sealDarkness,volume);
+    }
+
+    void UpdateSealCastAudio(int cast,bool initial=false){
+        if(cast>sealHeardCast&&!initial)PlaySealDarkness(1,.85f);
+        sealHeardCast=cast;
+    }
+
+    static Vector2[] CreateSealCircle(){
+        var points=new Vector2[48];
+        for(int i=0;i<points.Length;i++){
+            float angle=2*Mathf.PI*i/points.Length;
+            points[i]=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+        }
+        return points;
+    }
+
+    LineRenderer CreateSealIntroLine(string name,int points,bool loop){
+        var line=new GameObject(name).AddComponent<LineRenderer>();
+        line.transform.SetParent(sealActors.transform,false);
+        line.sharedMaterial=sealRingMaterial;
+        line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows=false;
+        line.positionCount=points;
+        line.loop=loop;
+        line.enabled=false;
+        return line;
+    }
+
+    void DrawSealIntroRing(LineRenderer line,Vector3 center,float radius,float width,Color color,float rotation=0){
+        line.enabled=color.a>.01f;
+        if(!line.enabled)return;
+        line.startColor=line.endColor=color;
+        line.startWidth=line.endWidth=width;
+        var spin=Quaternion.Euler(0,rotation,0);
+        for(int i=0;i<line.positionCount;i++){
+            int index=line.positionCount==8?i*18%SealCircle.Length:i;
+            var point=SealCircle[index]*radius;
+            line.SetPosition(i,center+spin*new Vector3(point.x,0,point.y));
+        }
+    }
+
+    void UpdateSealRitual(float time,Vector3 center){
+        float age=time-SealIntroCast,impact=time-SealIntroMorph;
+        float charge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(SealIntroCast,SealIntroMorph,time));
+        float light=charge*(1-Mathf.SmoothStep(0,1,impact/.85f));
+        for(int actor=0;actor<2;actor++){
+            var ground=World(actor==0?SealCasterStage:SealBladeStage);
+            var color=actor==0?HumanMatch.SealViolet:HumanMatch.SealEmber;
+            color.a=.88f*light;
+            DrawSealIntroRing(sealSigils[actor*2],ground+Vector3.up*.24f,Mathf.Lerp(1.3f,3.8f,charge),.15f,color);
+            color.a*=.75f;
+            DrawSealIntroRing(sealSigils[actor*2+1],ground+Vector3.up*.27f,Mathf.Lerp(1.1f,3.45f,charge),.085f,color,age*(actor==0?40:-40));
+            for(int strand=0;strand<2;strand++){
+                var line=sealSpirals[actor*2+strand];
+                line.enabled=light>.02f;
+                if(!line.enabled)continue;
+                line.startColor=new Color(color.r,color.g,color.b,.08f*light);
+                line.endColor=new Color(color.r,color.g,color.b,.85f*light);
+                line.startWidth=.18f;line.endWidth=.055f;
+                for(int i=0;i<line.positionCount;i++){
+                    float height=i/(float)(line.positionCount-1);
+                    float angle=(height*5.2f+age*8)*(actor==0?1:-1)+strand*Mathf.PI;
+                    float radius=Mathf.Lerp(3.2f,.55f,height)*(.85f+.15f*charge);
+                    line.SetPosition(i,ground+new Vector3(Mathf.Cos(angle)*radius,.34f+6*height*charge,Mathf.Sin(angle)*radius));
+                }
+            }
+        }
+        float spread=Mathf.Clamp01(impact/1.12f);
+        DrawSealIntroRing(sealShockwave,center,Mathf.Lerp(2.5f,20,spread),Mathf.Lerp(.56f,.13f,spread),
+            new Color(1,.67f,.32f,impact<0?0:(1-spread)*(1-spread)));
+    }
+
     void BeginChaosSealIntro(){
         PrepareChaosSealGround();
         sealIntro=true;sealIntroAge=0;sealIntroMorphed=false;
@@ -220,6 +329,13 @@ public partial class PcGame {
         sealActors.transform.SetParent(sealScene.transform,false);
         sealCaster=CreateSealActor("n02L",SealCasterStage);
         sealBlade=CreateSealActor("n02K",SealBladeStage);
+        sealSigils=new LineRenderer[4];
+        sealSpirals=new LineRenderer[4];
+        for(int i=0;i<4;i++){
+            sealSigils[i]=CreateSealIntroLine("Знак Печати",i%2==0?SealCircle.Length:8,true);
+            sealSpirals[i]=CreateSealIntroLine("Вихрь тьмы",20,false);
+        }
+        sealShockwave=CreateSealIntroLine("Волна превращения",SealCircle.Length,true);
         controls.InputBlocked=true;
         controls.GameplayViewport(false);
         UpdateChaosSealIntro(false);
@@ -232,19 +348,23 @@ public partial class PcGame {
         if(previous<SealIntroCast&&t>=SealIntroCast){
             if(sealCaster)sealCaster.Play("Spell",1,1);
             if(sealBlade)sealBlade.Play("Spell",1,1);
+            PlaySealDarkness(.94f,.85f);
         }
         if(!sealIntroMorphed&&t>=SealIntroMorph){
             sealIntroMorphed=true;
             sealCaster=TransformSealActor(sealCaster,"Spell");
             sealBlade=TransformSealActor(sealBlade,"Attack");
+            PlaySealDarkness(.73f,1);
         }
-        float front=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.2f,8.3f,t));
+        float front=Mathf.SmoothStep(0,1,Mathf.InverseLerp(SealIntroMorph,8.9f,t));
         SetSealFront(front);
-        var center=World((SealCasterStage+SealBladeStage)*.5f)+Vector3.up*2;
-        if(t>=SealIntroCast&&t<SealIntroMorph+.18f){
+        var ground=World((SealCasterStage+SealBladeStage)*.5f);
+        var center=ground+Vector3.up*2.2f;
+        UpdateSealRitual(t,ground+Vector3.up*.28f);
+        if(t>=SealIntroCast&&t<SealIntroMorph+.23f){
             float age=t-SealIntroCast;
-            DrawPepeWarcraftFx("naga_purge",World(SealCasterStage)+Vector3.up,age,1.9f,true);
-            DrawPepeWarcraftFx("innerfire",World(SealBladeStage)+Vector3.up,age,1.65f,true);
+            DrawPepeWarcraftFx("naga_purge",World(SealCasterStage)+Vector3.up*1.6f,age,1.5f,true);
+            DrawPepeWarcraftFx("innerfire",World(SealBladeStage)+Vector3.up,age,1.55f,true);
         }
         if(t>=SealIntroMorph&&t<SealIntroMorph+.9f){
             float age=t-SealIntroMorph;
@@ -252,8 +372,11 @@ public partial class PcGame {
             DrawPepeWarcraftFx("naga_purge",World(SealCasterStage)+Vector3.up*1.55f,age,1.3f);
         }
         if(t<SealIntroFly){
-            float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,SealIntroMorph+.25f,t));
-            FrameWinterCamera(Vector3.Lerp(sealOrigin+Vector3.up*2,center,approach),Mathf.Lerp(53,24,approach),Mathf.Lerp(51,23,approach),31);
+            float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,SealIntroMorph,t));
+            float reveal=Mathf.SmoothStep(0,1,Mathf.InverseLerp(SealIntroMorph,SealIntroFly,t));
+            float jolt=t<SealIntroMorph?0:Mathf.Sin((t-SealIntroMorph)*52)*Mathf.Max(0,1-(t-SealIntroMorph)*3.3f)*.16f;
+            FrameWinterCamera(Vector3.Lerp(sealOrigin+Vector3.up*2,center,approach)+Vector3.up*jolt,
+                Mathf.Lerp(53,20,approach)+4*reveal,Mathf.Lerp(51,35,approach)-12*reveal,Mathf.Lerp(31,23,approach)+8*reveal);
         }else{
             float fly=Mathf.SmoothStep(0,1,Mathf.InverseLerp(SealIntroFly,SealIntroDuration,t));
             FrameWinterCamera(Vector3.Lerp(center,World(match.Builders[0].position),fly),24+52*Mathf.Sin(fly*Mathf.PI)+16*fly,23*(1-fly),31+31*fly);
@@ -266,6 +389,7 @@ public partial class PcGame {
         SetSealFront(1);
         if(sealActors){sealActors.SetActive(false);Destroy(sealActors);}
         sealActors=null;sealCaster=sealBlade=null;
+        sealSigils=sealSpirals=null;sealShockwave=null;
         accumulator=0;
         controls.InputBlocked=false;
         controls.GameplayViewport(true);
@@ -275,16 +399,22 @@ public partial class PcGame {
     }
 
     void DrawChaosSealIntro(){
+        float age=sealIntroAge-SealIntroMorph;
+        float darkness=Mathf.SmoothStep(0,1,Mathf.InverseLerp(SealIntroCast,SealIntroMorph,sealIntroAge))*
+            (1-Mathf.SmoothStep(0,1,age/.7f));
+        if(darkness>0)Fill(new Rect(0,0,1280,720),new Color(.018f,.005f,.037f,.38f*darkness));
+        if(age>=0&&age<.22f)Fill(new Rect(0,0,1280,720),new Color(.96f,.68f,1,.55f*(1-age/.22f)));
         Fill(new Rect(0,0,1280,57),Color.black);
         Fill(new Rect(0,600,1280,120),Color.black);
         string line=sealIntroAge<SealIntroCast?SealTitle:sealIntroAge<SealIntroFly?"Близнецы принимают истинный облик":
-            sealIntroAge<8.3f?"Земля раскалывается":"Остановите Легионы Хаоса";
+            sealIntroAge<8.9f?"Земля раскалывается":"Остановите Легионы Хаоса";
         FitBossText(new Rect(50,626,940,53),line,new GUIStyle(heading){normal={textColor=HumanMatch.SealEmber}},26);
         if(LobbyButton("seal.skip",new Rect(1049,631,176,42),"Пропустить"))EndChaosSealIntro();
     }
 
     void RenderChaosSeal(){
         if(!sealScene||sealIntro)return;
+        if(!SpectatorSceneReady)UpdateSealCastAudio(match.SealCastCount);
         var camera=Camera.main;
         bool emit=Time.unscaledTime>=sealNextEmit;
         if(emit)sealNextEmit=Time.unscaledTime+.085f;
@@ -393,6 +523,7 @@ public partial class PcGame {
     }
 
     GameObject DemonicTwinPrefab(int team,string code){
+        team=HumanMatch.SideOf(team);
         if(chaosPack&&raceIndices[4].TryGetValue(code,out int chaosRow))
             return CatalogModel(4,team,chaosRow,code,false,true);
         if(!ultimatePack||!raceIndices[12].TryGetValue(code,out int ultimateRow))return null;
@@ -444,7 +575,8 @@ public partial class PcGame {
         FitBossText(new Rect(start,y+14,190,28),SealTitle,sealTitleStyle,22);
         string clock=locked?$"{alive}/{total}":TimeSpan.FromSeconds(Mathf.CeilToInt(left)).ToString(@"mm\:ss");
         FitBossText(new Rect(SealHud.xMax-91,y+13,67,32),clock,sealClockStyle,25);
-        string status=locked?"Замок запечатан · Стражи":target!=null?"Под Печатью · "+target:
+        bool expert=SpectatorSceneReady?HumanMatch.IsExpertTrial(SpectatorChallengeId):match.ExpertTrial;
+        string status=locked?"Замок запечатан · Стражи":target!=null?(expert?"Сотрёт всех · ":"Под Печатью · ")+target:
             finale?"Замок уязвим · Следующая Печать":"До следующей Печати";
         FitBossText(new Rect(start,y+45,SealHud.xMax-start-24,24),status,small,15);
         var gauge=new Rect(start,y+73,SealHud.xMax-start-27,3);
@@ -454,6 +586,9 @@ public partial class PcGame {
     }
 
     void ClearChaosSeal(){
+        if(sealAudio)sealAudio.Stop();
+        if(sealDarkness)Destroy(sealDarkness);
+        sealAudio=null;sealDarkness=null;sealHeardCast=0;
         foreach(var pair in sealGroundOriginal)if(pair.Key)pair.Key.sharedMaterial=pair.Value;
         foreach(var material in sealGround.Values)Destroy(material);
         sealGround.Clear();sealGroundOriginal.Clear();
@@ -474,6 +609,7 @@ public partial class PcGame {
         sealGlowMaterial=sealPlumeMaterial=sealSparkMaterial=null;
         sealVentQuad=null;sealSparkTexture=null;sealVentBlock=null;
         sealScene=null;sealActors=null;sealCaster=sealBlade=null;sealSparks=null;sealRingMaterial=null;sealIntro=false;
+        sealSigils=sealSpirals=null;sealShockwave=null;
         Array.Clear(sealRings,0,sealRings.Length);
         Array.Clear(sealVentGlows,0,sealVentGlows.Length);
         Array.Clear(sealVentPlumes,0,sealVentPlumes.Length);

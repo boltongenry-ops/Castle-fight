@@ -6,6 +6,18 @@ namespace CastleFight {public sealed partial class PcGame {
         bool won=match.Winner==0;var gold=new Color(.9f,.77f,.48f);var dim=new Color(.65f,.73f,.79f);
         var emblem=FrontendTexture(ref resultEmblem,"victory-emblem.png");if(emblem){var before=GUI.color;GUI.color=won?Color.white:dim;GUI.DrawTexture(new Rect(500,48,280,100),emblem,ScaleMode.ScaleToFit);GUI.color=before;}
         Text(240,153,800,65,won?"ПОБЕДА":match.Winner==1?"ПОРАЖЕНИЕ":"НИЧЬЯ",new GUIStyle(heading){fontSize=48,alignment=TextAnchor.MiddleCenter,normal={textColor=won?gold:dim}});
+        if(DuoBattle){
+            var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter};
+            Text(240,236,800,38,(string)activeChallenge?["title"]+" · Эксперт duo",centered);
+            Text(240,294,800,34,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" в бою",centered);
+            GUI.enabled=!NetworkBlocked&&!onlineDecision;
+            if(LobbyButton("duo.result.lobby",new Rect(240,505,388,55),"В комнату",true)){
+                onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});
+            }
+            GUI.enabled=true;
+            if(LobbyButton("duo.result.exit",new Rect(644,505,396,55),"В главное меню"))NetworkReturnToMenu();
+            return;
+        }
         Text(240,222,800,32,(series.Finished?"Серия завершена":"Битва окончена")+" · раунд "+series.Round+" / "+series.Rounds,new GUIStyle(label){alignment=TextAnchor.MiddleCenter});
         Text(242,270,280,36,ResultPlayerName(networkSlot),new GUIStyle(label){alignment=TextAnchor.MiddleCenter});Text(758,270,280,36,ResultPlayerName(1-networkSlot),new GUIStyle(label){alignment=TextAnchor.MiddleCenter});
         Text(528,259,224,62,series.Wins[0]+" : "+series.Wins[1],new GUIStyle(heading){fontSize=43,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});

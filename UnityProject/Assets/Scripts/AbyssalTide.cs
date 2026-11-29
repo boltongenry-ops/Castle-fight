@@ -57,7 +57,7 @@ public sealed partial class HumanMatch {
         abyssHunterKind=Array.FindIndex(Lines,line=>line.unit=="n01R");
     }
 
-    public bool AbyssWaterAffects(Unit unit)=>AbyssTrialActive&&unit.team==0&&
+    public bool AbyssWaterAffects(Unit unit)=>AbyssTrialActive&&SideOf(unit.team)==0&&
         !Flying(unit)&&!Invulnerable(unit)&&Lines[unit.kind].category!="visual"&&Lines[unit.kind].unit!="YTct"&&
         NativeMapTerrain.Contains(unit.position.x*30,unit.position.y*30);
     float AbyssMoveFactor(Unit unit)=>AbyssWaterAffects(unit)?1-AbyssSlow:1;
@@ -118,7 +118,7 @@ public sealed partial class HumanMatch {
         unit.pendingSpell=null;
         unit.leaveCastleLane=false;
         unit.onRoad=true;
-        unit.direction=team==0?Vector2.right:Vector2.left;
+        unit.direction=SideOf(team)==0?Vector2.right:Vector2.left;
     }
 
     void TickAbyssTide(){
@@ -131,7 +131,7 @@ public sealed partial class HumanMatch {
             ChangeAbyssTeam(bond.victim,0);
             PulseAt(bond.victim.position,2,AbyssCyan,"Оковы спали",.9f);
         }
-        if(!AbyssSecondPhase&&CastleHp[1]>0&&CastleHp[1]<=AbyssCastleHealth*.5f){
+        if(!AbyssSecondPhase&&CastleHp[1]>0&&CastleHp[1]<=CastleHealthLimit(1)*.5f){
             AbyssSecondPhase=true;
             PulseAt(CastlePosition(1),8,AbyssCyan,"Бездна наступает",2.2f);
         }
@@ -202,7 +202,7 @@ public sealed partial class HumanMatch {
     bool TickAbyssHunter(Unit unit,float dt){
         if(!AbyssTrialActive||!abyssHunters.TryGetValue(unit.id,out var hunt))return false;
         if(unit.team!=1||Elapsed>=hunt.expires){SinkAbyssHunter(unit);return true;}
-        if(hunt.target!=null&&(hunt.target.hp<=0||hunt.target.team!=0))hunt.target=null;
+        if(hunt.target!=null&&(hunt.target.hp<=0||SideOf(hunt.target.team)!=0))hunt.target=null;
         var target=hunt.target?.position??BattleCastlePosition(0);
         float reach=hunt.target==null?CastleCollision+1:3.5f;
         if((target-unit.position).sqrMagnitude<=reach*reach){

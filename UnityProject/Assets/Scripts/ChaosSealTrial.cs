@@ -28,6 +28,7 @@ public sealed partial class HumanMatch {
     internal bool ChaosSealLocked=>sealFinale&&SealDemonsAlive>0;
     internal bool ChaosSealFinale=>sealFinale;
     internal float SealMorphAt{get;private set;}
+    internal int SealCastCount{get;private set;}
     internal int SealDemonsAlive=>sealDemons.Count(u=>u.hp>0);
     internal int SealDemonsTotal=>ExpertTrial?5:2;
     internal float SealTimeLeft=>Mathf.Max(0,nextSeal-Elapsed);
@@ -60,8 +61,9 @@ public sealed partial class HumanMatch {
             if(tower.hp>0&&(tower.position-point).sqrMagnitude<Cell*Cell)return true;
         return false;
     }
-    bool SealPlayerFighter(Unit unit)=>unit!=null&&unit.team==0&&ChaosFighter(unit)&&!Invulnerable(unit)&&!CorruptedAirborne(unit)&&
+    bool SealPlayerFighter(Unit unit)=>unit!=null&&SideOf(unit.team)==0&&ChaosFighter(unit)&&!Invulnerable(unit)&&
         !unit.summoned&&!ElementalIllusion(unit);
+    bool SealErasureTarget(Unit unit)=>SealPlayerFighter(unit)&&(ExpertTrial||!CorruptedAirborne(unit));
 
     void StrengthenChaosSealSpawn(Unit unit){
         if(!ChaosSealActive||unit.team!=1||!ChaosFighter(unit))return;
@@ -72,7 +74,7 @@ public sealed partial class HumanMatch {
     }
 
     void RecordChaosSealThreat(Unit source,float damage){
-        if(!ChaosSealActive||source==null||source.team!=0||source.summoned||ElementalIllusion(source)||damage<=0)return;
+        if(!ChaosSealActive||source==null||SideOf(source.team)!=0||source.summoned||ElementalIllusion(source)||damage<=0)return;
         int bucket=Mathf.FloorToInt(Elapsed/5),index=bucket%ThreatSlots;
         if(sealThreatEpoch[index]!=bucket){
             for(int kind=0;kind<Lines.Length;kind++)sealThreat[index,kind]=0;
@@ -83,7 +85,7 @@ public sealed partial class HumanMatch {
 
     int SelectSealVictimKind(){
         Array.Clear(sealHeads,0,sealHeads.Length);
-        foreach(var unit in Units)if(SealPlayerFighter(unit))sealHeads[unit.kind]++;
+        foreach(var unit in Units)if(SealErasureTarget(unit))sealHeads[unit.kind]++;
         int best=-1,current=Mathf.FloorToInt(Elapsed/5);
         float strongest=-1;
         for(int kind=0;kind<sealHeads.Length;kind++){
@@ -99,12 +101,16 @@ public sealed partial class HumanMatch {
 
     void ResolveSealErasure(){
         if(sealKind<0)return;
-        var targets=Units.Where(u=>u.kind==sealKind&&SealPlayerFighter(u)).OrderByDescending(u=>u.position.x).ThenBy(u=>u.id).ToArray();
-        int take=Mathf.Min(ExpertTrial?12:8,Mathf.CeilToInt(targets.Length/3f));
+        SealCastCount++;
+        string raw=Lines[sealKind].unit;
+        var targets=Units.Where(u=>(ExpertTrial?Lines[u.kind].unit==raw:u.kind==sealKind)&&SealErasureTarget(u))
+            .OrderByDescending(u=>u.position.x).ThenBy(u=>u.id).ToArray();
+        int take=ExpertTrial?targets.Length:Mathf.Min(8,Mathf.CeilToInt(targets.Length/3f));
         int remade=0;
         for(int i=0;i<take;i++){
             var unit=targets[i];
-            if(ChaosEraseShield(unit))continue;
+            if(!ExpertTrial&&ChaosEraseShield(unit))continue;
+            if(ExpertTrial&&CorruptedAirborne(unit))unit.effects.RemoveAll(e=>(bool?)e.config?["impale_airborne"]==true);
             unit.noBounty=unit.noCorpse=true;
             PulseAt(unit.position,2,SealViolet,"Стёрт",.85f,"seal:erase");
             DamageUnit(unit,unit.maxHp+1,1,"chaos",true,execute:true);
@@ -133,7 +139,7 @@ public sealed partial class HumanMatch {
             if(SealGeyserStage(i)!=2)continue;
             using var units=SimulationBuffers035.Take(Units);
             foreach(var unit in units){
-                if(unit.team!=0||!ChaosFighter(unit)||Invulnerable(unit)||Flying(unit)||CorruptedAirborne(unit)||
+                if(SideOf(unit.team)!=0||!ChaosFighter(unit)||Invulnerable(unit)||Flying(unit)||CorruptedAirborne(unit)||
                     (unit.position-SealVents[i]).sqrMagnitude>SealGeyserRadius*SealGeyserRadius)continue;
                 float burn=ExpertTrial?30:20;
                 DamageUnit(unit,burn,1,"chaos",true,ignoreArmor:true,bypassResistance:true);
@@ -145,7 +151,7 @@ public sealed partial class HumanMatch {
         Unit target=null;
         float best=SealGiftRange*SealGiftRange;
         foreach(var unit in RadiusUnits035(source,SealGiftRange)){
-            if(!SealPlayerFighter(unit)||!NatureEligible(unit,1))continue;
+            if(!SealPlayerFighter(unit)||CorruptedAirborne(unit)||!NatureEligible(unit,1))continue;
             float distance=(unit.position-source).sqrMagnitude;
             if(distance<best||distance==best&&(target==null||unit.id<target.id)){
                 target=unit;
@@ -221,7 +227,7 @@ public sealed partial class HumanMatch {
             float lane=(i-(SealDemonsTotal-1)*.5f)*4;
             var point=gate+new Vector2(-(ranged?17:25),lane);
             var demon=Spawn(1,kind,point);
-            demon.maxHp=demon.hp=ExpertTrial?(ranged?3100:3750):(ranged?3650:4500);
+            demon.maxHp=demon.hp=(ExpertTrial?(ranged?3100:3750):(ranged?3650:4500))*BossScale;
             demon.armor=ranged?6:10;
             demon.attackOverride=ranged?132:183;demon.cooldownOverride=ranged?1.45f:1.3f;
             demon.mana=demon.maxMana;

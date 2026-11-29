@@ -69,6 +69,7 @@ public sealed partial class HumanMatch {
     Hut PlaceChallengeStructure(string raw,Vector2 position,float hp){
         int kind=Kind(raw);
         if(kind<0)throw new InvalidOperationException("Missing challenge structure "+raw);
+        hp*=BossScale;
         var hut=new Hut{id=nextId++,team=1,kind=kind,x=-1,y=-1,position=position,hp=hp,maxHp=hp,
             paid=true,started=true,mana=BuildingConfig035(kind).maxMana};
         Huts.Add(hut);
@@ -96,13 +97,13 @@ public sealed partial class HumanMatch {
         float reflected=dealt*ProtocolReflection;
         var unit=FindUnit(sourceId);
         if(unit!=null){
-            if(unit.team!=0||unit.hp<=0)return;
+            if(SideOf(unit.team)!=0||unit.hp<=0)return;
             if(DamageUnit(unit,reflected,1,execute:true)>0)
                 PulseAt(unit.position,1.6f,ProtocolAmber,"Отражение",.45f);
             return;
         }
         var hut=FindHut(-sourceId-2);
-        if(hut==null||hut.team!=0||!hut.paid||hut.hp<=0)return;
+        if(hut==null||SideOf(hut.team)!=0||!hut.paid||hut.hp<=0)return;
         ApplyHutDamage(hut,reflected,1);
         PulseAt(hut.position,1.6f,ProtocolAmber,"Отражение",.45f);
     }
@@ -149,7 +150,7 @@ public sealed partial class HumanMatch {
             mine.spent=true;
             using(var snapshot=SimulationBuffers035.Take(Units))foreach(var unit in snapshot)
                 if(ProtocolTarget(unit)&&!Flying(unit)&&(unit.position-mine.position).sqrMagnitude<=ProtocolMineRadius*ProtocolMineRadius)
-                    DamageUnit(unit,45+Mathf.Min(55,unit.maxHp*.12f),1,"siege",false);
+                    DamageUnit(unit,45*BossScale+Mathf.Min(55*BossScale,unit.maxHp*.12f),1,"siege",false);
             PulseAt(mine.position,ProtocolMineRadius,ProtocolAmber,"",.55f,"cleave");
         }
         if(Elapsed>=protocolScanAt){
@@ -171,11 +172,11 @@ public sealed partial class HumanMatch {
         using(var snapshot=SimulationBuffers035.Take(Units))foreach(var unit in snapshot)
             if(ProtocolTarget(unit)&&unit.position.x>=ProtocolBeamStart&&unit.position.x<=ProtocolBeamX&&
                 Mathf.Abs(unit.position.y)<=ProtocolBeamHalfWidth)
-                DamageUnit(unit,100+Mathf.Min(120,unit.maxHp*.24f),1,"siege",false);
+                DamageUnit(unit,100*BossScale+Mathf.Min(120*BossScale,unit.maxHp*.24f),1,"siege",false);
         PulseAt(CastlePosition(1),8,ProtocolBlue,"ВОРОТА ОТКРЫТЫ",1.2f);
     }
 
-    bool ProtocolTarget(Unit unit)=>unit.team==0&&unit.hp>0&&!Invulnerable(unit)&&!Hidden(unit)&&
+    bool ProtocolTarget(Unit unit)=>SideOf(unit.team)==0&&unit.hp>0&&!Invulnerable(unit)&&!Hidden(unit)&&
         Lines[unit.kind].category!="visual"&&Lines[unit.kind].unit!="YTct";
 
     void StartProtocolMarch(){
@@ -207,16 +208,16 @@ public sealed partial class HumanMatch {
             bool hit=false;
             using(var snapshot=SimulationBuffers035.Take(Units))foreach(var unit in snapshot){
                 if(!ProtocolTarget(unit)||Flying(unit)||(unit.position-center).sqrMagnitude>8*8)continue;
-                DamageUnit(unit,220,1,"siege",false);
+                DamageUnit(unit,220*BossScale,1,"siege",false);
                 hit=true;
             }
             using(var snapshot=SimulationBuffers035.Take(Huts))foreach(var hut in snapshot){
-                if(hut.team!=0||!hut.paid||hut.hp<=0||(hut.position-center).sqrMagnitude>8*8)continue;
+                if(SideOf(hut.team)!=0||!hut.paid||hut.hp<=0||(hut.position-center).sqrMagnitude>8*8)continue;
                 DamageHut(hut,170,"siege",1);
                 hit=true;
             }
             if(siege){
-                DamageCastle(0,340,"siege");
+                DamageCastle(0,340*BossScale,"siege");
                 if(CastleHp[0]<=0){Winner=1;return;}
             }
             if(hit||siege){

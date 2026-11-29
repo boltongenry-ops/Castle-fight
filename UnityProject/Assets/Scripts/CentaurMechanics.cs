@@ -12,7 +12,7 @@ public sealed partial class HumanMatch {
     sealed class CentaurStride {public int team;public float running,quiet,after;public Vector2 point;}
     public sealed class CentaurCloud {public int team;public Vector2 point;public float left=5;}
     public sealed class CentaurSand {public int team,rank;public Vector2 point;public float left=6;}
-    readonly bool[] centaurTeam=new bool[2];
+    readonly bool[] centaurTeam=new bool[MaximumOwners];
     readonly Dictionary<int,CentaurStride> centaurStrides=new Dictionary<int,CentaurStride>();
     readonly HashSet<int> centaurProtected=new HashSet<int>();
     float centaurTick,centaurHealing;
@@ -20,7 +20,7 @@ public sealed partial class HumanMatch {
     public readonly List<CentaurSand> CentaurSands=new List<CentaurSand>();
     public int CentaurCharges,CentaurNets,CentaurCasts,CentaurHeals,CentaurSandCasts;
     void InitCentaur(string first,string second){centaurTeam[0]=first=="Centaur Khanates";centaurTeam[1]=second=="Centaur Khanates";}
-    public bool IsCentaur(int team)=>team>=0&&team<2&&centaurTeam[team];
+    public bool IsCentaur(int team)=>ValidOwner(team)&&centaurTeam[team];
     public float CentaurChargeProgress(Unit u)=>u!=null&&centaurStrides.TryGetValue(u.id,out var s)&&s.team==u.team&&Elapsed>=s.after?Mathf.Clamp01(s.running/(u.auraIds.Contains("CT05")?2:3)):0;
     void ObserveCentaurStride(Unit u,Vector2 before,float dt){
         if(!u.abilities.Contains("CT01")||u.hp<=0)return;
@@ -78,8 +78,8 @@ public sealed partial class HumanMatch {
             }
             if(Flying(u)||u.spellResist>=1)continue;
             int rank=CentaurSands.Where(s=>s.team!=u.team&&Vector2.Distance(s.point,u.position)<=6).Select(s=>s.rank).DefaultIfEmpty(0).Max();
-            if(rank>0)ApplyEffect(u,rank==2?"CT17":"CT16",1-u.team);
-            if(sandBurns.Contains(u.id))DamageUnit(u,F(Abilities["CT15"],"legendary_dps",24)*.25f,1-u.team,"magic",true);
+            if(rank>0)ApplyEffect(u,rank==2?"CT17":"CT16",EnemySide(u.team));
+            if(sandBurns.Contains(u.id))DamageUnit(u,F(Abilities["CT15"],"legendary_dps",24)*.25f,EnemySide(u.team),"magic",true);
         }
         centaurProtected.RemoveWhere(id=>!Units.Any(u=>u.id==id&&u.hp>0));
         foreach(int id in centaurStrides.Keys.Where(id=>!Units.Any(v=>v.id==id&&v.hp>0)).ToArray())centaurStrides.Remove(id);
@@ -90,8 +90,8 @@ public sealed partial class HumanMatch {
             if(target==null)continue;witch.mana-=35;witch.spellTimers["CT04"]=10;witch.castPause=.5f;
             CentaurClouds.Add(new CentaurCloud{team=witch.team,point=target.position});if(CentaurClouds.Count>32)CentaurClouds.RemoveAt(0);CentaurCasts++;PulseAt(target.position,6,new Color(.78f,.62f,.32f),"Песчаная завеса",5,"steppe:veil");
         }
-        foreach(var u in Units)if(u.hp>0&&u.spellResist<1&&!Invulnerable(u)&&Lines[u.kind].weapons.Any(w=>w.type!="normal")&&CentaurClouds.Any(c=>c.team!=u.team&&Vector2.Distance(c.point,u.position)<=6))ApplyEffect(u,"CT11",1-u.team);
-        if(centaurHealing<=0){centaurHealing=2;for(int team=0;team<2;team++)if(IsCentaur(team)){
+        foreach(var u in Units)if(u.hp>0&&u.spellResist<1&&!Invulnerable(u)&&Lines[u.kind].weapons.Any(w=>w.type!="normal")&&CentaurClouds.Any(c=>!SameSide(c.team,u.team)&&Vector2.Distance(c.point,u.position)<=6))ApplyEffect(u,"CT11",EnemySide(u.team));
+        if(centaurHealing<=0){centaurHealing=2;for(int team=0;team<OwnerCount;team++)if(IsCentaur(team)){
             var supplies=Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].building=="c009").ToArray();
             foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&InsideBase(team,v.position)).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;PulseAt(u.position,1,Color.green,"",.6f,"steppe:heal",u.id);}
             if(F(Abilities["CT06"],"reserve_duration")>0)foreach(var wagon in supplies)RestockCentaurCharge(wagon);

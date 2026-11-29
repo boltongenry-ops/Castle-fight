@@ -23,7 +23,7 @@ public sealed partial class HumanMatch {
                 var fresh=Spawn(old.team,old.kind,old.position);fresh.onRoad=true;fresh.leaveCastleLane=false;Corpses.RemoveAll(c=>c.unit==old);old.deadAge=100;Resurrections++;ElvenReturns++;PulseAt(fresh.position,1,Color.yellow,"Благодать",1.5f,"elven:elven_resurrect:effect");continue;
             }
             int count=Mathf.Min(job.ticks,1+Mathf.FloorToInt(-job.left));
-            for(int i=0;i<count;i++)if(job.target==-1){if(CastleHp[1-job.team]>0)DamageCastle(1-job.team,job.power,"magic",true,job.sourceId);}else DamageHut(FindHut(job.target),job.power,"magic",job.team,true,sourceId:job.sourceId);
+            for(int i=0;i<count;i++)if(job.target==-1){if(CastleHp[EnemySide(job.team)]>0)DamageCastle(EnemySide(job.team),job.power,"magic",true,job.sourceId);}else DamageHut(FindHut(job.target),job.power,"magic",job.team,true,sourceId:job.sourceId);
             job.ticks-=count;if(job.ticks>0){job.left+=count;ElvenJobs.Add(job);}
         }
     }
@@ -46,7 +46,7 @@ public sealed partial class HumanMatch {
             source.castPause=Mathf.Max(source.castPause,.8f);ElvenHeals++;return true;
         }
         if(kind=="elven_solar"){
-            var child=Abilities["A08U"];foreach(var victim in Units.Where(u=>u.hp>0&&u.team!=source.team&&!Invulnerable(u)&&Flying(u)&&Organic(u)&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")&&Vector2.Distance(u.position,chosen.position)<=400f/30).Take(4).ToArray())ElvenMissile(source.id,source.kind,source.team,source.position,victim.id,victim.position,child);
+            var child=Abilities["A08U"];foreach(var victim in Units.Where(u=>u.hp>0&&!SameSide(u.team,source.team)&&!Invulnerable(u)&&Flying(u)&&Organic(u)&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")&&Vector2.Distance(u.position,chosen.position)<=400f/30).Take(4).ToArray())ElvenMissile(source.id,source.kind,source.team,source.position,victim.id,victim.position,child);
             return true;
         }
         return false;
@@ -69,8 +69,8 @@ public sealed partial class HumanMatch {
         string id=(string)cfg["id"];var choices=new List<Tuple<int,Vector2>>();
         foreach(var u in Units)if(Valid(u,team,cfg,false)&&Vector2.Distance(u.position,point)<=F(cfg,"range")&&!ElvenBurning(team,u.id,id))choices.Add(Tuple.Create(u.id,u.position));
         if(((string)cfg["targets"]??"").Contains("structure")){
-            foreach(var hut in Huts)if(hut.team!=team&&hut.paid&&hut.hp>0&&Vector2.Distance(hut.position,point)<=F(cfg,"range")&&!ElvenBurning(team,HutTarget(hut),id))choices.Add(Tuple.Create(HutTarget(hut),hut.position));
-            if(CastleHp[1-team]>0&&Vector2.Distance(BattleCastlePosition(1-team),point)<=F(cfg,"range")&&!ElvenBurning(team,-1,id))choices.Add(Tuple.Create(-1,BattleCastlePosition(1-team)));
+            foreach(var hut in Huts)if(!SameSide(hut.team,team)&&hut.paid&&hut.hp>0&&Vector2.Distance(hut.position,point)<=F(cfg,"range")&&!ElvenBurning(team,HutTarget(hut),id))choices.Add(Tuple.Create(HutTarget(hut),hut.position));
+            if(CastleHp[EnemySide(team)]>0&&Vector2.Distance(BattleCastlePosition(EnemySide(team)),point)<=F(cfg,"range")&&!ElvenBurning(team,-1,id))choices.Add(Tuple.Create(-1,BattleCastlePosition(EnemySide(team))));
         }
         if(choices.Count==0)return false;var target=choices.FirstOrDefault(v=>v.Item1==suggested)??choices[Mathf.Min(choices.Count-1,(int)(Roll()*choices.Count))];ElvenMissile(source,line,team,point,target.Item1,target.Item2,cfg);return true;
     }
@@ -81,7 +81,7 @@ public sealed partial class HumanMatch {
         if(!(shot.chaosSpell??"").StartsWith("elven:"))return false;string id=shot.chaosSpell.Substring(6);var cfg=Abilities[id];var target=FindUnit(shot.target);
         if(target!=null){if(!Valid(target,shot.team,cfg,false)||id=="A08U"&&NagaShieldBlock(target))return true;DamageUnit(target,shot.damage,shot.team);if(target.hp>0){if(id=="A08U"){target.stun=Mathf.Max(target.stun,F(cfg,IsNagaHero(target)||target.abilities.Any(a=>(string)Abilities[a]?["kind"]=="resistant_skin")?"hero_duration":"duration"));ElvenSolarHits++;}else if(F(cfg,"dps")>0){var status=(JObject)cfg.DeepClone();status["power"]=0;status["kind"]="debuff";ApplyEffectData(target,status,shot.team);}}}
         else if(shot.target<0&&ElvenStructureAlive(shot.target,shot.team)&&((string)cfg["targets"]??"").Contains("structure")){
-            if(shot.target==-1)DamageCastle(1-shot.team,shot.damage,"magic",true,shot.sourceId);else DamageHut(FindHut(shot.target),shot.damage,"magic",shot.team,true,sourceId:shot.sourceId);
+            if(shot.target==-1)DamageCastle(EnemySide(shot.team),shot.damage,"magic",true,shot.sourceId);else DamageHut(FindHut(shot.target),shot.damage,"magic",shot.team,true,sourceId:shot.sourceId);
             if(F(cfg,"dps")>0&&ElvenStructureAlive(shot.target,shot.team))ElvenJobs.Add(new ElvenJob{kind="burn",team=shot.team,target=shot.target,sourceId=shot.sourceId,ability=id,power=F(cfg,"dps"),ticks=(int)F(cfg,"duration"),left=1});
         }else return true;
         ElvenFireHits++;PulseAt(shot.end,1,Color.yellow,"",1,"elven:"+id+":target");return true;
@@ -89,7 +89,7 @@ public sealed partial class HumanMatch {
     void TickElvenPassive(Unit source){if(Silenced(source))return;foreach(string id in source.abilities.Where(id=>id=="A010"))if(HasSpell(source,id))source.spellTimers[id]=ElvenAutoFire(source.id,source.kind,source.team,source.position,Abilities[id])?SpellCooldown(source,id):.25f;}
     void ElvenBeam(int team,Vector2 from,Vector2 to,string native,float fromHeight=1,float toHeight=1){var shot=AddShot(team,0,-1,-1,from,to,0,new Weapon{type="instant",attack="magic",missile="elven_beam:"+native},0,4);shot.duration=2;shot.hit=true;shot.startHeight=fromHeight;shot.endHeight=toHeight;}
     public float ElvenWeaponFactor(int team,bool critical)=>TeamElven[team]&&Aspects[team]==1?.92f*(critical?1.25f:1):1;
-    void ElvenBlood(Unit source,Unit target,float dealt,string attack){if(source!=null&&NightFighter(source,source.team)&&source.team!=target.team&&TeamElven[source.team]&&Aspects[source.team]==0&&dealt>0&&attack=="magic"&&target.mana>0){target.mana=Mathf.Max(0,target.mana-15);PulseAt(target.position,1,Color.red,"−15 маны",.7f,"elven:elven_blood:trigger");}}
+    void ElvenBlood(Unit source,Unit target,float dealt,string attack){if(source!=null&&NightFighter(source,source.team)&&!SameSide(source.team,target.team)&&TeamElven[source.team]&&Aspects[source.team]==0&&dealt>0&&attack=="magic"&&target.mana>0){target.mana=Mathf.Max(0,target.mana-15);PulseAt(target.position,1,Color.red,"−15 маны",.7f,"elven:elven_blood:trigger");}}
     public bool ElvenReveals(Unit target,int team)=>target.effects.Any(e=>e.left>0&&(string)e.config?["code"]=="Afae"&&(bool?)e.config?["reveals"]==true&&e.sourceTeam==team);
     bool ElvenSpellShield(Unit target){
         if(target.spellTimers.TryGetValue("spell_shield",out float wait)&&wait>0)return false;
@@ -98,7 +98,7 @@ public sealed partial class HumanMatch {
         }
         return false;
     }
-    bool ElvenStructureAlive(int target,int team)=>target==-1?CastleHp[1-team]>0:FindHut(target)!=null;
+    bool ElvenStructureAlive(int target,int team)=>target==-1?CastleHp[EnemySide(team)]>0:FindHut(target)!=null;
     void ElvenTowerBarrage(Hut source,Weapon weapon,int primary){
         if(!Lines[source.kind].abilities.Contains("A015"))return;
         var cfg=Abilities["A015"];var mask=(JObject)cfg.DeepClone();mask["physical_control"]=true;
@@ -111,8 +111,8 @@ public sealed partial class HumanMatch {
         var pattern=shot.weapon.pattern;var mask=new JObject{["targets"]=(string)pattern["targets"],["physical_control"]=true,["aoe"]=area};var result=new List<Tuple<int,Vector2>>();
         foreach(var u in Units)if(Valid(u,shot.team,mask,false)&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(shot.team,u))result.Add(Tuple.Create(u.id,u.position));
         if(((string)pattern["targets"]??"").Contains("structure")){
-            foreach(var h in Huts)if(h.team!=shot.team&&h.paid&&h.hp>0)result.Add(Tuple.Create(HutTarget(h),h.position));
-            if(CastleHp[1-shot.team]>0)result.Add(Tuple.Create(-1,BattleCastlePosition(1-shot.team)));
+            foreach(var h in Huts)if(!SameSide(h.team,shot.team)&&h.paid&&h.hp>0)result.Add(Tuple.Create(HutTarget(h),h.position));
+            if(CastleHp[EnemySide(shot.team)]>0)result.Add(Tuple.Create(-1,BattleCastlePosition(EnemySide(shot.team))));
         }
         return result;
     }

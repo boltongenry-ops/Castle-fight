@@ -124,7 +124,7 @@ public sealed partial class HumanMatch {
             PulseAt(position,9,HordeRed,"Разбитый котёл",1.3f);
             if(hordeWarchiefKind>=0){
                 hordeWarchief=Spawn(1,hordeWarchiefKind,position);
-                hordeWarchief.hp=hordeWarchief.maxHp*=2.5f;
+                hordeWarchief.hp=hordeWarchief.maxHp*=2.5f*BossScale;
                 hordeWarchief.spellResist=1;
                 hordeChargeRecovery=Elapsed+4;
                 if(hordeGuardKind>=0)

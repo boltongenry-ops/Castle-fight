@@ -16,6 +16,8 @@ namespace CastleFight {
         const float StepSeconds=.05f;
         readonly Dictionary<string,JObject> catalogs=new Dictionary<string,JObject>(StringComparer.Ordinal);
         readonly Dictionary<string,DedicatedBattle> battles=new Dictionary<string,DedicatedBattle>(StringComparer.Ordinal);
+        readonly Dictionary<string,JObject> expertDuo=PcGame.ExpertChallengeCatalog().OfType<JObject>()
+            .ToDictionary(row=>(string)row["id"],StringComparer.Ordinal);
         readonly ConcurrentQueue<Request> requests=new ConcurrentQueue<Request>();
         HttpListener listener;
         float elapsed;
@@ -111,12 +113,14 @@ namespace CastleFight {
 
         JObject Dispatch(JObject request){
             string op=(string)request["op"];
-            if(op=="health")return new JObject{["ok"]=true,["races"]=new JArray(catalogs.Keys)};
+            if(op=="health")return new JObject{["ok"]=true,["races"]=new JArray(catalogs.Keys),
+                ["expert_duo"]=new JArray(expertDuo.Where(pair=>catalogs.ContainsKey((string)pair.Value["opponent"])).Select(pair=>pair.Key))};
             string room=(string)request["room"];
             if(string.IsNullOrEmpty(room)||room.Length>32||room.Any(ch=>!char.IsLetterOrDigit(ch)))return Error("Некорректный код игры");
             if(op=="create"){
                 if(battles.ContainsKey(room)||battles.Count>=4)return Error("Нет свободного места");
                 var races=request["races"] as JArray;
+                if(request["challenge"]?.Type==JTokenType.String)return CreateExpertDuo(room,races,request);
                 if(races?.Count!=2||!catalogs.TryGetValue((string)races[0]??"",out var west)||!catalogs.TryGetValue((string)races[1]??"",out var east))
                     return Error("Неизвестная раса");
                 int gold=(int?)request["gold"]??250;
@@ -133,11 +137,25 @@ namespace CastleFight {
                 case "hold":match.Paused=true;break;
                 case "resume":match.Paused=false;break;
                 case "state":
-                    return new JObject{["ok"]=true,["snapshots"]=new JArray(match.Snapshot(0),match.Snapshot(1))};
+                    return new JObject{["ok"]=true,["snapshots"]=new JArray(Enumerable.Range(0,match.PlayerCount).Select(match.Snapshot))};
                 case "input":return match.Command((int?)request["slot"]??-1,request["command"] as JObject);
                 default:return Error("Команда комнаты недоступна");
             }
             return new JObject{["ok"]=true};
+        }
+        JObject CreateExpertDuo(string room,JArray races,JObject request){
+            if(races==null||races.Count<2||races.Count>3||(int?)request["party_size"]!=races.Count||
+               !expertDuo.TryGetValue((string)request["challenge"],out var rules))return Error("Недоступное совместное испытание");
+            string opponent=(string)rules["opponent"];
+            if(!catalogs.TryGetValue(opponent,out var boss))return Error("Каталог босса недоступен");
+            var players=new JObject[races.Count];
+            var loadouts=new JArray();
+            for(int slot=0;slot<players.Length;slot++){
+                if(!catalogs.TryGetValue((string)races[slot]??"",out var chosen))return Error("Неизвестная раса");
+                players[slot]=PrepareRace(chosen,loadouts);
+            }
+            battles.Add(room,new DedicatedBattle(players,boss,rules){Paused=true});
+            return new JObject{["ok"]=true,["ultimate_loadouts"]=loadouts,["opponent"]=opponent};
         }
         static JObject PrepareRace(JObject catalog,JArray loadouts){
             if((string)catalog["race"]!="Ultimate Builder"){loadouts.Add(new JArray());return catalog;}

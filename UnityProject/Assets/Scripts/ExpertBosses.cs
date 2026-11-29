@@ -92,6 +92,7 @@ public sealed partial class HumanMatch {
         if(kind<0)throw new InvalidOperationException("Expert boss catalog is missing.");
         Vector2 point=orc?YurneroEmergence:CastlePosition(1);
         expertFinalBoss=Spawn(1,kind,point);
+        expertFinalBoss.hp=expertFinalBoss.maxHp*=BossScale;
         expertFinalBoss.onRoad=expertFinalBoss.noBounty=expertFinalBoss.noCorpse=true;
         expertFinalBoss.direction=Vector2.left;
         expertFinalBoss.pose="Stand";
@@ -100,7 +101,7 @@ public sealed partial class HumanMatch {
     }
 
     bool RescueImmune(Unit unit)=>unit==WinterBoss||unit==expertFinalBoss||ChaosSealDemon(unit);
-    bool ExpertFinaleFocus(Unit unit)=>unit.team==0&&ExpertFinaleBlocksVictory&&expertFinalBoss?.hp>0;
+    bool ExpertFinaleFocus(Unit unit)=>SideOf(unit.team)==0&&ExpertFinaleBlocksVictory&&expertFinalBoss?.hp>0;
 
     bool TickExpertBoss(Unit unit,float dt){
         if(unit!=expertFinalBoss||Lines[unit.kind].unit!=YurneroRaw)return false;
@@ -124,7 +125,7 @@ public sealed partial class HumanMatch {
         if(Elapsed<whirlReady&&Elapsed<mirrorReady)return false;
         float nearest=float.PositiveInfinity;
         foreach(var enemy in Units)
-            if(enemy.team!=unit.team&&enemy.hp>0&&ChaosFighter(enemy)&&!Hidden(enemy))
+            if(!SameSide(enemy.team,unit.team)&&enemy.hp>0&&ChaosFighter(enemy)&&!Hidden(enemy))
                 nearest=Mathf.Min(nearest,(enemy.position-unit.position).sqrMagnitude);
         if(Elapsed>=whirlReady&&nearest<=WhirlRadius*WhirlRadius){
             whirlReady=Elapsed+16;whirlEnds=Elapsed+WhirlDuration;whirlTick=Elapsed;
@@ -139,7 +140,7 @@ public sealed partial class HumanMatch {
         for(int side=-1;side<=1;side+=2){
             if(ArmyCount(1)>=ArmyLimit)break;
             var image=Spawn(1,unit.kind,unit.position+new Vector2(1,side*4.5f));
-            image.hp=image.maxHp=YurneroHealth/5;
+            image.hp=image.maxHp=YurneroHealth*BossScale/5;
             image.attackOverride=Lines[image.kind].damage*.40f;
             image.summonLeft=12;image.summoned=image.noBounty=image.noCorpse=true;
             image.abilities.Clear();
@@ -155,7 +156,7 @@ public sealed partial class HumanMatch {
         var ranges=new float[3]{float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity};
         int start=0;
         var victim=FindUnit(primary);
-        if(TargetAlive(primary)&&(victim==null||victim.team!=unit.team&&WeaponFor(unit,victim)!=null)&&
+        if(TargetAlive(primary)&&(victim==null||!SameSide(victim.team,unit.team)&&WeaponFor(unit,victim)!=null)&&
             Vector2.Distance(unit.position,TargetPosition(primary,unit.team))<=weapon.range+(primary==-1?CastleCollision:primary< -1?2:1)){
             targets[0]=primary;start=1;
         }

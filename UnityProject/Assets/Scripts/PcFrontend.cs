@@ -177,7 +177,7 @@ public sealed partial class PcGame {
             yield return PrepareBossSoundtrack(generation);
             if(generation!=versusSerial)yield break;
         }
-        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive){
+        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive||match.ChaosSealActive){
             yield return PrepareBossSoundtrack(generation);
             if(generation!=versusSerial)yield break;
         }
@@ -194,7 +194,7 @@ public sealed partial class PcGame {
             if(sealIntro)UpdateChaosSealIntro(false);
             CloseVersus();
             ReleaseWinterArtwork();
-            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||match.QuackActive)StartBossSoundtrack();
+            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||match.QuackActive)StartBossSoundtrack();
         }
     }
 

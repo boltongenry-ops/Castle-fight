@@ -46,7 +46,11 @@ module.exports=function social(db,user,data,save,stickerIds){
   const last=s.messages.filter(m=>m.from===id).slice(-1)[0];if(last&&now-last.at<700)fail('Отправляете слишком быстро');
   let text=String(data.text||'').trim(),sticker=String(data.sticker||'');
   if(kind==='text'){text=text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'');if(!text||text.length>500)fail('Сообщение: от 1 до 500 символов');}
-  else if(kind==='sticker'){if(!stickerIds.has(sticker))fail('Неизвестный стикер');text='';}
+  else if(kind==='sticker'){
+   if(!stickerIds.has(sticker))fail('Неизвестный стикер');
+   if(sticker.startsWith('crimson_')&&!(user.unlocked||[]).includes('outfit_crimson_sharingan'))fail('Откройте комплект «Алый Архитектор»');
+   text='';
+  }
   else if(kind==='invite'){if(!/^[A-Z0-9]{4,12}$/i.test(text))fail('Некорректный код комнаты');}
   else fail('Неизвестный тип сообщения');
   const message={id:s.next++,from:id,to:other.id,at:now,kind,text,sticker:kind==='sticker'?sticker:'',nonce};s.messages.push(message);

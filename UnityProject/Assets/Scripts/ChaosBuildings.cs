@@ -30,7 +30,7 @@ public sealed partial class HumanMatch {
         if(source.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         string kind=(string)cfg["kind"];if(!ChaosBuildingSpells.Contains(kind))return false;
         if(kind=="hell_fist") {
-            var targets=Huts.Where(h=>h.paid&&h.hp>0&&h.team!=source.team&&!Lines[h.kind].abilities.Contains("A06V")&&Lines[h.kind].building!="hcas"&&Lines[h.kind].building!="h06M").ToArray();if(targets.Length==0)return false;
+            var targets=Huts.Where(h=>h.paid&&h.hp>0&&!SameSide(h.team,source.team)&&!Lines[h.kind].abilities.Contains("A06V")&&Lines[h.kind].building!="hcas"&&Lines[h.kind].building!="h06M").ToArray();if(targets.Length==0)return false;
             var target=targets.FirstOrDefault(h=>h.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
             var w=Weapon.Read(cfg["missile_weapon"]);var shot=AddShot(source.team,source.kind,source.id,HutTarget(target),source.position,target.position,w.damage,w,0,3);shot.chaosSpell="hell_fist";
             int stage=Elapsed>=35*60?3:Elapsed>=25*60?2:Elapsed>=20*60?1:0;shot.chaosDuration=new[]{360f,480f,729f,1200f}[stage];shot.chaosDps=stage+1;
@@ -41,7 +41,7 @@ public sealed partial class HumanMatch {
             if(kind=="chaos_gift"){if(!NagaShieldBlock(target))ChaosGiftOutcome(target,source.team,RollChaosGift());ChaosGifts++;PulseAt(target.position,2,new Color(.8f,.25f,1),"Дар Хаоса");}
             else if(kind=="map_erase") {
                 string raw=Lines[target.kind].unit;
-                using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_1)if(u.hp>0&&u.team!=source.team&&Lines[u.kind].unit==raw) {
+                using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_1)if(u.hp>0&&!SameSide(u.team,source.team)&&Lines[u.kind].unit==raw) {
                     if(ChaosEraseShield(u))continue;
                     PulseAt(u.position,2,new Color(.9f,.3f,1),"Стирание");if(!u.abilities.Contains("A070"))DamageUnit(u,100500,source.team,"chaos");
                 }
@@ -87,12 +87,12 @@ public sealed partial class HumanMatch {
         }
     }
     void ChaosFlamePulse(ChaosFlame flame,float amount) {
-        var cfg=Abilities["A01J"];float radius=F(cfg,"area");var actors=Units.Where(u=>u.hp>0&&u.team!=flame.team&&(bool?)Lines[u.kind].stats["invulnerable"]!=true&&!Flying(u)&&u.spellResist<1&&Lines[u.kind].unit!="n02E"&&Vector2.Distance(u.position,flame.center)<=radius).ToArray();
-        var buildings=Huts.Where(h=>h.paid&&h.hp>0&&h.team!=flame.team&&Vector2.Distance(h.position,flame.center)<=radius).ToArray();bool castle=Vector2.Distance(CastlePosition(1-flame.team),flame.center)<=radius;
+        var cfg=Abilities["A01J"];float radius=F(cfg,"area");var actors=Units.Where(u=>u.hp>0&&!SameSide(u.team,flame.team)&&(bool?)Lines[u.kind].stats["invulnerable"]!=true&&!Flying(u)&&u.spellResist<1&&Lines[u.kind].unit!="n02E"&&Vector2.Distance(u.position,flame.center)<=radius).ToArray();
+        var buildings=Huts.Where(h=>h.paid&&h.hp>0&&!SameSide(h.team,flame.team)&&Vector2.Distance(h.position,flame.center)<=radius).ToArray();bool castle=Vector2.Distance(CastlePosition(EnemySide(flame.team)),flame.center)<=radius;
         float per=Mathf.Min(amount,F(cfg,"damage_cap")/Mathf.Max(1,actors.Length+buildings.Length+(castle?1:0)));
         foreach(var u in actors)DamageUnit(u,per,flame.team);
         foreach(var h in buildings)DamageHut(h,per*F(cfg,"building_factor"),"magic",flame.team,true,sourceId:flame.sourceId);
-        if(castle)DamageCastle(1-flame.team,per*F(cfg,"building_factor"),"magic",true,flame.sourceId);
+        if(castle)DamageCastle(EnemySide(flame.team),per*F(cfg,"building_factor"),"magic",true,flame.sourceId);
     }
     void ImpactChaosFist(Shot shot) {
         var target=FindHut(shot.target);if(target==null)return;

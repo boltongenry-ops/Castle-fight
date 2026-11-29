@@ -42,7 +42,7 @@ public sealed partial class HumanMatch {
         hut.seaTimer-=dt;if(hut.seaTimer>0)return;hut.seaTimer=20;
         if(Units.Count(u=>u.hp>0&&u.team==hut.team&&u.seaSummon)>=6)return;
         int kind=Kind(Roll()<.5f?"h020":"n00W");if(kind<0)return;
-        var unit=Spawn(hut.team,kind,hut.position+new Vector2(hut.team==0?2:-2,1));
+        var unit=Spawn(hut.team,kind,hut.position+new Vector2(SideOf(hut.team)==0?2:-2,1));
         unit.hp=unit.maxHp=250;unit.armor=0;unit.abilities.Clear();unit.critChance=0;unit.evasion=0;unit.spellResist=0;unit.attackOverride=20;unit.cooldownOverride=1.4f;
         unit.summoned=true;unit.noBounty=true;unit.seaSummon=true;unit.summonLeft=30;NagaSeaSummons++;PulseAt(unit.position,2,Color.cyan,"Морские твари");
     }
