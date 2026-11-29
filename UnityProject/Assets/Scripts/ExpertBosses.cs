@@ -7,6 +7,7 @@ namespace CastleFight {
 public sealed partial class HumanMatch {
     internal const string YurneroRaw="expert_yurnero",HydraRaw="expert_hydra";
     internal const int YurneroHealth=5000,HydraHealth=4000;
+    internal const int YurneroDamage=250,HydraDamage=200,HydraTargets=8;
     const string YurneroMirror="expert_mirror",YurneroWhirl="expert_whirl",YurneroBleed="expert_bleed",HydraVenom="expert_venom";
     const float WhirlRadius=12,WhirlDuration=5;
     static readonly JObject WhirlBleed=new JObject{
@@ -36,14 +37,14 @@ public sealed partial class HumanMatch {
         var stats=(JObject)boss["stats"];
         stats["hp"]=orc?YurneroHealth:HydraHealth;
         if(!orc)stats["speed"]=0;
-        stats["armor_type"]=orc?"light":"heavy";stats["armor"]=orc?6:8;
+        stats["armor_type"]="divine";stats["armor"]=orc?6:8;
         stats["unit_types"]="hero";stats["level"]=10;stats["hp_regen"]=0;
         stats["max_mana"]=stats["start_mana"]=stats["mana_regen"]=0;
         stats.Remove("ability");
         stats["abilities"]=orc?new JArray(YurneroMirror,YurneroWhirl):new JArray(HydraVenom);
         var weapon=(JObject)stats["weapons"][0];
-        weapon["damage"]=stats["damage"]=orc?140:115;
-        weapon["attack_type"]=stats["attack_type"]=orc?"hero":"chaos";
+        weapon["damage"]=stats["damage"]=orc?YurneroDamage:HydraDamage;
+        weapon["attack_type"]=stats["attack_type"]="chaos";
         weapon["range"]=orc?4.5f:26;weapon["cooldown"]=orc?1.15f:1.8f;
         weapon["can_structure"]=true;weapon["weapon_type"]=orc?"normal":"missile";
         weapon.Remove("splash");
@@ -55,7 +56,7 @@ public sealed partial class HumanMatch {
                 ["description"]="5 секунд наносит всем врагам вокруг по 40 урона в секунду. Накладывает кровотечение: по 14 урона в секунду на 5 секунд."};
         }else{
             abilities[HydraVenom]=(JObject)HydraPoison.DeepClone();
-            abilities[HydraVenom]["description"]="До трёх целей за атаку. Яд на 4 секунды замедляет на 35% и наносит по 12 урона в секунду.";
+            abilities[HydraVenom]["description"]=$"До {HydraTargets} целей за атаку. Яд на 4 секунды замедляет на 35% и наносит по 12 урона в секунду.";
         }
         return result;
     }
@@ -152,8 +153,10 @@ public sealed partial class HumanMatch {
     bool ExpertHydraAttack(Unit unit,Weapon weapon){
         if(unit!=expertFinalBoss||Lines[unit.kind].unit!=HydraRaw)return false;
         int primary=unit.attackTarget;
-        var targets=new int[3]{int.MinValue,int.MinValue,int.MinValue};
-        var ranges=new float[3]{float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity};
+        Span<int> targets=stackalloc int[HydraTargets];
+        Span<float> ranges=stackalloc float[HydraTargets];
+        targets.Fill(int.MinValue);
+        ranges.Fill(float.PositiveInfinity);
         int start=0;
         var victim=FindUnit(primary);
         if(TargetAlive(primary)&&(victim==null||!SameSide(victim.team,unit.team)&&WeaponFor(unit,victim)!=null)&&
@@ -161,7 +164,7 @@ public sealed partial class HumanMatch {
             targets[0]=primary;start=1;
         }
         foreach(var target in Units){
-            if(target.id==primary||target.team==unit.team||target.hp<=0||OnForcedRetreat(target)||WeaponFor(unit,target)==null)continue;
+            if(target.id==primary||SameSide(target.team,unit.team)||target.hp<=0||OnForcedRetreat(target)||WeaponFor(unit,target)==null)continue;
             float square=(target.position-unit.position).sqrMagnitude;
             if(square>(weapon.range+1)*(weapon.range+1))continue;
             for(int i=start;i<targets.Length;i++){

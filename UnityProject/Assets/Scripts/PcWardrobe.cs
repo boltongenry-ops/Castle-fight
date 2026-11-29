@@ -60,6 +60,7 @@ public sealed partial class PcGame {
     const string CrimsonOutfitId="outfit_crimson_sharingan";
     const string CrimsonModelId="crimson-architect";
     const string CrimsonModelTitle="Crimson Architect";
+    const string CrimsonCommandPrefix="crimson-command-";
     const float CrimsonModelScale=1.28f;
     sealed class WardrobeArt {
         public readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
@@ -94,12 +95,15 @@ public sealed partial class PcGame {
 
     Texture2D OutfitTexture(string name,bool atlas){
         var art=OutfitArt;
-        if(art.textures.TryGetValue(name,out var texture)) return texture;
+        if(art.textures.TryGetValue(name,out var texture)&&(texture||ReferenceEquals(texture,null)))return texture;
+        texture=null;
         try {
             var payload=WardrobeCatalog.Bytes(name);
             if(payload!=null){
                 texture=new Texture2D(2,2,TextureFormat.RGBA32,atlas){name=name,filterMode=atlas?FilterMode.Trilinear:FilterMode.Bilinear};
                 if(!texture.LoadImage(payload,true)){Destroy(texture);texture=null;}
+                else if(name.StartsWith(CrimsonCommandPrefix,StringComparison.Ordinal))
+                    texture.hideFlags=HideFlags.DontUnloadUnusedAsset;
             }
         } catch(IOException error) {
             Debug.LogWarning("Wardrobe asset "+name+": "+error.Message);
@@ -185,8 +189,11 @@ public sealed partial class PcGame {
     bool CrimsonSealAvailable=>matchRace==12&&!SpectatorSceneReady&&builders[0]&&
         builders[0].name.StartsWith(CrimsonModelTitle,StringComparison.Ordinal);
 
-    Texture2D BuilderCommandArt(string action,Texture2D standard)=>CrimsonSealAvailable?
-        OutfitTexture("crimson-command-"+action,false)??standard:standard;
+    Texture2D BuilderCommandArt(string action,Texture2D standard){
+        if(!CrimsonSealAvailable)return standard;
+        var custom=OutfitTexture(CrimsonCommandPrefix+action,false);
+        return custom?custom:standard;
+    }
 
     void DrawCrimsonSealCommand(){
         if(!CrimsonSealAvailable)return;
