@@ -275,6 +275,7 @@ public sealed partial class PcGame {
         yield return PrepareWardrobeModel(a,generation);
         if(generation!=versusSerial)yield break;
         if(races.Any(RaceCanProduceTwins))yield return LoadDemonTwinArt(generation);
+        if(races.Any(UsesNerubArt))yield return PrepareNerubArt(generation);
         if(races.Contains(PepeContent.Race))yield return LoadGreatQuackArt(generation);
         if(generation!=versusSerial)yield break;
 

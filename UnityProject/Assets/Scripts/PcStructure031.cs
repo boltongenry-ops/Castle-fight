@@ -30,17 +30,22 @@ public sealed partial class PcGame {
                 }
             }
             var chaos=ContentResources.Load<TextAsset>("Nerubian033/Chaos");if(chaos){var source=JObject.Parse(chaos.text);foreach(var row in result["lines"].Where(l=>(string)l["unit"]=="n000"))row["stats"]=source["lines"].First(l=>(string)l["unit"]=="n000")["stats"].DeepClone();}
-            return result.ToString();
+            return HumanMatch.ApplyNerubRemake(result).ToString();
         }
         var data=JObject.Parse(replacement?replacement.text:original);var lines=(JArray)data["lines"];
         // Shared chest art and economy already belong to the Human bootstrap.
         if(!lines.Any(l=>(string)l["building"]=="h008"))lines.Add(JObject.Parse(catalog.text)["lines"].First(l=>(string)l["building"]=="h008").DeepClone());
-        return data.ToString();
+        return race==13?HumanMatch.ApplyNerubRemake(data).ToString():data.ToString();
     }
     static int ConstructionRole(HumanMatch.Line line)=>line.building=="h008"?3:line.Producer&&line.unit!="n01U"?0:line.category=="tower"&&line.building!="h001"?2:1;
     int[] ConstructionKinds()=>match.BaseKinds.OrderBy(i=>matchRace==12?match.Lines[i].ultimateSlot:ConstructionRole(match.Lines[i])).ThenBy(i=>i).ToArray();
     int[] ConstructionPageKinds(){var order=ConstructionKinds();int size=order.Length>11?10:11;constructionPage=Mathf.Clamp(constructionPage,0,(order.Length-1)/size);return order.Skip(constructionPage*size).Take(size).ToArray();}
     GameObject CatalogModel(int race,int team,int row,string raw,bool building,bool classic=false){
+        if(!building&&UsesNerubArt(race)&&NerubModel(raw) is GameObject nerub&&nerub)return nerub;
+        if(race==13&&raw==HumanMatch.NerubSiegeBuilding)
+            row=raceIndices[13][building?"hNB1":"hNP2"];
+        if(race==13&&raw==HumanMatch.NerubDevourBuilding)
+            row=raceIndices[13]["hNV3"];
         if(race==BlackHand.Race){if(!building&&row>=15)return null;var model=building?BlackHandBuildings.Model(row,team):BlackHandArt.Fighter(row,team);if(model)return model;row=BlackHand.ArtRow(row);}
         var pack=Pack(race);var arr=pack?(building?pack.buildings:pack.units):(building?buildingModels:unitModels);
         int count=arr.Length/2;
@@ -76,7 +81,7 @@ public sealed partial class PcGame {
         foreach(var icon in authoredBuildingIcons.Values)if(icon)Destroy(icon);
         authoredBuildingIcons.Clear();
     }
-    Texture2D CatalogBuildingIcon(int race,int row,string raw){var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
+    Texture2D CatalogBuildingIcon(int race,int row,string raw){if(raw==HumanMatch.NerubSiegeBuilding)return NerubIcon("Building-"+raw)??CombatIcon(false,"siege");if(raw==HumanMatch.NerubDevourBuilding)return NerubIcon("Building-"+raw)??ContentResources.Load<Texture2D>("NerubianBuildingIcon/hNV3");var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
     Texture2D BuilderBuildingIcon(int kind){
         var outfit=OutfitBuildingArt(match.Lines[kind].building);
         return outfit?outfit:HdIcon(MatchBuildingIcon(kind));

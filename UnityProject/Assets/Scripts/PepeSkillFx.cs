@@ -97,6 +97,7 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
         origin=transform.InverseTransformPoint(point+Vector3.up*.16f);radius=Mathf.Max(.65f,size);
         age=Mathf.Clamp01(progress);opacity=Mathf.Clamp01((1-age)*3);phase=(seed%31)*.2f;
         if(id.StartsWith("blackhand:",System.StringComparison.Ordinal))return PaintBlackHand(id);
+        if(id.StartsWith("nerub-",System.StringComparison.Ordinal))return PaintNerub(id);
         switch(id){
             case "pepe:PMrk": case "pepe:PMr2":case "pepe:PTmp":
                 int leaves=id=="pepe:PMr2"?5:3;
@@ -151,6 +152,76 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
         }
         return true;
     }
+
+    bool PaintNerub(string id){
+        var violet=new Color(.49f,.16f,.99f);
+        var brightViolet=new Color(.90f,.67f,1f);
+        var acid=new Color(.95f,.76f,.16f);
+        var darkAcid=new Color(.49f,.47f,.09f);
+        switch(id){
+            case "nerub-ambush-armor":
+                opacity=.53f;
+                for(int i=0;i<4;i++){
+                    float angle=phase+i*Mathf.PI/2;
+                    var direction=Rad(angle);
+                    Petal(direction*.92f+Vector3.up*.16f,direction*.63f+Vector3.up*.93f,
+                        Rad(angle+Mathf.PI/2)*.23f,Bronze,Gold);
+                }
+                return true;
+            case "nerub-bind":
+                opacity=.87f;
+                for(int i=0;i<6;i++){
+                    float a=phase+i*Mathf.PI/3;
+                    var radial=Rad(a);
+                    Petal(radial*.87f,Rad(a+1.28f)*.65f+Vector3.up*1.46f,
+                        Rad(a+1.57f)*.054f,violet,brightViolet);
+                }
+                Wave(.84f,.16f,.067f,violet,phase,4.8f);
+                return true;
+            case "nerub-turquoise":
+            case "nerub-fangs":
+                opacity=id=="nerub-fangs"?.62f:.84f;
+                for(int i=0;i<3;i++)
+                    Wave(.44f+.19f*i,.24f+i*.38f,.075f,Water,phase+age*6.28f+i*1.9f,2.45f);
+                return true;
+            case "nerub-tinge":
+            case "nerub-emerald":
+            case "nerub-glands":
+                bool longVenom=id=="nerub-emerald";
+                opacity=longVenom?.88f:.63f;
+                int drops=longVenom?7:4;
+                for(int i=0;i<drops;i++){
+                    float a=phase+i*2.399963f+age;
+                    float step=Mathf.Repeat(age+i*.27f,1);
+                    var radial=Rad(a);
+                    var feet=radial*(.38f+step*.34f)+Vector3.up*(step*1.27f);
+                    Petal(feet,feet+Vector3.up*(.15f+.25f*(1-step))+radial*.19f,
+                        Rad(a+1.57f)*(.06f+.07f*(1-step)),longVenom?Leaf:Mint,Mint);
+                }
+                return true;
+            case "nerub-corrosion":
+            case "nerub-vat":
+                bool pool=id=="nerub-corrosion";
+                opacity=pool?.73f:.86f;
+                for(int i=0;i<5;i++){
+                    float a=phase+i*2.399963f;
+                    float step=Mathf.Repeat(age+i*.24f,1);
+                    var radial=Rad(a);
+                    var bubble=radial*(pool?.62f:.28f)+Vector3.up*.57f*step;
+                    if(pool)Lily(a,.14f+step*.16f,darkAcid);
+                    Petal(bubble,bubble+Vector3.up*.16f*(1-step)+radial*.08f,Rad(a+1.57f)*.071f,acid,Pearl);
+                }
+                Wave(pool?.77f:.31f,.035f,.11f,acid,phase,pool?4.4f:6.28f);
+                return true;
+            case "nerub-devour":
+                for(int i=0;i<2;i++){
+                    var dir=Rad(phase+i*Mathf.PI);
+                    Petal(dir*(1-age)*.94f,Vector3.up*.70f,Rad(phase+1.57f)*.22f,Bronze,Gold);
+                }
+                return true;
+            default:return false;
+        }
+    }
 }
 public sealed partial class PcGame {
     static bool HasPepeSlowArt(string id)=>id is "PLDb" or "PLD2" or "PBel" or "PRdb" or "PWng" or "PSl1" or "PSl2" or "PQDb" or PepeRules.DeathSlime;
@@ -175,7 +246,7 @@ public sealed partial class PcGame {
         return true;
     }
 
-    void RenderPepeSkills(){
+    void RenderPepeSkills(float alpha){
         visuals.TryGetComponent<PepeSkillFx>(out var batch);
         if(batch)batch.Begin();
         foreach(var p in match.Pulses){
@@ -185,7 +256,7 @@ public sealed partial class PcGame {
                 continue;
             }
             bool warcraft=p.fx.StartsWith("pepe-wc3:",System.StringComparison.Ordinal);
-            if(!warcraft&&!(p.fx.StartsWith("pepe:",System.StringComparison.Ordinal)||p.fx.StartsWith("jade:",System.StringComparison.Ordinal)||p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)||p.fx.StartsWith("blackhand:",System.StringComparison.Ordinal)))continue;
+            if(!warcraft&&!(p.fx.StartsWith("pepe:",System.StringComparison.Ordinal)||p.fx.StartsWith("jade:",System.StringComparison.Ordinal)||p.fx.StartsWith("steppe:",System.StringComparison.Ordinal)||p.fx.StartsWith("blackhand:",System.StringComparison.Ordinal)||p.fx is "nerub-corrosion" or "nerub-devour" or "nerub-turquoise" or "nerub-emerald"))continue;
             if(!ShowPulse036(p))continue;
             if(p.visualUnitId>0&&(p.fx is "pepe:PGSh" or "pepe:PShd" or "pepe:PBll" or "pepe-wc3:slow" or "pepe-wc3:bloodlust")){
                 // The active status below already draws the effect on the unit.
@@ -255,6 +326,7 @@ public sealed partial class PcGame {
                 DrawPepeWarcraftFx("shield",view.transform.position,age,Mathf.Clamp(height/2.5f,.65f,2.2f));
             }
         }
+        PaintNerubArt(ref batch,alpha);
         if(batch)batch.Finish();
     }
 }

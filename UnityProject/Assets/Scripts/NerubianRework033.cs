@@ -10,6 +10,244 @@ public sealed partial class HumanMatch {
     sealed class NerubPlagueBudget {public int used;public float until;}
     readonly Dictionary<int,NerubPlagueBudget> nerubPlagueBudgets=new Dictionary<int,NerubPlagueBudget>();
     public const int NerubBroodLimit=20;
+    internal const float NerubQueenHealth=1.5f,NerubQueenLifetime=1.25f,NerubToxinDamage=1.25f,NerubToxinRadius=200f/30;
+    internal const string NerubSiegeBuilding="hNX1";
+    internal const string NerubSiegeUnit="nN0E";
+    internal const string NerubDevourBuilding="hNX2", NerubDevourUnit="nN0F", NerubDevour="ANDE";
+    internal const string NerubLongVenom="ANVL", NerubParalysis="ANVQ", NerubSlowAttacks="ANVS", NerubCorrosion="ANVC";
+    internal const string NerubAmbushArmor="NAmr";
+    sealed class NerubMeal { public Unit carrier,victim;public float until; }
+    readonly List<NerubMeal> nerubMeals=new List<NerubMeal>();
+    internal string NerubProjectileArt(Shot shot)=>shot.line<0||shot.line>=Lines.Length?null:Lines[shot.line].unit switch{
+        "nN06" when shot.chaosSpell=="nerub-paralysis"=>"nerub-bind",
+        "nN07"=>"nerub-tinge",
+        "nN08"=>"nerub-emerald",
+        NerubSiegeUnit=>"nerub-vat",
+        _=>null
+    };
+    internal static JObject ApplyNerubRemake(JObject original){
+        string race=(string)original["race"];
+        if(race!="Nerubian Swarm"&&race!="Ultimate Builder")return original;
+        var catalog=(JObject)original.DeepClone();
+        var lines=(JArray)catalog["lines"];
+        var rows=lines.OfType<JObject>().ToDictionary(row=>(string)row["building"]);
+        if(race=="Nerubian Swarm"&&catalog["aspects"] is JArray aspects){
+            foreach(var aspect in aspects.OfType<JObject>()){
+                switch((string)aspect["id"]){
+                    case "nerub_queen":
+                        aspect["style"]="Выводить больше паучков";
+                        aspect["description"]="Все паучки получают +50% к здоровью и живут на 25% дольше. Камера выводка выпускает 4 паучков за раз. Общий лимит — 20.";
+                        break;
+                    case "nerub_toxin":
+                        aspect["style"]="Передавать яд после гибели цели";
+                        aspect["description"]="Замедляющие яды наносят на 25% больше периодического урона. Такой яд и Ослабляющий яд при гибели цели перескакивают на ближайшего подходящего врага в радиусе 200. До двух передач с оставшимся временем.";
+                        break;
+                }
+            }
+        }
+        void Weapon(JObject row,float damage,float range,string type=null,bool? air=null){
+            var stats=row["stats"];
+            var weapon=stats["weapons"][0];
+            stats["damage"]=weapon["damage"]=damage;
+            stats["range"]=weapon["range"]=range;
+            if(type!=null)stats["attack_type"]=weapon["attack_type"]=type;
+            if(air.HasValue){
+                stats["can_air"]=weapon["can_air"]=air.Value;
+                weapon["targets"]=air.Value?"air,ground,structure,enemies":"ground,structure,enemies";
+            }
+        }
+        if(rows.TryGetValue("hNP1",out var poison))Weapon(poison,43,450f/30,air:false);
+        if(rows.TryGetValue("hNP2",out var acid))Weapon(acid,78,475f/30,air:false);
+        if(rows.TryGetValue("hNS1",out var keeper))Weapon(keeper,38,450f/30);
+        if(rows.TryGetValue("hNS2",out var priest)){
+            priest["cost"]=priest["woodReward"]=priest["buildingStats"]["cost"]=160;
+            priest["seconds"]=32;
+        }
+        if(rows.TryGetValue("hNO1",out var matriarch)){
+            matriarch["cost"]=matriarch["buildingStats"]["cost"]=280;
+            matriarch["woodCost"]=375;
+            matriarch["seconds"]=46;
+            Weapon(matriarch,120,300f/30,"chaos",false);
+            var weapon=matriarch["stats"]["weapons"][0];
+            weapon["weapon_type"]="missile";
+            weapon["missile"]=@"Abilities\Weapons\CryptFiendMissile\CryptFiendMissile.mdl";
+            weapon["missile_speed"]=60;
+            weapon["missile_homing"]=true;
+        }
+        if(rows.TryGetValue("hNL1",out var tomb)){
+            tomb["cost"]=tomb["buildingStats"]["cost"]=550;
+            tomb["woodCost"]=1000;
+        }
+        if(catalog["abilities"] is JObject abilities){
+            foreach(string id in new[]{"AUN4","AUN5"})if(abilities[id] is JObject ability){
+                string lead=id=="AUN4"?"4 урона в секунду, −8% скорости движения":
+                    "9 урона в секунду, −15% скорости движения, −3 брони";
+                ability["description"]="Яд на 5 с: "+lead+". Повторное попадание обновляет срок. До двух разных источников: сильнейший наносит полный урон, второй — половину. Применяются наибольшее замедление и наибольшее снижение брони.";
+            }
+            foreach(string id in new[]{"ANV1","ANV2"})if(abilities[id] is JObject scatter){
+                scatter["targets"]="ground,enemies";
+                scatter["description"]="Каждое третье попадание отравляет ещё до "+(id=="ANV1"?"1":"2")+" ближайших наземных врагов в радиусе 150.";
+            }
+            if(acid!=null&&abilities["AUN5"] is JObject existingVenom){
+                var venom=(JObject)existingVenom.DeepClone();
+                venom["id"]=NerubLongVenom;
+                venom["name"]="Долгий яд";
+                venom["targets"]="ground,enemies";
+                venom["dps"]=15;
+                venom["duration"]=15;
+                venom["description"]="15 урона в секунду на 15 с. Снижает скорость движения на 15% и броню на 3. Яд продолжает действовать после гибели стрелка.";
+                abilities[NerubLongVenom]=venom;
+                acid["stats"]["ability"]=NerubLongVenom;
+                acid["stats"]["abilities"]=new JArray(NerubLongVenom,"ANV2");
+                if(abilities["ANV2"]!=null)abilities["ANV2"]["poison"]=NerubLongVenom;
+            }
+            if(rows.TryGetValue("hNW2",out var weaver)){
+                abilities[NerubParalysis]=new JObject{
+                    ["id"]=NerubParalysis,["kind"]="marker",["name"]="Парализующий яд",
+                    ["duration"]=.7f,["hero_duration"]=.35f,["card_description"]=true,
+                    ["description"]="Каждый второй выстрел парализует поражённого бойца на 0,7 с (устойчивых — на 0,35 с). Одна цель может получить паралич раз в 10 с."
+                };
+                weaver["stats"]["abilities"]=new JArray("AUW2","AUMW","ANM2",NerubParalysis);
+            }
+            abilities[NerubSlowAttacks]=new JObject{
+                ["id"]=NerubSlowAttacks,["kind"]="marker",["name"]="Ослабляющий яд",
+                ["duration"]=4,["haste"]=-.25f,["targets"]="ground,enemies",["card_description"]=true,
+                ["description"]="Успешные удары снижают скорость атаки цели на 25% на 4 с. Новое попадание обновляет срок."
+            };
+            foreach(var (id,ambush,net,health,armor,temporaryArmor) in new[]{
+                ("hNA1","AUN6","AUW1",520,4,4),("hNA2","AUN7","AUW2",900,5,5)}){
+                if(!rows.TryGetValue(id,out var hunter))continue;
+                var stats=hunter["stats"];
+                stats["hp"]=health;
+                stats["armor"]=armor;
+                stats["ability"]=ambush;
+                stats["abilities"]=id=="hNA2"?new JArray(ambush,net,NerubSlowAttacks):new JArray(ambush,net);
+                if(abilities[ambush] is JObject config){
+                    config["name"]="Засада";
+                    config["guard_armor"]=temporaryArmor;
+                    config["guard_duration"]=4;
+                    config["description"]="Раз в 8 с попадание по бойцу добавляет "+(int)config["power"]+
+                        " физического урона и даёт +"+temporaryArmor+" брони на 4 с. Срабатывает по любому вражескому бойцу.";
+                }
+            }
+        }
+        if(race=="Nerubian Swarm"&&acid!=null&&!rows.ContainsKey(NerubSiegeBuilding)){
+            var siege=(JObject)acid.DeepClone();
+            siege["building"]=NerubSiegeBuilding;
+            siege["unit"]=NerubSiegeUnit;
+            siege["production"]=new JArray(NerubSiegeUnit);
+            siege["name"]="Осадный кокон";
+            siege["unitName"]="Осадный ползун";
+            siege["hotkey"]="T";
+            siege["base"]=true;
+            siege["cost"]=siege["woodReward"]=siege["buildingStats"]["cost"]=260;
+            siege["seconds"]=28;
+            siege["upgrades"]=new JArray();
+            siege["buildingStats"]["hp"]=1200;
+            var stats=siege["stats"];
+            stats["hp"]=425;
+            stats["armor_type"]="medium";
+            stats["armor"]=3;
+            stats["cost"]=260;
+            stats["acquisition_range"]=800f/30;
+            stats["ability"]=NerubCorrosion;
+            stats["abilities"]=new JArray(NerubCorrosion);
+            ((JObject)catalog["abilities"])[NerubCorrosion]=new JObject{
+                ["id"]=NerubCorrosion,["kind"]="marker",["name"]="Коррозия",["duration"]=6,
+                ["description"]="Прямой выстрел отравляет башню или обычную постройку на 6 с: 8 урона в секунду, регенерация и ремонт снижены на 50%. Попадания обновляют время."
+            };
+            Weapon(siege,80,650f/30,"siege",false);
+            var weapon=stats["weapons"][0];
+            stats["cooldown"]=weapon["cooldown"]=2.8f;
+            weapon["missile_homing"]=true;
+            weapon["missile_arc"]=.22f;
+            // Append to preserve the original indices shared with existing race assets.
+            lines.Add(siege);
+        }
+        if(race=="Nerubian Swarm"&&rows.TryGetValue("hNV2",out var guard)&&rows.TryGetValue("hNV3",out var colossus)
+            &&!rows.ContainsKey(NerubDevourBuilding)){
+            var devour=(JObject)colossus.DeepClone();
+            devour["building"]=NerubDevourBuilding;
+            devour["unit"]=NerubDevourUnit;
+            devour["production"]=new JArray(NerubDevourUnit);
+            devour["name"]="Гнездо пожирателя";
+            devour["unitName"]="Пожиратель";
+            devour["cost"]=devour["woodReward"]=devour["buildingStats"]["cost"]=180;
+            devour["seconds"]=34;
+            var stats=devour["stats"];
+            stats["hp"]=1050;
+            stats["armor"]=6;
+            stats["ability"]=NerubDevour;
+            stats["abilities"]=new JArray("AUN2",NerubDevour);
+            Weapon(devour,84,100f/30);
+            guard["upgrades"]=new JArray("hNV3",NerubDevourBuilding);
+            ((JObject)catalog["abilities"])[NerubDevour]=new JObject{
+                ["id"]=NerubDevour,["kind"]="marker",["name"]="Поглощение",["duration"]=5,["card_description"]=true,
+                ["description"]="Раз в 24 с заглатывает одного обычного наземного бойца с меньшим базовым максимальным здоровьем. Цель погибает через 5 с. Если жук убит, пленник выходит с прежним здоровьем."
+            };
+            lines.Add(devour);
+        }
+        if(catalog["abilities"]?[NerubDevour] is JObject swallow)swallow["card_description"]=true;
+        if(catalog["abilities"]?[NerubCorrosion] is JObject corrosion)corrosion["card_description"]=true;
+        return catalog;
+    }
+    void NerubParalyze(Unit target,int owner){
+        if(target.hp<=0||Elapsed<target.nerubParalysisUntil||!Valid(target,owner,Abilities[NerubParalysis],false))return;
+        var effect=(JObject)Abilities[NerubParalysis].DeepClone();
+        effect["kind"]="debuff";
+        effect["disable"]=true;
+        ApplyEffectData(target,effect,owner);
+        target.nerubParalysisUntil=Elapsed+10;
+        PulseAt(target.position,1,new Color(.65f,.45f,1),"Паралич",.6f,"nerub-strike",target.id);
+    }
+    void TryNerubDevour(Unit source,Unit target){
+        if(target.hp<=0||Elapsed<source.nerubDevourAfter||!Organic(target)||target.summoned||Flying(target)
+            ||Ethereal(target)||target==expertFinalBoss||Lines[target.kind].slots>0
+            ||Lines[target.kind].armorType is "hero" or "divine"||Lines[target.kind].hp>=Lines[source.kind].hp)return;
+        source.nerubDevourAfter=Elapsed+24;
+        target.nerubSwallowed=true;
+        target.strikeLeft=target.castLeft=-1;
+        target.pendingSpell=null;
+        target.combatTarget=-1;
+        nerubMeals.Add(new NerubMeal{carrier=source,victim=target,until=Elapsed+5});
+        PulseAt(source.position,1.3f,new Color(.78f,.58f,.34f),"Поглощение",.8f,"nerub-devour",source.id);
+    }
+    void ResolveNerubDevours(){
+        for(int i=nerubMeals.Count-1;i>=0;i--){
+            var meal=nerubMeals[i];
+            bool released=meal.carrier.hp<=0||SameSide(meal.carrier.team,meal.victim.team);
+            if(!released&&Elapsed<meal.until)continue;
+            nerubMeals.RemoveAt(i);
+            var victim=meal.victim;
+            victim.nerubSwallowed=false;
+            victim.position=victim.previous=meal.carrier.position+victim.direction*.7f;
+            victim.pose="Stand";
+            UnitMoved033(victim);
+            if(released)PulseAt(victim.position,1.3f,Color.yellow,"Освобождён",.7f,"nerub-strike",victim.id);
+            else DamageUnit(victim,victim.hp,meal.carrier.team,"chaos",false,true,meal.carrier);
+        }
+    }
+    void StartNerubCorrosion(Hut hut,int team,int source){
+        if(hut.nerubCorrosionUntil<=Elapsed)hut.nerubNextCorrosion=Elapsed+1;
+        hut.nerubCorrosionUntil=Elapsed+6;
+        hut.nerubCorrosionOwner=team;
+        hut.nerubCorrosionSource=source;
+        PulseAt(hut.position,2.5f,new Color(.83f,1,.22f),"Коррозия",.8f,"nerub-corrosion");
+    }
+    void TickNerubCorrosion(Hut hut){
+        if(hut.nerubCorrosionUntil<=0)return;
+        while(hut.hp>0&&hut.nerubNextCorrosion<=Mathf.Min(hut.nerubCorrosionUntil,Elapsed)+.0001f){
+            hut.nerubNextCorrosion+=1;
+            DamageHut(hut,8,"magic",hut.nerubCorrosionOwner,spell:true,sourceId:hut.nerubCorrosionSource);
+        }
+        if(hut.nerubCorrosionUntil<=Elapsed)hut.nerubCorrosionUntil=0;
+    }
+    internal float RestoreHutHealth(Hut hut,float amount){
+        if(hut.hp<=0||amount<=0)return 0;
+        float healed=Mathf.Clamp(hut.maxHp-hut.hp,0,amount*(hut.nerubCorrosionUntil>Elapsed?.5f:1));
+        hut.hp+=healed;
+        return healed;
+    }
     bool NerubVenom(JToken c)=>(string)c?["stack_group"]=="nerub_venom"&&(string)c?["kind"]=="poison";
     int NerubVenomSource(Effect e)=>(int?)e.config?["nerub_source"]??0;
     Effect[] NerubVenoms(Unit u)=>u.effects.Where(e=>e.left>0&&NerubVenom(e.config)).OrderByDescending(e=>F(e.config,"dps")).ThenBy(e=>e.sourceTeam).ThenBy(NerubVenomSource).ToArray();
@@ -61,13 +299,6 @@ public sealed partial class HumanMatch {
         if(mark==null)return 1;float value=F(mark.config,"hunt_bonus")/100f;
         if(Lines[source.kind].unit=="nN04")value*=.25f;
         NerubHunts++;return 1+value;
-    }
-    Unit NerubHuntTarget(Unit source,Unit current){
-        if(!Nerub(source)||!AbilityView035.Get(source,Abilities).kinds.Contains("nerub_ambush"))return current;
-        float radius=current==null?6:Mathf.Min(6,Vector2.Distance(source.position,current.position)+1);float sq=radius*radius;
-        bool Marked(Unit v){foreach(var e in v.effects)if(e.id=="ANMK"&&e.sourceTeam==source.team&&e.left>0)return true;return false;}
-        if(TryFindBestUnit033(source.position,(radius+.00001f)*(radius+.00001f),source.team,v=>Vector2.Distance(source.position,v.position)<=radius&&!OnForcedRetreat(v)&&Marked(v)&&WeaponFor(source,v)!=null,out var indexed))return indexed??current;
-        Unit best=null;float distance=float.MaxValue;foreach(var v in Units){if(SameSide(v.team,source.team)||v.hp<=0||!v.onRoad)continue;float d=(v.position-source.position).sqrMagnitude;if(Vector2.Distance(source.position,v.position)>radius||d>=distance||OnForcedRetreat(v)||!Marked(v)||WeaponFor(source,v)==null)continue;best=v;distance=d;}return best??current;
     }
     void NerubTowerBarrage(Hut tower,Weapon weapon,int primary){
         if(Finished||NetworkReplica||tower.hp<=0||!tower.paid||tower.paused||BuildingDisabled(tower)>0||!new[]{"hNT1","hNT2"}.Contains(Lines[tower.kind].building))return;

@@ -30,7 +30,7 @@ public sealed partial class HumanMatch {
         if(k=="evasion")u.evasion=Mathf.Max(u.evasion,F(p,"chance"));
         if(k=="self_passive"){u.maxHp+=F(c,"health_bonus");u.hp+=F(c,"health_bonus");u.armor+=F(c,"armor");}
     }
-    public bool Invulnerable(Unit u)=>u.pandaSplit||UnitConfig035(u.kind).invulnerable||u.abilities.Contains("Avul");
+    public bool Invulnerable(Unit u)=>u.nerubSwallowed||u.pandaSplit||UnitConfig035(u.kind).invulnerable||u.abilities.Contains("Avul");
     public bool Flying(Unit u){if(!UnitConfig035(u.kind).flying)return false;foreach(var e in u.effects)if(e.left>0&&e.ground)return false;return true;}
     public bool Rooted(Unit u){foreach(var e in u.effects)if(e.left>0&&e.root)return true;return false;}
     public bool Organic(Unit u)=>UnitConfig035(u.kind).organic;
@@ -106,7 +106,7 @@ public sealed partial class HumanMatch {
             }
             target=best;
         }
-        target=NerubHuntTarget(u,QuackFocusMarked(u,target));if(target!=null)u.skirmish=true;
+        target=QuackFocusMarked(u,target);if(target!=null)u.skirmish=true;
         if(target==null&&ExpertFinaleFocus(u)&&WeaponFor(u,expertFinalBoss)!=null)target=expertFinalBoss;
         int targetId=target?.id??-1;
         Weapon weapon=WeaponFor(u,target,target==null);
@@ -114,14 +114,23 @@ public sealed partial class HumanMatch {
         if((SideOf(u.team)==0?u.position.x:-u.position.x)+acquire>=2048f/30){
             var siegeWeapon=target==null?weapon:WeaponFor(u,null,true);
             if(siegeWeapon!=null){
-                float best=target==null?acquire*acquire:Mathf.Min(acquire*acquire,(target.position-u.position).sqrMagnitude);
+                bool nerubSiege=l.unit==NerubSiegeUnit;
+                float hutReach=siegeWeapon.range+2;
+                float best=target==null?acquire*acquire:nerubSiege?hutReach*hutReach:Mathf.Min(acquire*acquire,(target.position-u.position).sqrMagnitude);
                 foreach(var hut in Huts){
                     if(SameSide(hut.team,u.team)||hut.hp<=0||!hut.paid)continue;
-                    if(target!=null&&(Lines[hut.kind].buildingWeapons?.Length??0)==0&&!IsProtocolStation(hut))continue;
+                    if(target!=null&&!nerubSiege&&(Lines[hut.kind].buildingWeapons?.Length??0)==0&&!IsProtocolStation(hut))continue;
                     float distanceSqr=(hut.position-u.position).sqrMagnitude;
                     if(distanceSqr>=best)continue;
                     if(VisionTest!=null&&!VisionTest(u.team,hut.position))continue;
                     targetId=HutTarget(hut);weapon=siegeWeapon;best=distanceSqr;
+                }
+                if(nerubSiege&&targetId>=0){
+                    float castleReach=siegeWeapon.range+CastleCollision;
+                    if((BattleCastlePosition(EnemySide(u.team))-u.position).sqrMagnitude<=castleReach*castleReach){
+                        targetId=-1;
+                        weapon=siegeWeapon;
+                    }
                 }
             }
         }
@@ -188,7 +197,7 @@ public sealed partial class HumanMatch {
             if(Vector2.Distance(u.position,end)<=w.range+(u.attackTarget==-1?CastleCollision:u.attackTarget< -1?2:1))ResolveAttack(u.id,u.team,u.attackTarget,u.shotDamage,w,u.shotStun);
             if(heat)MechHeatBurst(u.team,end,u.attackTarget);if(storm)ElementalStormBurst(u.team,end,u.attackTarget,u);
             if(w.type=="instant"){AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,u.shotDamage,w,u.shotStun,1);RifleShots++;}
-        } else {var released=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,pepeAim?u.shotDamage*F(Abilities["PAim"],"multiplier",1):u.shotDamage,w,u.shotStun,w.type.StartsWith("artillery")?2:3,u.abilities.Contains("A02J"));released.pepeAim=pepeAim;released.pepeWing=pepeAim&&u.abilities.Contains("PWng");if((Lines[u.kind].unit=="bU03"||Lines[u.kind].unit=="bU04")&&++u.handBolts%(Lines[u.kind].unit=="bU03"?4:3)==0)released.chaosSpell="hand-bolt";if(IsHandStone(Lines[u.kind].unit)){released.chaosSpell="hand-stone";released.donorId=BlackHand.Ammo(Lines[u.kind].unit);}released.mechHeat=heat;released.elementalStorm=storm;released.elementalStormSource=storm?u:null;NorthernBarrage(u,w);NightBarrage(u,w,u.attackTarget);}
+        } else {var released=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,pepeAim?u.shotDamage*F(Abilities["PAim"],"multiplier",1):u.shotDamage,w,u.shotStun,w.type.StartsWith("artillery")?2:3,u.abilities.Contains("A02J"));released.pepeAim=pepeAim;released.pepeWing=pepeAim&&u.abilities.Contains("PWng");if(u.abilities.Contains(NerubParalysis)&&(++u.nerubParalysisShots&1)==0)released.chaosSpell="nerub-paralysis";if((Lines[u.kind].unit=="bU03"||Lines[u.kind].unit=="bU04")&&++u.handBolts%(Lines[u.kind].unit=="bU03"?4:3)==0)released.chaosSpell="hand-bolt";if(IsHandStone(Lines[u.kind].unit)){released.chaosSpell="hand-stone";released.donorId=BlackHand.Ammo(Lines[u.kind].unit);}released.mechHeat=heat;released.elementalStorm=storm;released.elementalStormSource=storm?u:null;NorthernBarrage(u,w);NightBarrage(u,w,u.attackTarget);}
     }
     Shot AddShot(int team,int line,int owner,int target,Vector2 start,Vector2 end,float damage,Weapon w,float stun,int kind,bool incendiary=false) {
         var source=FindUnit(owner);var victim=FindUnit(target);var s=new Shot {id=nextId++,team=team,line=line,sourceId=owner,target=target,start=start,end=end,damage=damage,weapon=w,stun=stun,kind=kind,arc=w.arc,incendiary=incendiary,homing=w.homing&&!w.type.StartsWith("artillery"),duration=kind==1?.14f:w.speed<=0?.05f:Mathf.Max(.1f,Vector2.Distance(start,end)/w.speed),hit=kind==1,startHeight=(source==null?3:Height(source)+((Lines[source.kind].unit??"").StartsWith("cU",StringComparison.Ordinal)?2.7f:1.4f)),endHeight=victim==null?4:Height(victim)+.8f};Shots.Add(s);BattleAudio.For(this)?.LocalMissile(s,false);if(kind==2)ShellsFired++;return s;
@@ -202,6 +211,8 @@ public sealed partial class HumanMatch {
             Weapon w=shot.weapon??Lines[shot.line==0?2:shot.line].weapons.FirstOrDefault();if(w==null)continue;
             if(BlackHandImpact(shot))continue;
             bool artillery=w.type.StartsWith("artillery");var victim=FindUnit(shot.target);if(ImpactFinalShot(shot)||ImpactElvenShot(shot)||ImpactElementalShot(shot)||ImpactMechShot(shot)||ImpactNorthernShot(shot))continue;if(shot.elementalStorm)ElementalStormBurst(shot.team,shot.end,shot.target,shot.elementalStormSource);if(shot.chaosSpell=="elemental_miss")continue;if(shot.mechHeat)MechHeatBurst(shot.team,shot.end,shot.target);if(shot.chaosSpell=="twins_blast"){ImpactChaosBlast(shot);continue;}if(shot.chaosSpell=="hell_fist"){ImpactChaosFist(shot);continue;}
+            if(victim!=null&&!w.air&&(Lines[shot.line].unit is "nN07" or "nN08" or "nN0D" or NerubSiegeUnit)
+                &&Flying(victim))continue;
             if(shot.stolenEffect!=null){ImpactOrcSteal(shot,victim);continue;}
             if(shot.kind==7){ImpactOrcAcid(shot);continue;}
             if(!string.IsNullOrEmpty(shot.effectId)){if(victim!=null&&((shot.effectId=="A0AR"||shot.effectId=="A0AS")?NatureDebuffTarget(shot.team,victim,shot.effectId,Abilities[shot.effectId]):OrcNetTarget(shot.team,victim))){ApplyEffect(victim,shot.effectId,shot.team);OrcNetHits++;PulseAt(victim.position,1.5f,Color.cyan,"Сеть");}continue;}
@@ -220,7 +231,13 @@ public sealed partial class HumanMatch {
             float structureBefore=pepeShell?(shot.target==-1?CastleHp[EnemySide(shot.team)]:directHut?.hp??0):0;
             float victimBefore=pepeShell?victim?.hp??0:0;
             HandBolt(shot);
+            bool paralytic=shot.chaosSpell=="nerub-paralysis";
+            float beforeParalytic=paralytic?victim?.hp??0:0;
+            var corroded=!artillery&&shot.target < -1&&Lines[shot.line].unit==NerubSiegeUnit?FindHut(shot.target):null;
+            float beforeCorrosion=corroded?.hp??0;
             if(!artillery&&TargetAlive(shot.target))ResolveAttack(shot.sourceId,shot.team,shot.target,shot.damage,w,shot.stun,!shot.nightSecondary,HandFighter(Lines[shot.line]),shot.pepeWing,shot.pepeAim);
+            if(paralytic&&victim!=null&&victim.hp<beforeParalytic)NerubParalyze(victim,shot.team);
+            if(corroded!=null&&corroded.hp>0&&corroded.hp<beforeCorrosion)StartNerubCorrosion(corroded,shot.team,shot.sourceId);
             if(hydraVenom)ExpertHydraImpact(shot,victim,healthBefore);
             if(raven&&victim.hp<healthBefore&&HandTarget(victim,shot.team)){
                 HandEffect(victim,shot.team,"BHSl",3);
@@ -242,7 +259,7 @@ public sealed partial class HumanMatch {
     }
     float Splash(Weapon w,float distance)=>distance<=w.full?1:distance<=w.half?w.halfFactor:distance<=w.quarter?w.quarterFactor:0;
     public float DamageUnit(Unit victim,float amount,int team,string attack="magic",bool spell=true,bool execute=false,Unit killer=null,bool suppressUndead=false,bool ignoreArmor=false,float minimumHp=0,bool suppressElemental=false,string attackTable=null,bool bypassResistance=false,bool pandaDebt=false,bool directWeapon=false) {
-        if(victim==null||victim.hp<=0||amount<=0||CorruptedAirborne(victim))return 0;InvalidateArmyCounts035();Ensure(victim);
+        if(victim==null||victim.hp<=0||victim.nerubSwallowed||amount<=0||CorruptedAirborne(victim))return 0;InvalidateArmyCounts035();Ensure(victim);
         if(team!=victim.team&&SameSide(team,victim.team))return 0;
         if(!execute&&team==1)amount*=BossDamageScale(killer);
         if(!execute&&IsHordeWarchief(victim)&&(spell||attack=="magic"||attack=="spells"))return 0;

@@ -4,6 +4,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
     internal bool DemonicTwinSkin {get;set;}
+    internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
     public bool SetEffectTint(Color? tint){
@@ -42,6 +43,8 @@ public sealed class PcModel : MonoBehaviour {
     }
     void OnDestroy(){if(soulHalo)Destroy(soulHalo);}
     void Awake() {
+        if(raw==HumanMatch.NerubSiegeUnit&&animatedRoot)
+            AcidMuzzle=animatedRoot.transform.Find("Siege Crawler rig/Hull/AcidMuzzle");
         float rosterScale=RosterScale(raw);
         if(rosterScale!=1f){transform.localScale*=rosterScale;godotHeight*=rosterScale;}
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;

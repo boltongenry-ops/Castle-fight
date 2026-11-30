@@ -100,6 +100,7 @@ public sealed partial class PcGame {
                 BattleAudio.For(match)?.Missile((string)row["path"],3,false,new Vector2(soundPoint.x,-soundPoint.z));
                 if(row["origin"] is JArray origin&&origin.Count==3){track.born=Mathf.Min(stamp,(float?)row["born"]??stamp);track.motion.Push(NetworkProjectilePoint(origin,relativeHeight),rotation,track.born);}
             }
+            track.poisonArt=(string)row["poison_art"];
             track.retire=float.PositiveInfinity;float sampleTime=stamp;
             if(row["impact_age"] is JValue impactAge && (impactAge.Type==JTokenType.Float || impactAge.Type==JTokenType.Integer)){
                 sampleTime=(float)row["born"]+(float)row["impact_age"];

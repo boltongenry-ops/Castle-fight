@@ -34,20 +34,31 @@ public sealed partial class HumanMatch {
     }
     JObject NerubStatus(Unit target,JObject cfg,int side){
         if(NerubNets.Contains((string)cfg["id"]))NerubMark(target,side,new[]{"AUW2","AUMW"}.Contains((string)cfg["id"])?12:8);
-        if(side>=0&&side<2&&side!=target.team&&TeamNerubian[side]&&Aspects[side]==1&&F(cfg,"dps")>0&&F(cfg,"slow")>0&&(bool?)cfg["aspect_poison"]!=true){cfg=(JObject)cfg.DeepClone();cfg["dps"]=F(cfg,"dps")*1.25f;cfg["aspect_poison"]=true;cfg["aspect_hops"]=0;}
+        bool damagePoison=F(cfg,"dps")>0&&F(cfg,"slow")>0;
+        if(ValidOwner(side)&&!SameSide(side,target.team)&&TeamNerubian[side]&&Aspects[side]==1&&
+            (damagePoison||(string)cfg["id"]==NerubSlowAttacks)&&(bool?)cfg["aspect_poison"]!=true){
+            cfg=(JObject)cfg.DeepClone();
+            if(damagePoison)cfg["dps"]=F(cfg,"dps")*NerubToxinDamage;
+            cfg["aspect_poison"]=true;
+            cfg["aspect_hops"]=0;
+        }
         return cfg;
     }
+    bool NerubQueenAspect(int owner)=>TeamNerubian[owner]&&Aspects[owner]==0;
     void NerubMark(Unit target,int side,float power){if(!FinalFighter(target)||target.team==side)return;ApplyEffectData(target,new JObject{["id"]="ANMK",["name"]="Добыча роя",["kind"]="debuff",["duration"]=4,["power"]=0,["hunt_bonus"]=power,["stack_strength"]=power,["stack_group"]="nerub_hunt"},side);}
     public int NerubBroodCount(int side)=>Units.Count(u=>u.hp>0&&u.team==side&&Lines[u.kind].unit=="nN04")+NerubBirths.Count(b=>b.team==side);
-    Unit NerubFront(int side)=>Units.Where(u=>u.hp>0&&u.team==side&&!Hidden(u)&&!Invulnerable(u)&&!Flying(u)&&Lines[u.kind].unit!="nN04").OrderByDescending(u=>u.position.x*(side==0?1:-1)).FirstOrDefault();
+    internal bool NerubBroodHasFront(int side)=>NerubFront(side)!=null;
+    Unit NerubFront(int side)=>Units.Where(u=>u.hp>0&&u.team==side&&!Hidden(u)&&!Invulnerable(u)&&!Flying(u)&&Lines[u.kind].unit!="nN04").OrderByDescending(u=>u.position.x*(SideOf(side)==0?1:-1)).FirstOrDefault();
     void QueueNerub(int side,Vector2 point,float life){if(NerubBroodCount(side)<NerubBroodLimit)NerubBirths.Add(new NerubBirth{team=side,point=point,life=life});}
-    public void FlushFinalBirths(){using(var snapshot035_1=SimulationBuffers035.Take(NerubBirths))foreach(var birth in snapshot035_1){NerubBirths.Remove(birth);int kind=Array.FindIndex(Lines,l=>l.unit=="nN04");if(kind<0)continue;var u=Spawn(birth.team,kind,birth.point);u.summoned=true;u.spellBorn=true;u.noBounty=true;u.summonLeft=birth.life;u.noCorpse=true;if(TeamNerubian[u.team]&&Aspects[u.team]==0){u.maxHp*=1.2f;u.hp=u.maxHp;u.summonLeft*=1.25f;}u.onRoad=true;NerubSpawned++;}}
+    public void FlushFinalBirths(){using(var snapshot035_1=SimulationBuffers035.Take(NerubBirths))foreach(var birth in snapshot035_1){NerubBirths.Remove(birth);int kind=Array.FindIndex(Lines,l=>l.unit=="nN04");if(kind<0)continue;var u=Spawn(birth.team,kind,birth.point);u.summoned=true;u.spellBorn=true;u.noBounty=true;u.summonLeft=birth.life;u.noCorpse=true;if(NerubQueenAspect(u.team)){u.maxHp*=NerubQueenHealth;u.hp=u.maxHp;u.summonLeft*=NerubQueenLifetime;}u.onRoad=true;NerubSpawned++;}}
     Unit[] FinalTargets(int side,Vector2 point,JToken cfg,bool ally,bool global)=>(global?Units:RadiusUnits035(point,F(cfg,"range"))).Where(u=>(global||Vector2.Distance(point,u.position)<=F(cfg,"range"))&&FinalFighter(u)&&Valid(u,side,cfg,ally)).OrderBy(u=>(u.position-point).sqrMagnitude).ToArray();
     bool CastNerub(int side,Vector2 point,JToken cfg,Unit source=null,Hut building=null,Unit suggested=null,bool preview=false){
         string kind=(string)cfg["kind"];var allies=kind=="nerub_cocoon"||kind=="nerub_command"?FinalTargets(side,point,cfg,true,building!=null):Array.Empty<Unit>();
         if(kind=="nerub_brood"){
-            var front=NerubFront(side);int count=Mathf.Min((int)F(cfg,"count"),NerubBroodLimit-NerubBroodCount(side));if(front==null||count<=0)return false;if(preview)return true;
-            for(int i=0;i<count;i++)QueueNerub(side,front.position+new Vector2(side==0?-1:1,(i-1)*-.8f),F(cfg,"duration"));
+            var front=NerubFront(side);
+            int count=Mathf.Min((int)F(cfg,"count")+(building!=null&&NerubQueenAspect(side)?1:0),NerubBroodLimit-NerubBroodCount(side));
+            if(front==null||count<=0)return false;if(preview)return true;
+            for(int i=0;i<count;i++)QueueNerub(side,front.position+new Vector2(SideOf(side)==0?-1:1,(i-(count-1)*.5f)*-.8f),F(cfg,"duration"));
         }else if(kind=="nerub_cocoon"){
             var target=allies.Where(u=>u.hp<u.maxHp&&!u.effects.Any(e=>e.left>0&&e.group=="nerub_cocoon")).OrderBy(u=>Lines[u.kind].unit=="nN04"?1:0).ThenBy(u=>u.hp/u.maxHp).FirstOrDefault();if(target==null)return false;if(preview)return true;
             if((bool?)cfg["cleanse"]==true){var bad=target.effects.FirstOrDefault(e=>e.sourceTeam!=target.team&&(bool?)e.config?["undispellable"]!=true&&(F(e.config,"dps")>0||F(e.config,"slow")>0||F(e.config,"speed")<0));if(bad!=null)target.effects.Remove(bad);}
@@ -61,7 +72,30 @@ public sealed partial class HumanMatch {
             var targets=FinalTargets(side,point,cfg,false,false);if(targets.Length==0)return false;if(preview)return true;var center=targets.Contains(suggested)?suggested:targets[0];foreach(var u in targets.Where(u=>Vector2.Distance(u.position,center.position)<=F(cfg,"area")).Take(3)){DamageUnit(u,F(cfg,"power"),side);if(u.hp>0)ApplyEffectData(u,new JObject{["id"]="ANFR",["name"]="Разлом хитина",["kind"]="debuff",["duration"]=1,["hero_duration"]=.5f,["root"]=true},side);}
         }else if(kind=="nerub_acid"||kind=="nerub_plague"){
             var targets=FinalTargets(side,point,cfg,false,true).Where(u=>!u.effects.Any(e=>e.left>0&&e.id==(string)cfg["id"])&&(kind!="nerub_plague"||!u.summoned&&!ElementalIllusion(u))).ToArray();if(targets.Length==0)return false;if(preview)return true;
-            int plagueCast=kind=="nerub_plague"?nextId++:0;if(plagueCast!=0){PruneNerubPlague();nerubPlagueBudgets[plagueCast]=new NerubPlagueBudget{until=Elapsed+F(cfg,"duration")+1};}var center=targets[RadiusDensity035.Densest(targets,F(cfg,"area"),SimulationState035.Get(this).reference)];foreach(var u in targets.Where(u=>Vector2.Distance(u.position,center.position)<=F(cfg,"area")).Take((int)F(cfg,"count"))){var status=(JObject)cfg.DeepClone();status["kind"]="debuff";status["power"]=0;if(plagueCast!=0)status["nerub_plague_cast"]=plagueCast;if(kind=="nerub_acid"){DamageUnit(u,F(cfg,"power"),side);status["death_spawn"]="";}if(u.hp>0){ApplyEffectData(u,status,side);NerubMark(u,side,8);}}
+            float area=F(cfg,"area");
+            bool plague=kind=="nerub_plague";
+            int plagueCast=plague?nextId++:0;
+            if(plague){
+                PruneNerubPlague();
+                nerubPlagueBudgets[plagueCast]=new NerubPlagueBudget{until=Elapsed+F(cfg,"duration")+1};
+            }
+            var center=targets[RadiusDensity035.Densest(targets,area,SimulationState035.Get(this).reference)];
+            PulseAt(center.position,area,plague?new Color(.52f,1,.35f):new Color(.82f,1,.26f),
+                "",plague?2.5f:1.1f,"nerub-area");
+            foreach(var u in targets.Where(u=>(u.position-center.position).sqrMagnitude<=area*area).Take((int)F(cfg,"count"))){
+                var status=(JObject)cfg.DeepClone();
+                status["kind"]="debuff";
+                status["power"]=0;
+                if(plague)status["nerub_plague_cast"]=plagueCast;
+                else{
+                    DamageUnit(u,F(cfg,"power"),side);
+                    status["death_spawn"]="";
+                }
+                if(u.hp>0){
+                    ApplyEffectData(u,status,side);
+                    NerubMark(u,side,8);
+                }
+            }
         }else return false;
         NerubCasts++;PulseAt(point,1.5f,Color.green,"",1,"final:"+(string)cfg["id"]+":effect");return true;
     }
@@ -87,16 +121,46 @@ public sealed partial class HumanMatch {
         int side=source?.team??tower.team;var ids=source!=null?source.abilities: new HashSet<string>(Lines[tower.kind].abilities);
         foreach(string id in ids){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(kind=="poison"&&tower!=null&&Valid(target,side,cfg,false))ApplyEffect(target,id,side,tower.id);
             else if(kind=="nerub_hunt"&&target.hp>0)NerubMark(target,side,F(cfg,"power"));
-            else if(kind=="nerub_ambush"&&source!=null&&(Rooted(target)||target.effects.Any(e=>e.id=="ANMK"&&e.sourceTeam==side&&e.left>0))&&Elapsed>=source.nerubAmbushAfter){source.nerubAmbushAfter=Elapsed+8;DamageUnit(target,F(cfg,"power"),side,"normal",false,false,source);ApplyEffectData(source,new JObject{["id"]="ANHB",["name"]="Охотничий азарт",["kind"]="buff",["duration"]=3,["haste"]=.25f,["speed"]=.15f,["stack_group"]="nerub_hunter"},side);}
-            else if(kind=="nerub_scatter"&&source!=null){var poison=Abilities[(string)cfg["poison"]];source.nerubScatterHits=(source.nerubScatterHits+1)%3;if(source.nerubScatterHits!=0)continue;foreach(var u in Units.Where(u=>u!=target&&Valid(u,side,poison,false)&&Vector2.Distance(u.position,target.position)<=5).OrderBy(u=>(u.position-target.position).sqrMagnitude).Take((int)F(cfg,"count")))ApplyEffect(u,(string)cfg["poison"],side,source.id);NerubScatters++;}}
+            else if(kind=="nerub_ambush"&&source!=null&&Elapsed>=source.nerubAmbushAfter){
+                source.nerubAmbushAfter=Elapsed+8;
+                if(target.hp>0)DamageUnit(target,F(cfg,"power"),side,"normal",false,false,source);
+                ApplyEffectData(source,new JObject{["id"]=NerubAmbushArmor,["name"]="Панцирь засады",
+                    ["kind"]="buff",["duration"]=F(cfg,"guard_duration"),["armor"]=F(cfg,"guard_armor")},side);
+                PulseAt(target.position,1,Color.magenta,"Засада",.5f,"nerub-strike",target.id);
+            }
+            else if(id==NerubSlowAttacks&&target.hp>0&&Valid(target,side,cfg,false))
+                ApplyEffect(target,id,side,source.id);
+            else if(id==NerubDevour&&source!=null&&source.hp>0)
+                TryNerubDevour(source,target);
+            else if(kind=="nerub_scatter"&&source!=null){
+                var poison=Abilities[(string)cfg["poison"]];
+                source.nerubScatterHits=(source.nerubScatterHits+1)%3;
+                if(source.nerubScatterHits!=0)continue;
+                foreach(var u in RadiusUnits035(target.position,5).Where(u=>u!=target&&!Flying(u)&&Valid(u,side,poison,false)
+                    &&(u.position-target.position).sqrMagnitude<=25).OrderBy(u=>(u.position-target.position).sqrMagnitude).Take((int)F(cfg,"count")))
+                    ApplyEffect(u,(string)cfg["poison"],side,source.id);
+                NerubScatters++;
+            }}
         // Hunt is a non-recursive weapon multiplier resolved before mitigation.
     }
     void NerubDied(Unit dead){
         foreach(var e in dead.effects.Where(e=>e.id=="AUPs").ToArray())NerubPlagueDeath(dead,e);
         foreach(var e in dead.effects.Where(e=>(string)e.config?["death_spawn"]=="nN04"&&e.id!="AUPs"))for(int i=0;i<(int)F(e.config,"death_spawn_count",F(e.config,"count",1));i++)QueueNerub(e.sourceTeam,dead.position+Vector2.right*i*.6f,F(e.config,"death_spawn_life"));
         foreach(string id in dead.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]=="split"&&(string)cfg["summon"]=="nN04")for(int i=0;i<(int)F(cfg,"count");i++)QueueNerub(dead.team,dead.position+new Vector2(Mathf.Cos(i*Mathf.PI*2/F(cfg,"count")),Mathf.Sin(i*Mathf.PI*2/F(cfg,"count")))*.8f,F(cfg,"summon_life"));}
-        foreach(var e in dead.effects.Where(e=>e.left>0&&(bool?)e.config?["aspect_poison"]==true&&F(e.config,"aspect_hops")<2)){
-            var next=Units.Where(u=>FinalFighter(u)&&u.team!=e.sourceTeam&&u.spellResist<1&&!u.effects.Any(s=>s.id==e.id&&s.left>0)&&Vector2.Distance(u.position,dead.position)<=200f/30).OrderBy(u=>(u.position-dead.position).sqrMagnitude).FirstOrDefault();if(next==null)continue;var cfg=(JObject)e.config.DeepClone();cfg["duration"]=cfg["hero_duration"]=e.left;cfg["aspect_hops"]=F(cfg,"aspect_hops")+1;ApplyEffectData(next,cfg,e.sourceTeam);NerubTransfers++;
+        foreach(var e in dead.effects){
+            if(e.left<=0||(bool?)e.config?["aspect_poison"]!=true||F(e.config,"aspect_hops")>=2)continue;
+            var next=RadiusUnits035(dead.position,NerubToxinRadius).Where(u=>FinalFighter(u)&&Valid(u,e.sourceTeam,e.config,false)
+                &&(u.position-dead.position).sqrMagnitude<=NerubToxinRadius*NerubToxinRadius
+                &&!u.effects.Any(s=>s.id==e.id&&s.left>0))
+                .OrderBy(u=>(u.position-dead.position).sqrMagnitude).ThenBy(u=>u.id).FirstOrDefault();
+            if(next==null)continue;
+            var cfg=(JObject)e.config.DeepClone();
+            cfg["duration"]=cfg["hero_duration"]=e.left;
+            cfg["aspect_hops"]=F(cfg,"aspect_hops")+1;
+            ApplyEffectData(next,cfg,e.sourceTeam);
+            NerubTransfers++;
+            string art=e.id==NerubSlowAttacks?"nerub-turquoise":"nerub-emerald";
+            PulseAt(next.position,1.35f,Color.green,"Нейротоксин",.75f,art,next.id);
         }
     }
     void TickNerubQueen(float step){PruneNerubPlague();}

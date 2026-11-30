@@ -138,7 +138,7 @@ public sealed partial class PcGame {
             if(!ShowPulse036(p)||Art036.rendered.Contains(p.id)||options.hdTextures&&((reforgedFxLoaded&&reforgedFx.ContainsKey(PulseFx(p)??""))||p.fx=="wisp")){if(humanEffects.TryGetValue(p.id,out var hidden))hidden.gameObject.SetActive(false);continue;}
             if(humanEffects.TryGetValue(p.id,out var restored))restored.gameObject.SetActive(true);
             if(!humanEffects.TryGetValue(p.id,out var line)){line=new GameObject("Human spell "+p.text).AddComponent<LineRenderer>();line.transform.SetParent(visuals.transform);line.sharedMaterial=impactMaterial;line.positionCount=49;line.useWorldSpace=true;line.startWidth=line.endWidth=.09f;humanEffects[p.id]=line;}
-            float radius=p.radius*Mathf.Lerp(.3f,1,Mathf.Clamp01(p.age/p.duration));
+            float radius=p.fx=="nerub-area"?p.radius:p.radius*Mathf.Lerp(.3f,1,Mathf.Clamp01(p.age/p.duration));
             for(int i=0;i<49;i++){float angle=i*Mathf.PI*2/48;line.SetPosition(i,World(p.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*radius)+Vector3.up*.3f);}
             var color=p.color;color.a*=1-Mathf.Clamp01(p.age/p.duration);var block=new MaterialPropertyBlock();block.SetColor("_Color",color);line.SetPropertyBlock(block);
         }
@@ -147,7 +147,7 @@ public sealed partial class PcGame {
     void ClearHumanEffects(){ClearGroupSelection();humanEffects.Clear();netViews.Clear();netSizes.Clear();reforgedNets.Clear();reforgedAirNets.Clear();wispBursts.Clear();orcDecorModels.Clear();orcDecorAnchors.Clear();effectAnchors.Clear();rangeRing=null;selectedHut=selectedUnit=-1;targetedSpell=null;showRange=false;}
     Texture2D Extra(string name){int i=Array.IndexOf(extraCommandIds,name);return i>=0?HdIcon(extraCommandIcons[i]):CommandIcon(8);}
     // Native A03Y has an empty aart; share the original Bfro frost-attack icon.
-    Texture2D AbilityArt(string id){if(id is HumanMatch.CentaurSeniorHarpoon or HumanMatch.CentaurSeniorNet)id="CT03";if(id==PepeRules.DeathSlime)return PepeContent.FighterIcon("PLea");if(id=="CTCR")id="CT01";if(id=="PBel")id="PBll";if(id==HumanMatch.WinterQueenFreeze)id="A0AK";if(id==HumanMatch.WinterQueenStorm)id="A080";if(HumanMatch.IsUndeadPlagueAura(id))id="A05R";var clan=BlackHandUi.Ability(id);if(clan)return clan;var hd=HdModels.Icon(ReforgedModelPack.IconAddress("Ability-"+id));if(hd)return hd;var ultimateArt=UltimateAbility034(id);if(ultimateArt)return HdIcon(ultimateArt);if(id=="ANDB")return ContentResources.Load<Texture2D>("CombatType/attack-piercing");if(id=="A064")id="A03C";if(id=="A03Y")id="A03C";foreach(var pack in new[]{pepePack,centaurPack,ultimatePack,nerubianPack,pandarenPack,elvenPack,nightPack,elementalPack,corruptedPack,undeadPack,mechPack,northernPack,chaosPack,naturePack,nagaPack,orcPack}){if(!pack)continue;int index=Array.IndexOf(pack.abilityIds,id);if(index>=0&&pack.abilityIcons[index])return HdIcon(pack.abilityIcons[index]);}int i=Array.IndexOf(abilityIds,id);return i>=0?HdIcon(abilityIcons[i]):null;}
+    Texture2D AbilityArt(string id){var nerub=NerubAbilityIcon(id);if(nerub)return nerub;if(id is HumanMatch.NerubLongVenom or HumanMatch.NerubSlowAttacks)id=id==HumanMatch.NerubLongVenom?"AUN5":"AUN7";if(id==HumanMatch.NerubParalysis)id="AUW2";if(id==HumanMatch.NerubCorrosion)id="AUAc";if(id==HumanMatch.NerubDevour)id="AUS2";if(id is HumanMatch.CentaurSeniorHarpoon or HumanMatch.CentaurSeniorNet)id="CT03";if(id==PepeRules.DeathSlime)return PepeContent.FighterIcon("PLea");if(id=="CTCR")id="CT01";if(id=="PBel")id="PBll";if(id==HumanMatch.WinterQueenFreeze)id="A0AK";if(id==HumanMatch.WinterQueenStorm)id="A080";if(HumanMatch.IsUndeadPlagueAura(id))id="A05R";var clan=BlackHandUi.Ability(id);if(clan)return clan;var hd=HdModels.Icon(ReforgedModelPack.IconAddress("Ability-"+id));if(hd)return hd;var ultimateArt=UltimateAbility034(id);if(ultimateArt)return HdIcon(ultimateArt);if(id=="ANDB")return ContentResources.Load<Texture2D>("CombatType/attack-piercing");if(id=="A064")id="A03C";if(id=="A03Y")id="A03C";foreach(var pack in new[]{pepePack,centaurPack,ultimatePack,nerubianPack,pandarenPack,elvenPack,nightPack,elementalPack,corruptedPack,undeadPack,mechPack,northernPack,chaosPack,naturePack,nagaPack,orcPack}){if(!pack)continue;int index=Array.IndexOf(pack.abilityIds,id);if(index>=0&&pack.abilityIcons[index])return HdIcon(pack.abilityIcons[index]);}int i=Array.IndexOf(abilityIds,id);return i>=0?HdIcon(abilityIcons[i]):null;}
     bool ArtButton(string id,Rect r,Texture2D art,string key,string tip,bool selected=false) {
         bool hover=r.Contains(HudPointer)&&GUI.enabled;
         GUI.BeginGroup(r);var local=new Rect(0,0,r.width,r.height);
@@ -261,7 +261,11 @@ public sealed partial class PcGame {
             if(icon)GUI.DrawTexture(rect,icon,ScaleMode.ScaleToFit);
             if(rect.Contains(HudPointer))hudTip="Выпуск: "+l.unitName;
         }
-        GUI.Label(new Rect(504+inset,665,286-inset,22),info,hudSmall);GUI.Label(new Rect(504,690,286,22),"Вложено: "+h.spent+" · Доход: "+h.income.ToString("F2")+" / 10 с",new GUIStyle(hudSmall){fontSize=11});
+        string income=h.nerubCorrosionUntil>match.Elapsed?
+            "Коррозия · ремонт −50% · "+Mathf.CeilToInt(h.nerubCorrosionUntil-match.Elapsed)+" с":
+            "Вложено: "+h.spent+" · Доход: "+h.income.ToString("F2")+" / 10 с";
+        GUI.Label(new Rect(504+inset,665,286-inset,22),info,hudSmall);
+        GUI.Label(new Rect(504,690,286,22),income,new GUIStyle(hudSmall){fontSize=11});
         if(h.paid&&l.Producer){Fill(new Rect(504+inset,686,279-inset,4),new Color(.1f,.1f,.05f));Fill(new Rect(504+inset,686,(279-inset)*Mathf.Clamp01(1-h.spawnLeft/match.Interval(h)),4),new Color(.75f,.6f,.2f));}
         int skill=0;foreach(var id in BuildingCardAbilities(h)){DrawSpellIcon("building.ability."+id,Slot(2+skill%2,skill/2),id,RaceSkillTip(id,match.Abilities[id]),null,h);if(++skill>=4)break;}
         float radius=BuildingDisplayRadius(h);
@@ -281,6 +285,15 @@ public sealed partial class PcGame {
         if(!h.paid)return (match.Builders[h.team].jobs.Contains(h.id)?"Стройка: ":"Стройка прервана: ")+Mathf.CeilToInt(h.buildLeft)+" сек.";
         if(match.FrostDisabled(h)>0)return "Заморожено: "+Mathf.CeilToInt(match.FrostDisabled(h))+" с";if(match.HellDisabled(h)>0)return "Кулак ада: отключено "+Mathf.CeilToInt(match.HellDisabled(h))+" с";if(h.paused)return "Производство остановлено";
         if(l.Producer)return h.spawnLeft<=0&&match.ArmyCount(h.team)>=HumanMatch.ArmyLimit?"Ждёт места в армии ("+match.ArmyCount(h.team)+"/"+HumanMatch.ArmyLimit+")":l.unitName+": "+Mathf.CeilToInt(h.spawnLeft)+" сек.";
+        if(l.building=="hNB1"){
+            int brood=match.NerubBroodCount(h.team);
+            float manaCost=HumanMatch.F(match.Abilities["AUBr"],"mana",20);
+            float regen=HutManaRegen(h);
+            string readiness=brood>=HumanMatch.NerubBroodLimit?"предел":h.mana>=manaCost?
+                (match.NerubBroodHasFront(h.team)?"готов":"ждёт бойца"):
+                regen>0?"зов через "+Mathf.CeilToInt((manaCost-h.mana)/regen)+" с":"зов заряжается";
+            return "Выводок "+brood+" / "+HumanMatch.NerubBroodLimit+" · "+readiness;
+        }
         if(HumanMatch.F(l.buildingStats,"max_mana")>0||new[]{"h05I","h01M","h01W","h01X","h01F","h01E","h047","h048","h03L","h03O","h06J","h05R","h01P","h056","h00A","h04K","h04R"}.Contains(l.building))return "Мана: "+Mathf.FloorToInt(h.mana)+" / "+Mathf.FloorToInt(HumanMatch.F(l.buildingStats,"max_mana"))+" · +"+HutManaRegen(h).ToString("0.##")+" / с";
         if(new[]{"h02R","h02O","h02N","h02A","h02C","h02D"}.Contains(l.building))return BuildingSummary(l.building)+" · мана "+Mathf.FloorToInt(h.mana)+" / "+Mathf.FloorToInt(HumanMatch.F(l.buildingStats,"max_mana"));
         return l.building=="h010"?"Святая сила · мана "+Mathf.FloorToInt(h.mana)+" / 10":BuildingSummary(l.building);

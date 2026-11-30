@@ -94,6 +94,8 @@ public sealed partial class PcGame {
     Texture2D GuideIcon(int kind)=>HdIcon(CatalogBuildingIcon(guideRace,kind,guideAuthority.Lines[kind].building));
     Texture2D GuideUnitIcon(int kind){
         var actor=guideAuthority.Lines[kind].unit;
+        var insect=NerubFighterIcon(actor);
+        if(insect)return insect;
         var icon=HdModels.Icon(ReforgedModelPack.IconAddress("Unit-"+actor));
         if(icon)return icon;
         icon=ContentResources.Load<Texture2D>("NerubianUnitIcon/"+actor);

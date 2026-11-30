@@ -82,6 +82,7 @@ public sealed class PcServerReplica {
             int id=(int?)row["id"]??0;if(id<=0)continue;
             if(recordMotion)RecordActor(id,point,stamp);
             var unit=new HumanMatch.Unit { id=id,team=local,kind=kind,position=point,previous=previous.TryGetValue(id,out var old)?old.position:point,direction=direction,pose=pose,attackSerial=Serial(row),hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),maxMana=Part(row,"m",1),armor=Number(row["armor"]),stun=Number(row["stun"]) };
+            unit.nerubSwallowed=(bool?)row["swallowed"]==true;
             if(row["abilities"] is JArray abilities)foreach(var ability in abilities)if(ability.Type==JTokenType.String)unit.abilities.Add((string)ability);
             if(row["auras"] is JArray auras)foreach(var aura in auras)if(aura.Type==JTokenType.String)unit.auraIds.Add((string)aura);
             if(row["state"] is JObject state){
@@ -116,7 +117,7 @@ public sealed class PcServerReplica {
             int kind=world.Kind((string)row["line_raw"]??"");
             if(kind<0){unknownBuildings++;continue;}int id=(int?)row["id"]??0;if(id<=0)continue;
             Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(HumanMatch.SideOf(local)==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
-            nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row) });
+            nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row),nerubCorrosionUntil=stamp+Number(row["corrosion"]) });
         }
         world.Units.Clear();world.Units.AddRange(nextUnits);world.Huts.Clear();world.Huts.AddRange(nextHuts);
         for(int serverTeam=0;serverTeam<2;serverTeam++) {
@@ -135,7 +136,7 @@ public sealed class PcServerReplica {
             foreach(int id in expiredMotion)actorMotion.Remove(id);
         }
         world.Elapsed=stamp;UnknownUnits=unknownUnits;UnknownBuildings=unknownBuildings;
-        if(owners!=null&&snapshot["pulses"] is JArray pulses){
+        if(snapshot["pulses"] is JArray pulses){
             world.Pulses.Clear();
             foreach(var row in pulses.OfType<JObject>()){
                 var color=row["color"];

@@ -25,6 +25,8 @@ public sealed partial class HumanMatch {
         public bool Producer=>!string.IsNullOrEmpty(unit);
     }
     public sealed class Hut {
+        public float nerubCorrosionUntil,nerubNextCorrosion;
+        public int nerubCorrosionOwner,nerubCorrosionSource;
         public float pepeBreachUntil;
         public float nerubQueenLeft=8;public int pandaFocus=-1,pandaFocusHits;public int id,team,kind,x,y,spent,baseCost,dragonArmorRank;public float buildLeft,spawnLeft,income,hp,maxHp,mana,cooldown,attackPoseLeft,strikeLeft=-1,aimLeft,seaTimer=20;public bool started,paid,paused;
         public Vector2 position,aim;public int attackTarget=-1,attackSerial;public Weapon pendingWeapon;public readonly Dictionary<string,float> spellTimers=new Dictionary<string,float>();
@@ -40,6 +42,9 @@ public sealed partial class HumanMatch {
         public Effect Copy()=>(Effect)MemberwiseClone();
     }
     public sealed class Unit {
+        public bool nerubSwallowed;
+        public int nerubParalysisShots;
+        public float nerubParalysisUntil,nerubDevourAfter;
         public readonly List<PandaDebt> pandaDebts=new List<PandaDebt>();public bool pandaSplit;public int pandaHits,pandaFocus=-1,pandaFocusHits,nerubScatterHits,ultimateTeam=-2,ultimateChoice=-2;public float pandaGuardAfter,pandaRevelryAfter,nerubAmbushAfter,ultimateHealth,ultimateArmor;public readonly float[] nerubHuntAfter=new float[MaximumOwners];
         public float nightStealth,nightFade,nightSpeed,nightBonus,nightQuiet;public bool nightInvisible;public int nightVengeance,nightVengeanceTeam=-1;public bool elementalIllusion,elementalArmed,elementalDetonated,elementalMirrorPending,elementalLavaPending;public int elementalLavaGeneration,elementalLavaHits,elementalStormAttacks;public float elementalMirrorCd,elementalResonanceCd,elementalPoseLeft,auraSpeed,auraSpeedNegative,auraHasteNegative;public string elementalPose;public Weapon[] elementalWeapons;public bool corruptedThrall;public float corruptedCastPause,auraArmorNegative,auraHaste;public bool spellBorn;public float auraVampiric,auraDamageNegative;
         public bool mechEmpowered,mechFuse,mechActiveExplosion;public float mechMineAge;public int mechRepairTarget=-1000000,mechHeatAttacks;
@@ -73,7 +78,8 @@ public sealed partial class HumanMatch {
     public HumanMatch(JObject catalog,int startGold=250,int botDifficulty=1,int playerAspect=-1,int botAspect=-1,JObject botCatalog=null,bool legacyEpochal=false,bool legacyPepe=false,IReadOnlyList<JObject> alliedCatalogs=null) {
         botCatalog??=catalog;
         if(alliedCatalogs!=null&&alliedCatalogs.Count>2)throw new ArgumentOutOfRangeException(nameof(alliedCatalogs));
-        var owners=new[]{catalog,botCatalog}.Concat(alliedCatalogs??Array.Empty<JObject>()).ToArray();
+        var owners=new[]{catalog,botCatalog}.Concat(alliedCatalogs??Array.Empty<JObject>()).Select(ApplyNerubRemake).ToArray();
+        catalog=owners[0];
         OwnerCount=owners.Length;Builders=new Builder[OwnerCount];
         for(int owner=0;owner<OwnerCount;owner++)ConfigureOwner(owner,owners[owner]);
         mechRepairValues=MergeOwnerData(owners,"mechRepairValues");
@@ -344,7 +350,7 @@ public sealed partial class HumanMatch {
                 machine.hp=Mathf.Min(machine.maxHp,machine.hp+healed);
                 if(healed<=0||machine.hp>=machine.maxHp-.001f){b.repairing=false;b.repairUnit=-1;b.goal=b.position;}
             }else if(repair!=null){
-                repair.hp=Mathf.Min(repair.maxHp,repair.hp+WorkerRepairRate*dt);
+                RestoreHutHealth(repair,WorkerRepairRate*dt);
                 if(repair.hp>=repair.maxHp){
                     b.repairing=false;b.repairBuilding=-1;b.goal=b.position;
                 }
@@ -370,11 +376,21 @@ public sealed partial class HumanMatch {
         foreach(var c in Corpses)c.left-=dt;Corpses.RemoveAll(c=>c.left<=0);
         foreach(var p in Pulses)p.age+=dt;Pulses.RemoveAll(p=>p.age>p.duration);
         SimulationPhase035.Mark("economy_builders");TickCentaur(dt);TickInventory(dt);TickHumanJobs(dt);TickNagaJobs(dt);TickNagaWaves(dt);TickNatureJobs(dt);TickChaosJobs(dt);TickNorthern(dt);TickMech(dt);TickUndead(dt);TickCorrupted(dt);TickElemental(dt);TickNight(dt);TickElven(dt);TickFinal(dt);FlushUndeadBirths();TickAspects(dt);if(!PlayerVersusPlayer)TickBotRescue(dt);EnsureUnitIndex033();RebuildElementalLinkCache033();SetBuildingActive033(true);SimulationPhase035.Mark("race_controllers");
-        using(var snapshot035_2=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_2)if(h.paid&&h.hp>0&&!h.paused){var l=Lines[h.kind];h.hp=Mathf.Min(h.maxHp,h.hp+BuildingConfig035(h.kind).hpRegen*dt);h.mana=Mathf.Min(BuildingConfig035(h.kind).maxMana,h.mana+(BuildingManaRegen(h,BuildingConfig035(h.kind).manaRegen)+ElementalManaBonus(h)+(MechPowered(h)?F(Abilities["A09P"]?["fields"],"Hab1"):0))*dt);TickBuilding(h,dt);if(BuildingDisabled(h)>0)continue;if(l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}}
+        using(var snapshot035_2=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_2)if(h.paid&&h.hp>0){
+            TickNerubCorrosion(h);
+            if(h.hp<=0||h.paused)continue;
+            var l=Lines[h.kind];
+            RestoreHutHealth(h,BuildingConfig035(h.kind).hpRegen*dt);
+            h.mana=Mathf.Min(BuildingConfig035(h.kind).maxMana,h.mana+(BuildingManaRegen(h,BuildingConfig035(h.kind).manaRegen)+ElementalManaBonus(h)+(MechPowered(h)?F(Abilities["A09P"]?["fields"],"Hab1"):0))*dt);
+            TickBuilding(h,dt);
+            if(BuildingDisabled(h)>0)continue;
+            if(l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}
+        }
         TickSynchronizedProduction(dt);SetBuildingActive033(false);SimulationPhase035.Mark("buildings_production");
-        foreach(var u in Units){Ensure(u);u.previous=u.position;if(u.hp<=0){u.deadAge+=dt;continue;}if(u.summonLeft>0&&(u.summonLeft-=dt)<=0){u.hp=0;u.deathProcessed=true;u.pose="Death";QueueSealDeathGift(u);continue;}u.cooldown-=dt;u.stun=Mathf.Max(0,u.stun-dt);u.stasisLeft=Mathf.Max(0,u.stasisLeft-dt);u.castPause=Mathf.Max(0,u.castPause-dt);u.attackPoseLeft=Mathf.Max(0,u.attackPoseLeft-dt);TickEffects(u,dt);if(u.hp<=0)continue;u.hp=Mathf.Min(u.maxHp,u.hp+(Lines[u.kind].regen+u.auraRegen+Stat(u,"regen")+(TeamNaga[u.team]&&Aspects[u.team]==0?4:0))*dt);u.mana=Mathf.Min(u.maxMana,u.mana+(u.manaRegen+u.auraMana)*dt);using(var snapshot035_3=SimulationBuffers035.Take(u.spellTimers.Keys))foreach(var id in snapshot035_3)u.spellTimers[id]=Mathf.Max(0,u.spellTimers[id]-dt);}
+        foreach(var u in Units){Ensure(u);u.previous=u.position;if(u.hp<=0){u.deadAge+=dt;continue;}if(u.nerubSwallowed)continue;if(u.summonLeft>0&&(u.summonLeft-=dt)<=0){u.hp=0;u.deathProcessed=true;u.pose="Death";QueueSealDeathGift(u);continue;}u.cooldown-=dt;u.stun=Mathf.Max(0,u.stun-dt);u.stasisLeft=Mathf.Max(0,u.stasisLeft-dt);u.castPause=Mathf.Max(0,u.castPause-dt);u.attackPoseLeft=Mathf.Max(0,u.attackPoseLeft-dt);TickEffects(u,dt);if(u.hp<=0)continue;u.hp=Mathf.Min(u.maxHp,u.hp+(Lines[u.kind].regen+u.auraRegen+Stat(u,"regen")+(TeamNaga[u.team]&&Aspects[u.team]==0?4:0))*dt);u.mana=Mathf.Min(u.maxMana,u.mana+(u.manaRegen+u.auraMana)*dt);using(var snapshot035_3=SimulationBuffers035.Take(u.spellTimers.Keys))foreach(var id in snapshot035_3)u.spellTimers[id]=Mathf.Max(0,u.spellTimers[id]-dt);}
         SimulationPhase035.Mark("unit_statuses");auraAge-=dt;if(auraAge<=0){auraAge=.5f;UpdateAuras();}
         SimulationPhase035.Mark("auras");BlackHandZones(dt);TickShots(dt);SimulationPhase035.Mark("projectiles");BeginUnitBatch033();using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(u.hp>0){TickUnit(u,dt);UnitMoved033(u);}EndUnitBatch033();SimulationPhase035.Mark("unit_decisions_movement");FlushUndeadBirths();FlushFinalBirths();
+        ResolveNerubDevours();
         ResolveSealDeathGifts();
         Units.RemoveAll(u=>u.hp<=0&&u.deadAge>3);Shots.RemoveAll(s=>s.age>s.duration+(s.kind==2||s.kind==3?.35f:0));
         if(CastleHp[1]<=0&&!expertCastleFallen)ExpertFinaleCastleHit(1,0);

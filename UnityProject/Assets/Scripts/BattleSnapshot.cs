@@ -50,6 +50,7 @@ namespace CastleFight {
                     actor["line_raw"]=match.Lines[u.kind].building;
                     if(u.attackPoseLeft>0||u.strikeLeft>=0)actor["attack_target"]=u.attackTarget;
                 }
+                if(u.nerubSwallowed)actor["swallowed"]=true;
                 if(cooperative)actor["damage"]=match.SnapshotWeaponPower(u);
                 units.Add(actor);
             }
@@ -58,6 +59,7 @@ namespace CastleFight {
                     ["paid"]=h.paid,["started"]=h.started,["build_left"]=h.buildLeft,["paused"]=h.paused,
                     ["hp"]=new JArray(h.hp,h.maxHp),["m"]=new JArray(h.mana),
                     ["cost"]=h.baseCost,["spent"]=h.spent,["income"]=h.income,["timer"]=h.spawnLeft,
+                    ["corrosion"]=Mathf.Max(0,h.nerubCorrosionUntil-match.Elapsed),
                     ["armor"]=match.BuildingArmor(h),["a"]=new JArray(h.attackPoseLeft>0?"Attack":"Stand",0,0,h.attackSerial),
                     ["spell_ui"]=Timers(h.spellTimers,HumanMatch.F(match.Lines[h.kind].buildingStats,"mana_regen"))}));
             var snapshot=new JObject{
@@ -79,7 +81,7 @@ namespace CastleFight {
                 ["night_sight"]=new JArray(match.NightZones.Where(z=>HumanMatch.SameSide(z.team,viewer)&&z.age<8).Select(z=>new JObject{["team"]=cooperative?0:viewer,["p"]=Point(z.point)})),
                 ["projectiles"]=new JArray(match.Shots.Where(s=>!s.hit||s.age-s.duration<=.26f).Select(s=>Projectile(match,s,visible)).Where(p=>p!=null&&visible(new Vector2((float)p["p"][0],(float)p["p"][2]))))
             };
-            if(cooperative)snapshot["pulses"]=new JArray(match.Pulses.Where(p=>visible(p.position)).Take(160).Select(p=>new JObject{
+            snapshot["pulses"]=new JArray(match.Pulses.Where(p=>(cooperative||p.fx?.StartsWith("nerub-",StringComparison.Ordinal)==true)&&visible(p.position)).Take(160).Select(p=>new JObject{
                 ["i"]=p.id,["p"]=Point(p.position),["r"]=p.radius,["fx"]=p.fx,["txt"]=p.text,
                 ["age"]=p.age,["duration"]=p.duration,["unit"]=p.visualUnitId,
                 ["color"]=new JArray(p.color.r,p.color.g,p.color.b,p.color.a)
@@ -100,8 +102,11 @@ namespace CastleFight {
             float t=Mathf.Clamp01(shot.age/shot.duration);
             Vector2 p=Vector2.Lerp(shot.start,shot.end,t);
             float height=Mathf.Lerp(shot.startHeight,shot.endHeight,t)+4*shot.arc*t*(1-t);
-            return new JObject{["id"]=shot.id,["path"]=shot.weapon.missile,
+            var row=new JObject{["id"]=shot.id,["path"]=shot.weapon.missile,
                 ["p"]=Point(p,height),["origin"]=visible(shot.start)?Point(shot.start,shot.startHeight):null,["relative_height"]=true,["t"]=HumanMatch.SideOf(shot.team),["impact_age"]=shot.hit?(float?)shot.duration:null,["yaw"]=Yaw(shot.end-shot.start),["born"]=match.Elapsed-shot.age};
+            var poison=match.NerubProjectileArt(shot);
+            if(poison!=null)row["poison_art"]=poison;
+            return row;
         }
     }
 public sealed partial class HumanMatch {

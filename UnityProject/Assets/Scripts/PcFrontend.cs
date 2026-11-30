@@ -169,6 +169,7 @@ public sealed partial class PcGame {
         yield return PrepareWardrobeModel(versusA,generation);
         if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
         if(RaceCanProduceTwins(versusA)||RaceCanProduceTwins(versusB))yield return LoadDemonTwinArt(generation);
+        if(UsesNerubArt(versusA)||UsesNerubArt(versusB))yield return PrepareNerubArt(generation);
         if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
         if(next)StartRound();else NewMatch();
         if(matchRace!=versusA||matchBotRace!=versusB){DisposeVersusArt();versusA=matchRace;versusB=matchBotRace;if(MobileContent.Active)PrepareVersusFallbacks();yield return LoadVersusArt(generation);}
@@ -224,6 +225,7 @@ public sealed partial class PcGame {
         yield return PrepareWardrobeModel(a,generation);
         if(generation!=versusSerial)yield break;
         if(RaceCanProduceTwins(a)||RaceCanProduceTwins(b))yield return LoadDemonTwinArt(generation);
+        if(UsesNerubArt(a)||UsesNerubArt(b))yield return PrepareNerubArt(generation);
         if(generation!=versusSerial)yield break;
         NetworkLoadCore(packet);if(!onlineMatch){CloseVersus();yield break;}
         if(a==PepeContent.Race||b==PepeContent.Race){

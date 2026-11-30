@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
-    sealed class ProjectileTrack {public readonly ProjectileMotion motion=new ProjectileMotion();public float born=float.NegativeInfinity,retire=float.PositiveInfinity;}
+    sealed class ProjectileTrack {public readonly ProjectileMotion motion=new ProjectileMotion();public float born=float.NegativeInfinity,retire=float.PositiveInfinity;public string poisonArt;}
     readonly Dictionary<int,ProjectileTrack> projectileTracks=new Dictionary<int,ProjectileTrack>();
     readonly List<int> retiredProjectiles=new List<int>();
     float projectileLatest,projectileRender,projectileSince;bool projectileClock;

@@ -64,6 +64,10 @@ public sealed partial class PcGame {
     Texture2D AspectIcon(int race,int index) {
         if(race==BlackHand.Race&&index>=0&&index<2)return BlackHandUi.Aspect(index);
         string id=AspectId(race,index);if(string.IsNullOrEmpty(id))return null;
+        if(race==13){
+            var nerub=NerubIcon("Aspect-"+id);
+            if(nerub)return nerub;
+        }
         var hd=HdModels.Icon(ReforgedModelPack.IconAddress("Aspect-"+id));
         if(hd)return hd;
         if(!aspectIconCache.TryGetValue(id,out var texture)){texture=ContentResources.Load<Texture2D>("Aspect-"+id);aspectIconCache[id]=texture;}

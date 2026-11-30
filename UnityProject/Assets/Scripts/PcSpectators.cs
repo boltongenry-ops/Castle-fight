@@ -174,6 +174,10 @@ public sealed partial class PcGame {
             yield return LoadDemonTwinArt(versusSerial);
             if(spectatorId!=id){LeaveSpectator(spectatorState);yield break;}
         }
+        if(UsesNerubArt(a)||UsesNerubArt(b)){
+            yield return PrepareNerubArt(versusSerial);
+            if(spectatorId!=id){LeaveSpectator(spectatorState);yield break;}
+        }
         if((family!=HumanMatch.QuackTrial||expert)&&(a==PepeContent.Race||b==PepeContent.Race)){
             yield return LoadGreatQuackArt(versusSerial);
             if(spectatorId!=id){LeaveSpectator(spectatorState);yield break;}

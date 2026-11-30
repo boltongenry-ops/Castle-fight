@@ -51,6 +51,10 @@ public sealed partial class PcGame {
     Texture2D GroupIcon(HumanMatch.Unit unit)=>GroupIcon(unit.kind,BattleOwnerRace(unit.team));
     Texture2D GroupIcon(int kind,int race){
         string actor=match.Lines[kind].unit;
+        var insect=NerubFighterIcon(actor);
+        if(insect)return insect;
+        if(actor==HumanMatch.NerubSiegeUnit)return CombatIcon(false,"siege");
+        if(actor==HumanMatch.NerubDevourUnit)return ContentResources.Load<Texture2D>("NerubianUnitIcon/nN03");
         var icon=HdModels.Icon(ReforgedModelPack.IconAddress("Unit-"+actor));
         if(icon)return icon;
         var portrait=HdActorIcon(actor);
