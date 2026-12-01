@@ -46,15 +46,15 @@ public partial class PcGame {
     static JObject ChaosSealDefinition()=>new JObject{
         ["id"]=HumanMatch.ChaosSealTrial,["title"]=SealTitle,["opponent"]="Chaos Legions",
         ["summary"]="Огненные гейзеры и Печать, стирающая бойцов.",
-        ["description"]="Гейзеры на дороге обжигают наземных бойцов. Любой боец армии босса при гибели применяет случайный Дар Хаоса по бойцу поблизости. Первое стирание на 2:00, затем каждые 75 секунд. За 8 секунд Печать отмечает тип бойцов, который нанёс больше всего урона за последнюю минуту. Она стирает треть бойцов этого типа с округлением вверх, максимум восемь. На 30% здоровья замок запирают Близнецы. Победите обоих и разрушьте замок.",
-        ["start_gold"]=500,["opponent_start_gold"]=550,["opponent_castle_hp"]=12000,
+        ["description"]="Гейзеры на дороге обжигают наземных бойцов. Каждый пятый убитый боец армии босса вызывает случайный Дар Хаоса по бойцу поблизости. Первое стирание на 2:00, затем каждые 75 секунд. За 8 секунд Печать отмечает тип бойцов, который нанёс больше всего урона за последнюю минуту. Она стирает треть бойцов этого типа с округлением вверх, максимум восемь. На 30% здоровья замок запирают Близнецы. Победите обоих и разрушьте замок.",
+        ["start_gold"]=500,["opponent_start_gold"]=500,["opponent_castle_hp"]=12000,
         ["difficulty"]=2,["reward"]=0,["xp"]=0
     };
 
     static JObject ChaosSealExpertDefinition(){
         var row=ExpertDefinition(ChaosSealDefinition(),"Восемь Даров Хаоса. Пять стражей Печати.",
-            "Обойдите гейзеры и восемь башен «Дар Хаоса». Любой боец армии босса при гибели применяет случайный Дар Хаоса по бойцу поблизости. За 8 секунд Печать объявляет цель, затем стирает всех бойцов выбранного типа по всей карте. На 30% здоровья замок запирают пять демонов. Победите всех стражей и разрушьте замок.");
-        row["opponent_start_gold"]=650;
+            "Обойдите гейзеры и восемь башен «Дар Хаоса». Каждый пятый убитый боец армии босса вызывает случайный Дар Хаоса по бойцу поблизости. За 8 секунд Печать объявляет цель, затем стирает всех бойцов выбранного типа по всей карте. На 30% здоровья замок запирают пять демонов. Победите всех стражей и разрушьте замок.");
+        row["opponent_start_gold"]=500;
         row["opponent_castle_hp"]=15000;
         return row;
     }
@@ -576,8 +576,9 @@ public partial class PcGame {
         string clock=locked?$"{alive}/{total}":TimeSpan.FromSeconds(Mathf.CeilToInt(left)).ToString(@"mm\:ss");
         FitBossText(new Rect(SealHud.xMax-91,y+13,67,32),clock,sealClockStyle,25);
         bool expert=SpectatorSceneReady?HumanMatch.IsExpertTrial(SpectatorChallengeId):match.ExpertTrial;
+        int giftIn=SpectatorSceneReady?(int?)spectatorBoss?["gift_in"]??5:match.SealKillsUntilGift;
         string status=locked?"Замок запечатан · Стражи":target!=null?(expert?"Сотрёт всех · ":"Под Печатью · ")+target:
-            finale?"Замок уязвим · Следующая Печать":"До следующей Печати";
+            $"Дар Хаоса через {giftIn} убийств";
         FitBossText(new Rect(start,y+45,SealHud.xMax-start-24,24),status,small,15);
         var gauge=new Rect(start,y+73,SealHud.xMax-start-27,3);
         Fill(gauge,new Color(.36f,.26f,.26f,.9f));

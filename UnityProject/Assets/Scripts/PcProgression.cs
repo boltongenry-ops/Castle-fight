@@ -39,7 +39,7 @@ public sealed partial class PcGame {
         ExpertDefinition(HordeDefinition(),"После гибели цитадели Юрнеро штурмует ваш замок.",$"Уничтожьте цитадель Орды. Багровый Юрнеро с 5000 HP появится у вашего замка. У него божественная броня и {HumanMatch.YurneroDamage} урона Хаоса за удар. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Юрнеро."),
         ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
         ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.",$"Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP и божественной бронёй. За атаку она выпускает до {HumanMatch.HydraTargets} ядовитых снарядов по разным целям. Каждый наносит {HumanMatch.HydraDamage} урона Хаоса и замедляет цель. Победите гидру, чтобы завершить бой."),
-        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition());
+        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition(),EluneExpertDefinition());
 
     void LoadProgression(){
         var asset=ContentResources.Load<TextAsset>("PcProgression");
@@ -47,7 +47,7 @@ public sealed partial class PcGame {
         var data=JObject.Parse(asset.text);
         ChallengeCatalog034.Extend(data);
         ChallengeCampaign038.Extend(data);
-        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition());
+        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition(),EluneDefinition());
         data["expert"]=ExpertChallengeCatalog();
         var items=(JArray)data["items"];
         items.Add(new JObject{["id"]=MemePackId,["kind"]="stickers",["title"]="Рофлопак · местные легенды",["description"]="4 стикера: наги, гриб, вышки и Терминатор. Для личного чата и сетевого боя.",["cost"]=300});
@@ -184,7 +184,7 @@ public sealed partial class PcGame {
         for(int i=0;i<trials.Length;i++){
             var row=trials[i];
             string id=(string)row["id"];
-            if(!Button("duo.trial."+id,new Rect(65,252+i*44,468,39),(string)row["title"],trial==id))continue;
+            if(!Button("duo.trial."+id,new Rect(65,252+i*39,468,35),(string)row["title"],trial==id))continue;
             if(joined)ConfigureExpertDuo(id,target);else expertDuoTrial=id;
         }
         if(Button("duo.size.2",new Rect(65,578,228,45),"2 игрока · ×2,5",target==2)){
@@ -296,6 +296,7 @@ public sealed partial class PcGame {
         onlineReplica=new PcServerReplica(match,0,OnlineKind,owners);
         onlineMatch=true;onlineStarted=false;onlineDecision=false;
         ResetBattleSocial();
+        if(match.EluneActive)yield return PrepareMoonResources(generation);
         if(match.EternalWinter)yield return PrepareWinterPresentation(generation);
         else if(match.FuneralChoir){yield return PrepareRitualGround(generation,true);yield return PrepareChoirMusic(generation);}
         else{
@@ -317,13 +318,14 @@ public sealed partial class PcGame {
         if(DuoBattle&&!string.IsNullOrEmpty(duoTransition)){
             var stage=new Rect(342,132,596,53);
             AtlasSurface(stage,true);
-            string line=duoTransition=="winter"?"Ледяная королева пробуждается":
+            string line=duoTransition=="elune"?"Луна раскалывается":duoTransition=="elune-queen"?"Последняя охота Следопытки":duoTransition=="winter"?"Ледяная королева пробуждается":
                 duoTransition=="horde"?"Юрнеро выходит на бой":"Великий Квак взывает к ливню";
             FitBossText(new Rect(stage.x+16,stage.y+5,stage.width-32,43),line,heading,23);
         }
         if(match.QuackActive){DrawQuackHud();return;}
         if(match.LastProtocol){DrawProtocolHud();return;}
         if(match.AbyssTrialActive){DrawAbyssHud();return;}
+        if(match.EluneActive){DrawMoonHud();return;}
         if(match.ChaosSealActive){DrawChaosSealHud();return;}
         if(match.CursedHorde){DrawHordeHud();return;}
         if(match.FuneralChoir){DrawChoirHud();return;}

@@ -75,6 +75,10 @@ public sealed partial class PcGame {
                 duoBoss=packet["boss"] as JObject;
                 duoTransition=(string)packet["transition"];
                 match.ApplyDuoBossState(duoBoss,duoTransition);
+                if(match.EluneActive&&moonRemoteTransition!=duoTransition){
+                    moonRemoteTransition=duoTransition;
+                    if(!moonScene&&duoTransition is "elune" or "elune-queen")BeginMoonSplitScene(duoTransition=="elune-queen");
+                }
             }
             onlineTeamOverview=packet["team_overview"] as JArray;onlineIncomeIn=(float?)packet["income_in"];
             if(onlineReplica.UnknownUnits+onlineReplica.UnknownBuildings>0)Debug.LogWarning("CF_NETWORK_UNKNOWN units="+onlineReplica.UnknownUnits+" buildings="+onlineReplica.UnknownBuildings);

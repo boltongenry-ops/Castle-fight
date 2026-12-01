@@ -9,7 +9,7 @@ public sealed partial class HumanMatch {
             int elder=Array.FindIndex(Lines,line=>line.unit=="h030");
             if(elder>=0)kind=elder;
         }
-        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=SideOf(team)==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);StrengthenChaosSealSpawn(u);Spawned++;if(production)ChaosProduced(u);
+        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=SideOf(team)==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);StrengthenChaosSealSpawn(u);StrengthenMoonSpawn(u);CreateMoonGuard(u);Spawned++;if(production)ChaosProduced(u);
         // Godot gameplay.route_through_arch: leave the keep's column before
         // heading to the road. Flying units can cross the footprint directly.
         if(!Flying(u)&&Mathf.Abs(position.x-(SideOf(team)==0?-5120f/30:5120f/30))<320f/30&&Mathf.Abs(position.y)>256f/30){u.leaveCastleLane=true;u.exitWaypoint=new Vector2(SideOf(team)==0?-4736f/30:4736f/30,position.y);}
@@ -37,7 +37,7 @@ public sealed partial class HumanMatch {
     public float Height(Unit u)=>u.natureSpirit?1:Flying(u)?Lines[u.kind].flyHeight:0;
     public float Stat(Unit u,string name) {
         float value=(name=="haste"?ChaosHaste(u):0)+UltimateMod(u,name);double effects035=0;foreach(var e in u.effects)effects035+=name=="armor"?e.armor:name=="damage"?e.WeaponDamageModifier:name=="haste"?e.haste:name=="speed"?e.speed:name=="incoming"?e.incoming:0;value+=(float)effects035;
-        if(name=="armor")value+=u.auraArmor+u.auraArmorNegative+NerubArmorOverlap(u);if(name=="haste")value+=u.auraHaste+u.auraHasteNegative;if(name=="speed")value+=u.auraSpeed+u.auraSpeedNegative;
+        if(name=="armor")value+=u.auraArmor+u.auraArmorNegative+NerubArmorOverlap(u);if(name=="haste")value+=u.auraHaste+u.auraHasteNegative+MoonBandHaste(u);if(name=="speed")value+=u.auraSpeed+u.auraSpeedNegative;
         foreach(var id in AbilityView035.Get(u,Abilities).passives){var c=Ranked(u,id);if((string)c?["kind"]=="self_passive"&&name!="armor")value+=F(c,name);}
         return value;
     }
@@ -182,7 +182,7 @@ public sealed partial class HumanMatch {
     }
     void BeginAttack(Unit u,Weapon weapon,int target) {
         NightOnAttacked(FindUnit(target));u.pendingWeapon=weapon;float haste=AttackSpeed(u);u.cooldown=(u.cooldownOverride>0?u.cooldownOverride:weapon.cooldown)/haste;u.strikeLeft=weapon.point/haste;u.attackTarget=target;u.attackSerial++;u.attackPoseLeft=(weapon.point+weapon.backswing)/haste;
-        u.shotDamage=WeaponPower(u,weapon)+NightOpening(u);u.shotStun=0;bool elvenCritical=u.critChance>0&&Roll()<u.critChance;if(elvenCritical)u.shotDamage*=u.critMultiplier;
+        u.shotDamage=WeaponPower(u,weapon);u.shotDamage+=MoonOpening(u,FindUnit(target),u.shotDamage)+NightOpening(u);u.shotStun=0;bool elvenCritical=u.critChance>0&&Roll()<u.critChance;if(elvenCritical)u.shotDamage*=u.critMultiplier;
         var victim=FindUnit(target);if(victim!=null)foreach(var id in u.abilities){var c=Abilities[id];var p=c?["profile"];if((string)c?["kind"]!="bash"||!(Flying(victim)?((string)p?["targets"]??"").Contains("air"):((string)p?["targets"]??"").Contains("ground")))continue;if(Roll()<F(p,"chance")){u.shotDamage+=F(p,"bonus");u.shotStun=F(p,Lines[victim.kind].armorType=="hero"?"hero_duration":"duration");}}if(elvenCritical&&TeamElven[u.team]&&Aspects[u.team]==1)u.shotDamage*=1.25f;CentaurOpening(u);
     }
     void Release(Unit u) {
@@ -190,7 +190,7 @@ public sealed partial class HumanMatch {
         if(BlackHandRelease(u))return;
         bool pepeAim=PepeAimedShot(u,FindUnit(u.attackTarget));
         if(ChaosFighter(u))u.chaosAttackingUntil=Elapsed+1;Vector2 end=TargetPosition(u.attackTarget,u.team);bool storm=ElementalStormReleased(u,u.attackTarget);bool heat=MechHeatReleased(u,u.attackTarget);float miss=WeaponMissChance(u,w);if(miss>0&&Roll()<miss){if(storm){if(w.type=="normal"||w.type=="instant")ElementalStormBurst(u.team,end,u.attackTarget,u);else{var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="elemental_miss";failed.elementalStorm=true;failed.elementalStormSource=u;}}if(heat){if(w.type=="normal"||w.type=="instant")MechHeatBurst(u.team,end,u.attackTarget);else {var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="mech_miss";failed.mechHeat=true;}}ChaosMisses++;PulseAt(u.position,1,Color.white,"Промах");return;}
-        AbyssWeaponReleased(u,w);
+        QueueMoonEcho(u,w);AbyssWeaponReleased(u,w);
         if(ExpertHydraAttack(u,w))return;
         if(w.type=="normal")BattleAudio.For(this)?.Swing(Lines[u.kind].unit,u.position);
         if(w.type=="normal"||w.type=="instant") {
@@ -209,7 +209,7 @@ public sealed partial class HumanMatch {
             if(shot.chaosSpell=="north_spell:A082"||shot.chaosSpell=="north_spell:A083")shot.duration=.05f;
             if(shot.hit||shot.age<shot.duration)continue;shot.hit=true;BattleAudio.For(this)?.LocalMissile(shot,true);if(shot.kind==2)ShellImpacts++;
             Weapon w=shot.weapon??Lines[shot.line==0?2:shot.line].weapons.FirstOrDefault();if(w==null)continue;
-            if(BlackHandImpact(shot))continue;
+            if(BlackHandImpact(shot)||ImpactMoonEcho(shot))continue;
             bool artillery=w.type.StartsWith("artillery");var victim=FindUnit(shot.target);if(ImpactFinalShot(shot)||ImpactElvenShot(shot)||ImpactElementalShot(shot)||ImpactMechShot(shot)||ImpactNorthernShot(shot))continue;if(shot.elementalStorm)ElementalStormBurst(shot.team,shot.end,shot.target,shot.elementalStormSource);if(shot.chaosSpell=="elemental_miss")continue;if(shot.mechHeat)MechHeatBurst(shot.team,shot.end,shot.target);if(shot.chaosSpell=="twins_blast"){ImpactChaosBlast(shot);continue;}if(shot.chaosSpell=="hell_fist"){ImpactChaosFist(shot);continue;}
             if(victim!=null&&!w.air&&(Lines[shot.line].unit is "nN07" or "nN08" or "nN0D" or NerubSiegeUnit)
                 &&Flying(victim))continue;
@@ -273,6 +273,7 @@ public sealed partial class HumanMatch {
         if(!execute&&!pandaDebt&&TeamMech[victim.team]&&Aspects[victim.team]==0&&MechFighter(victim))amount=Mathf.Min(amount,Mathf.Min(unblockedAmount,Mathf.Max(5,unblockedAmount-12)));
         if(!execute&&!pandaDebt)amount=PepeMitigate(victim,amount,spell,team,attack,directWeapon);
         if(!spell&&!execute&&!pandaDebt&&team!=victim.team)amount=HandIronDamage(victim,amount);
+        if(!execute&&!pandaDebt)amount=AbsorbMoonShield(victim,amount);
         float before=victim.hp;
         if(!pandaDebt&&!suppressUndead&&killer!=null)UndeadAfterDamage(killer,victim,Mathf.Min(before,amount),before);
         if(victim.hp<=0)return before;

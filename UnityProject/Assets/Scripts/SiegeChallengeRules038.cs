@@ -7,8 +7,8 @@ public sealed partial class HumanMatch {
     internal static string ExpertId(string id)=>ExpertPrefix+id;
     internal static bool IsExpertTrial(string id)=>id?.StartsWith(ExpertPrefix,System.StringComparison.Ordinal)==true;
     internal static string EpochalFamily(string id)=>IsExpertTrial(id)?id.Substring(ExpertPrefix.Length):id;
-    internal static bool IsEpochalTrial(string id)=>EpochalFamily(id) is WinterTrial or ChoirTrial or HordeTrial or ProtocolTrial or AbyssTrial or QuackTrial or ChaosSealTrial;
-    internal static bool KeepsLegacyEpochalBalance(string id)=>IsEpochalTrial(id)&&!IsExpertTrial(id)&&EpochalFamily(id)!=ChaosSealTrial;
+    internal static bool IsEpochalTrial(string id)=>EpochalFamily(id) is WinterTrial or ChoirTrial or HordeTrial or ProtocolTrial or AbyssTrial or QuackTrial or ChaosSealTrial or EluneTrial;
+    internal static bool KeepsLegacyEpochalBalance(string id)=>IsEpochalTrial(id)&&!IsExpertTrial(id)&&EpochalFamily(id)!=ChaosSealTrial&&EpochalFamily(id)!=EluneTrial;
     internal bool ExpertTrial=>IsExpertTrial((string)ChallengeRules?["id"]);
     string ChallengeFamily=>EpochalFamily((string)ChallengeRules?["id"]);
 
@@ -38,13 +38,15 @@ public sealed partial class HumanMatch {
             Wood[team]=Mathf.Max(0,team==1?((int?)ChallengeRules["opponent_start_wood"]??commonWood):commonWood);
             if(!ChallengeRescueAllowed)RescueCharges[team]=0;
         }
-        Gold[1]=Mathf.Max(0,F(ChallengeRules,"opponent_start_gold",Gold[1]));
-        PrepareEternalWinter();BeginChoir();BeginCursedHorde();BeginLastProtocol();BeginAbyssTrial();BeginQuackTrial();BeginChaosSeal();
+        if(IsEpochalTrial(ChallengeFamily)){
+            for(int owner=0;owner<OwnerCount;owner++)Gold[owner]=500;
+        }else Gold[1]=Mathf.Max(0,F(ChallengeRules,"opponent_start_gold",Gold[1]));
+        PrepareEternalWinter();BeginChoir();BeginCursedHorde();BeginLastProtocol();BeginAbyssTrial();BeginQuackTrial();BeginChaosSeal();BeginElune();
     }
 
     public float RestoreCastleHealth(int team,float amount){
         team=SideOf(team);
-        if(amount<=0||CastleHp[team]<=0||team==1&&(WinterCastleFrozen||ChoirTomb||ChaosSealLocked))return 0;
+        if(amount<=0||CastleHp[team]<=0||team==1&&(WinterCastleFrozen||ChoirTomb||ChaosSealLocked||EluneCastleLocked||EluneSplitPending))return 0;
         float before=CastleHp[team];
         CastleHp[team]=Mathf.Min(CastleHealthLimit(team),before+amount);
         return Mathf.Max(0,CastleHp[team]-before);
@@ -61,7 +63,7 @@ public sealed partial class HumanMatch {
 
     void ResolveChallengeClock(float dt){
         if(ChallengeRules==null||Finished)return;
-        TickEternalWinter();TickWinterQueenStorm();TickChoir();TickCursedHorde();TickLastProtocol(dt);TickAbyssTide();TickQuackTrial();TickChaosSeal();
+        TickEternalWinter();TickWinterQueenStorm();TickChoir();TickCursedHorde();TickLastProtocol(dt);TickAbyssTide();TickQuackTrial();TickChaosSeal();TickElune(dt);
         float survive=ChallengeSurvivalTime;
         if(survive>0&&Elapsed>=survive){
             Winner=ChallengeFinalConditions()?0:1;

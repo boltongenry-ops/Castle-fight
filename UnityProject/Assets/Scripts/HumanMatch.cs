@@ -366,7 +366,7 @@ public sealed partial class HumanMatch {
     }
     void Bot(){if(!PlayerVersusPlayer)ThinkBot();}
     public void Step(float dt) {
-        if(Finished||dt<=0||QuackRitualPending||WinterAwakeningPending||ExpertEmergencePending)return;AdvanceWinterPhase();SimulationPhase035.Begin();Elapsed+=dt;TickCount++;RebuildMechPowerCache();RebuildIdCache033();incomeAge+=dt;botAge-=dt;
+        if(Finished||dt<=0||QuackRitualPending||WinterAwakeningPending||ExpertEmergencePending||EluneSplitPending||EluneQueenPending)return;AdvanceWinterPhase();SimulationPhase035.Begin();Elapsed+=dt;TickCount++;RebuildMechPowerCache();RebuildIdCache033();incomeAge+=dt;botAge-=dt;
         while(incomeAge>=10){incomeAge-=10;for(int t=0;t<OwnerCount;t++){incomeFraction[t]+=Income(t);int payment=(int)(incomeFraction[t]+.00001f);incomeFraction[t]-=payment;Gold[t]+=payment;}}
         float recovery=NaturalCastleRecovery*dt;
         for(int t=0;t<2;t++)RestoreCastleHealth(t,recovery);
@@ -387,7 +387,7 @@ public sealed partial class HumanMatch {
             if(l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}
         }
         TickSynchronizedProduction(dt);SetBuildingActive033(false);SimulationPhase035.Mark("buildings_production");
-        foreach(var u in Units){Ensure(u);u.previous=u.position;if(u.hp<=0){u.deadAge+=dt;continue;}if(u.nerubSwallowed)continue;if(u.summonLeft>0&&(u.summonLeft-=dt)<=0){u.hp=0;u.deathProcessed=true;u.pose="Death";QueueSealDeathGift(u);continue;}u.cooldown-=dt;u.stun=Mathf.Max(0,u.stun-dt);u.stasisLeft=Mathf.Max(0,u.stasisLeft-dt);u.castPause=Mathf.Max(0,u.castPause-dt);u.attackPoseLeft=Mathf.Max(0,u.attackPoseLeft-dt);TickEffects(u,dt);if(u.hp<=0)continue;u.hp=Mathf.Min(u.maxHp,u.hp+(Lines[u.kind].regen+u.auraRegen+Stat(u,"regen")+(TeamNaga[u.team]&&Aspects[u.team]==0?4:0))*dt);u.mana=Mathf.Min(u.maxMana,u.mana+(u.manaRegen+u.auraMana)*dt);using(var snapshot035_3=SimulationBuffers035.Take(u.spellTimers.Keys))foreach(var id in snapshot035_3)u.spellTimers[id]=Mathf.Max(0,u.spellTimers[id]-dt);}
+        foreach(var u in Units){Ensure(u);u.previous=u.position;if(u.hp<=0){u.deadAge+=dt;continue;}if(u.nerubSwallowed)continue;if(u.summonLeft>0&&(u.summonLeft-=dt)<=0){u.hp=0;u.deathProcessed=true;u.pose="Death";continue;}u.cooldown-=dt;u.stun=Mathf.Max(0,u.stun-dt);u.stasisLeft=Mathf.Max(0,u.stasisLeft-dt);u.castPause=Mathf.Max(0,u.castPause-dt);u.attackPoseLeft=Mathf.Max(0,u.attackPoseLeft-dt);TickEffects(u,dt);if(u.hp<=0)continue;u.hp=Mathf.Min(u.maxHp,u.hp+(Lines[u.kind].regen+u.auraRegen+Stat(u,"regen")+(TeamNaga[u.team]&&Aspects[u.team]==0?4:0))*dt);u.mana=Mathf.Min(u.maxMana,u.mana+(u.manaRegen+u.auraMana)*dt);using(var snapshot035_3=SimulationBuffers035.Take(u.spellTimers.Keys))foreach(var id in snapshot035_3)u.spellTimers[id]=Mathf.Max(0,u.spellTimers[id]-dt);}
         SimulationPhase035.Mark("unit_statuses");auraAge-=dt;if(auraAge<=0){auraAge=.5f;UpdateAuras();}
         SimulationPhase035.Mark("auras");BlackHandZones(dt);TickShots(dt);SimulationPhase035.Mark("projectiles");BeginUnitBatch033();using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(u.hp>0){TickUnit(u,dt);UnitMoved033(u);}EndUnitBatch033();SimulationPhase035.Mark("unit_decisions_movement");FlushUndeadBirths();FlushFinalBirths();
         ResolveNerubDevours();

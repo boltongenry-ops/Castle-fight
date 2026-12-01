@@ -159,6 +159,24 @@ public sealed partial class PepeSkillFx : MonoBehaviour {
         var acid=new Color(.95f,.76f,.16f);
         var darkAcid=new Color(.49f,.47f,.09f);
         switch(id){
+            case "elune:shield":
+                opacity=.32f;
+                for(int band=0;band<3;band++)
+                    Wave(.9f-band*.09f,.25f+band*.42f,.045f,new Color(.65f,.72f,1),phase+age*1.2f+band*1.7f,3.5f);
+                return true;
+            case "elune:roots":
+                opacity=.80f;
+                for(int root=0;root<6;root++){
+                    float a=phase+root*Mathf.PI/3;
+                    Petal(Rad(a)*.9f,Rad(a+.9f)*.52f+Vector3.up*.8f,Rad(a+1.57f)*.065f,
+                        new Color(.17f,.30f,.30f),new Color(.68f,.77f,.96f));
+                }
+                return true;
+            case "elune:warning":
+                opacity=.2f+age*.55f;
+                Wave(.95f,.07f,.018f,new Color(.72f,.67f,1),phase,Mathf.PI*2);
+                Wave(.94f*age,.08f,.016f,new Color(.72f,.67f,1),phase,Mathf.PI*2);
+                return true;
             case "nerub-ambush-armor":
                 opacity=.53f;
                 for(int i=0;i<4;i++){
@@ -326,7 +344,7 @@ public sealed partial class PcGame {
                 DrawPepeWarcraftFx("shield",view.transform.position,age,Mathf.Clamp(height/2.5f,.65f,2.2f));
             }
         }
-        PaintNerubArt(ref batch,alpha);
+        PaintNerubArt(ref batch,alpha);PaintMoonEffects(ref batch);
         if(batch)batch.Finish();
     }
 }

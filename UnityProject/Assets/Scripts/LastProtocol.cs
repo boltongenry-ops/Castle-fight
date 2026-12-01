@@ -109,6 +109,7 @@ public sealed partial class HumanMatch {
     }
 
     void ApplyCastleDamage(int team,float amount){
+        if(MoonCastleHit(team,amount))return;
         if(ChaosSealCastleHit(team,amount))return;
         if(QuackCastleHit(team,amount))return;
         if(WinterCastleHit(team,amount))return;

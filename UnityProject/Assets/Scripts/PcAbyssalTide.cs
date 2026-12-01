@@ -39,7 +39,7 @@ public sealed partial class PcGame {
         ["id"]=HumanMatch.AbyssTrial,["title"]="Дыхание Бездны",["opponent"]="Naga Faction",
         ["summary"]="Затопленная карта, глубинные наги и вылазки у замка.",
         ["description"]="Наги отстраивают базу с нуля. Вода замедляет наземных бойцов на 25% и даёт 10% промаха. Первая вылазка приходит на 6:30. После потери половины HP замка в вылазках появляется гидра.",
-        ["start_gold"]=620,["opponent_castle_hp"]=HumanMatch.AbyssCastleHealth,
+        ["start_gold"]=500,["opponent_castle_hp"]=HumanMatch.AbyssCastleHealth,
         ["difficulty"]=2,["reward"]=0,["xp"]=0
     };
 

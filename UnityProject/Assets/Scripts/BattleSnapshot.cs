@@ -51,6 +51,8 @@ namespace CastleFight {
                     if(u.attackPoseLeft>0||u.strikeLeft>=0)actor["attack_target"]=u.attackTarget;
                 }
                 if(u.nerubSwallowed)actor["swallowed"]=true;
+                if(match.MoonGuards.TryGetValue(u.id,out var guard))actor["moon"]=new JArray(
+                    guard.shield,match.Elapsed-guard.echoAt,guard.echoSerial);
                 if(cooperative)actor["damage"]=match.SnapshotWeaponPower(u);
                 units.Add(actor);
             }
@@ -114,7 +116,15 @@ public sealed partial class HumanMatch {
         if(!NetworkReplica||frame==null)return;
         float left=(float?)frame["left"]??0;
         bool second=(bool?)frame["second"]==true;
-        if(ChaosSealActive){
+        if(EluneActive){
+            EluneShattered=second;
+            EluneSplitPending=(bool?)frame["splitting"]==true;
+            EluneQueenPending=(bool?)frame["queen_pending"]==true;
+            moonNextStorm=Elapsed+left;
+            moonBossSpawned=(bool?)frame["queen_spawned"]==true;
+            moonQueen=FindUnit((int?)frame["queen_id"]??-1);
+        }else if(ChaosSealActive){
+            sealSlainDemons=5-Mathf.Clamp((int?)frame["gift_in"]??5,1,5);
             sealFinale=(bool?)frame["finale"]==true;
             SealMorphAt=(float?)frame["morph_at"]??0;
             SealCastCount=(int?)frame["casts"]??0;
@@ -156,7 +166,10 @@ public sealed partial class HumanMatch {
     }
 
     internal JObject ChallengeBossState(){
-        if(ChaosSealActive)return new JObject{["left"]=SealTimeLeft,["target"]=SealTargetName,["casts"]=SealCastCount,
+        if(EluneActive)return new JObject{["second"]=EluneShattered,["left"]=EluneStormIn,
+            ["splitting"]=EluneSplitPending,["queen_pending"]=EluneQueenPending,["queen_spawned"]=moonBossSpawned,
+            ["queen_id"]=moonQueen?.id??-1};
+        if(ChaosSealActive)return new JObject{["left"]=SealTimeLeft,["target"]=SealTargetName,["casts"]=SealCastCount,["gift_in"]=SealKillsUntilGift,
             ["locked"]=ChaosSealLocked,["finale"]=ChaosSealFinale,["alive"]=SealDemonsAlive,
             ["total"]=SealDemonsTotal,["guards"]=SealGuardIds(),["morph_at"]=SealMorphAt};
         if(EternalWinter)return new JObject{["left"]=WinterChainIn,["second"]=WinterPhaseTwo,

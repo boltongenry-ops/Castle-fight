@@ -12,7 +12,7 @@ public sealed partial class PcGame {
         ["id"]=HumanMatch.HordeTrial,["title"]="Проклятая Орда",["opponent"]="Orcish Horde",
         ["summary"]="Сорвите ритуал эликсира и переживите натиск.",
         ["description"]="Замок Орды: 12 000 HP. С 3:00 шаманы выходят каждые 40 с. Каждый ритуал усиливает до 8 бойцов. Эликсир даёт 12 с ярости и 6 с истощения. При 6 000 HP выходит вождь с иммунитетом к магии. Пока он жив, интервал сокращается до 25 с.",
-        ["start_gold"]=500,["opponent_start_gold"]=700,["opponent_castle_hp"]=HumanMatch.HordeCastleHealth,
+        ["start_gold"]=500,["opponent_start_gold"]=500,["opponent_castle_hp"]=HumanMatch.HordeCastleHealth,
         ["difficulty"]=2,["xp"]=0,["reward"]=0
     };
     static readonly Color HordeAccent=new Color(1,.51f,.29f),HordeTint=new Color(1.55f,.40f,.32f);

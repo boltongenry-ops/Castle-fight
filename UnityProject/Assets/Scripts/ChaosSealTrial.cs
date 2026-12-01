@@ -23,6 +23,8 @@ public sealed partial class HumanMatch {
     int sealKind=-1;
     float nextSeal,nextSealHazard;
     bool sealWarned,sealFinale;
+    int sealSlainDemons;
+    internal int SealKillsUntilGift=>5-sealSlainDemons%5;
 
     internal bool ChaosSealActive{get;private set;}
     internal bool ChaosSealLocked=>sealFinale&&SealDemonsAlive>0;
@@ -177,6 +179,7 @@ public sealed partial class HumanMatch {
     void QueueSealDeathGift(Unit fighter){
         if(!ChaosSealActive||NetworkReplica||fighter.team!=1||Hidden(fighter)||
             Lines[fighter.kind].unit is "YTct" or "n02E")return;
+        if(++sealSlainDemons%5!=0)return;
         sealDeathGifts.Enqueue(fighter.position);
     }
 

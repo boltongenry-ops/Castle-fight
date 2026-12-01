@@ -83,6 +83,9 @@ public sealed class PcServerReplica {
             if(recordMotion)RecordActor(id,point,stamp);
             var unit=new HumanMatch.Unit { id=id,team=local,kind=kind,position=point,previous=previous.TryGetValue(id,out var old)?old.position:point,direction=direction,pose=pose,attackSerial=Serial(row),hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),maxMana=Part(row,"m",1),armor=Number(row["armor"]),stun=Number(row["stun"]) };
             unit.nerubSwallowed=(bool?)row["swallowed"]==true;
+            if(row["moon"] is JArray moon&&moon.Count>=3)
+                world.MoonGuards[unit.id]=new HumanMatch.MoonGuard{shield=(float)moon[0],
+                    echoAt=stamp-(float)moon[1],echoSerial=(int)moon[2]};
             if(row["abilities"] is JArray abilities)foreach(var ability in abilities)if(ability.Type==JTokenType.String)unit.abilities.Add((string)ability);
             if(row["auras"] is JArray auras)foreach(var aura in auras)if(aura.Type==JTokenType.String)unit.auraIds.Add((string)aura);
             if(row["state"] is JObject state){
@@ -118,6 +121,10 @@ public sealed class PcServerReplica {
             if(kind<0){unknownBuildings++;continue;}int id=(int?)row["id"]??0;if(id<=0)continue;
             Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(HumanMatch.SideOf(local)==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
             nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row),nerubCorrosionUntil=stamp+Number(row["corrosion"]) });
+        }
+        if(world.MoonGuards.Count>0){
+            var living=new HashSet<int>(nextUnits.Where(unit=>unit.hp>0).Select(unit=>unit.id));
+            foreach(int id in world.MoonGuards.Keys.Where(id=>!living.Contains(id)).ToArray())world.MoonGuards.Remove(id);
         }
         world.Units.Clear();world.Units.AddRange(nextUnits);world.Huts.Clear();world.Huts.AddRange(nextHuts);
         for(int serverTeam=0;serverTeam<2;serverTeam++) {

@@ -41,6 +41,7 @@ public sealed partial class PcGame {
     int[] ConstructionKinds()=>match.BaseKinds.OrderBy(i=>matchRace==12?match.Lines[i].ultimateSlot:ConstructionRole(match.Lines[i])).ThenBy(i=>i).ToArray();
     int[] ConstructionPageKinds(){var order=ConstructionKinds();int size=order.Length>11?10:11;constructionPage=Mathf.Clamp(constructionPage,0,(order.Length-1)/size);return order.Skip(constructionPage*size).Take(size).ToArray();}
     GameObject CatalogModel(int race,int team,int row,string raw,bool building,bool classic=false){
+        if(race==10&&raw==HumanMatch.EluneQueenLine)row=raceIndices[10]["h03E"];
         if(!building&&UsesNerubArt(race)&&NerubModel(raw) is GameObject nerub&&nerub)return nerub;
         if(race==13&&raw==HumanMatch.NerubSiegeBuilding)
             row=raceIndices[13][building?"hNB1":"hNP2"];

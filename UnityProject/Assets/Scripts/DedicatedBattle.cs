@@ -32,6 +32,7 @@ namespace CastleFight {
             fogEnabled=true;
             var family=HumanMatch.EpochalFamily((string)rules["id"]);
             if(family==HumanMatch.WinterTrial)opponent=HumanMatch.WinterBossCatalog(opponent);
+            if(family==HumanMatch.EluneTrial)opponent=HumanMatch.EluneBossCatalog(opponent,true);
             if(family is HumanMatch.HordeTrial or HumanMatch.AbyssTrial)opponent=HumanMatch.ExpertFinaleCatalog(opponent,family);
             match=new HumanMatch(party[0],(int?)rules["start_gold"]??500,(int?)rules["difficulty"]??2,
                 botCatalog:opponent,alliedCatalogs:party.Skip(1).ToArray());
@@ -50,9 +51,11 @@ namespace CastleFight {
                 return;
             }
             if((fogTime-=seconds)<=0){fogTime=.15f;UpdateSight();}
-            if(cooperative&&(match.WinterAwakeningPending||match.ExpertEmergencePending||match.QuackRitualPending)){
+            if(cooperative&&(match.EluneSplitPending||match.EluneQueenPending||match.WinterAwakeningPending||match.ExpertEmergencePending||match.QuackRitualPending)){
                 transitionTime+=seconds;
-                if(match.WinterAwakeningPending){
+                if(match.EluneSplitPending){if(transitionTime>=HumanMatch.EluneSplitDuration)match.ReleaseMoonSplit();}
+                else if(match.EluneQueenPending){if(transitionTime>=4.5f)match.ReleaseMoonQueen();}
+                else if(match.WinterAwakeningPending){
                     if(match.BeginWinterAwakening())match.FreezeWinterArmy();
                     if(transitionTime>=3)match.ReleaseWinterQueen();
                 }else if(match.ExpertEmergencePending){
@@ -170,7 +173,7 @@ namespace CastleFight {
                 hut=>knownHuts[side].Contains(hut.id),aspects,aspectTime);
             if(cooperative){
                 snapshot["boss"]=match.ChallengeBossState();
-                snapshot["transition"]=match.WinterAwakeningPending?"winter":match.ExpertEmergencePending?"horde":match.QuackRitualPending?"quack":null;
+                snapshot["transition"]=match.EluneSplitPending?"elune":match.EluneQueenPending?"elune-queen":match.WinterAwakeningPending?"winter":match.ExpertEmergencePending?"horde":match.QuackRitualPending?"quack":null;
                 snapshot["boss_scale"]=match.BossScale;
             }
             return snapshot;

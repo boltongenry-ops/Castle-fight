@@ -102,9 +102,10 @@ public sealed partial class PcGame {
         abyssVersus=!online&&ActiveAbyssTrial;
         quackVersus=!online&&ActiveChallengeFamily==HumanMatch.QuackTrial;
         sealVersus=!online&&ActiveChallengeFamily==HumanMatch.ChaosSealTrial;
-        versusWinter=sealVersus||quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
+        moonVersus=!online&&ActiveChallengeFamily==HumanMatch.EluneTrial;
+        versusWinter=moonVersus||sealVersus||quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
         winterVersusFrame=-1;winterVersusReveal=0;
-        if(versusWinter&&!sealVersus&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
+        if(versusWinter&&!moonVersus&&!sealVersus&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
         if(MobileContent.Active){
             MobileContent.Current.VersusLoading=true;
             PrepareVersusFallbacks();
@@ -186,7 +187,11 @@ public sealed partial class PcGame {
             yield return PrepareBossSoundtrack(generation);
             if(generation!=versusSerial)yield break;
         }
-        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive||match.ChaosSealActive){
+        if(match.EluneActive){
+            yield return PrepareMoonResources(generation);
+            if(generation!=versusSerial)yield break;
+        }
+        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive||match.ChaosSealActive||match.EluneActive){
             yield return PrepareBossSoundtrack(generation);
             if(generation!=versusSerial)yield break;
         }
@@ -201,9 +206,10 @@ public sealed partial class PcGame {
             if(protocolIntro)UpdateProtocolIntro(false);
             if(abyssIntro)UpdateAbyssIntro(false);
             if(sealIntro)UpdateChaosSealIntro(false);
+            if(moonScene)UpdateMoonCinematic(false);
             CloseVersus();
             ReleaseWinterArtwork();
-            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||match.QuackActive)StartBossSoundtrack();
+            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||moonScene||match.QuackActive)StartBossSoundtrack();
         }
     }
 

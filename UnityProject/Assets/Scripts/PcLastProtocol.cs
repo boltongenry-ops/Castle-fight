@@ -32,7 +32,7 @@ public sealed partial class PcGame {
         ["id"]=HumanMatch.ProtocolTrial,["title"]="Последний протокол",["opponent"]="Mech Coalition",
         ["summary"]="Минное поле, две электростанции и орудие Терминатора.",
         ["description"]="Мины и зенитки прикрывают две электростанции. Каждая даёт замку 35% защиты. Разрушьте обе и доведите замок до 40% HP. После залпа ворота открываются на 12 с. На 7-й минуте Терминатор выдвинет трон к вашему замку.",
-        ["start_gold"]=600,["opponent_start_gold"]=750,["opponent_castle_hp"]=HumanMatch.ProtocolCastleHealth,
+        ["start_gold"]=500,["opponent_start_gold"]=500,["opponent_castle_hp"]=HumanMatch.ProtocolCastleHealth,
         ["difficulty"]=2,["reward"]=0,["xp"]=0
     };
 
