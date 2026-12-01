@@ -10,7 +10,7 @@ namespace CastleFight {
 public sealed partial class PcGame {
     const string EluneTitle="Последняя ночь Элуны";
     const float EluneIntroDuration=14.5f;
-    static readonly Rect EluneHud=new Rect(218,29,400,104);
+    static readonly Rect EluneHud=new Rect(218,29,432,112);
     bool moonScene,moonSplitScene,moonQueenScene,moonVersus,moonShotReleased,moonLighting;
     float moonSceneAge,moonEclipse;
     float moonNextViewSweep;
@@ -32,7 +32,10 @@ public sealed partial class PcGame {
     readonly HashSet<PcModel> moonStyled=new HashSet<PcModel>();
     Texture2D moonPainting,moonDisk;
     Material moonSurface,moonBlack,moonTrailMaterial;
-    Shader moonUnitShader;
+    Shader moonUnitShader,moonEchoShader,moonDiskShader,moonGroundShader,astralShader;
+    bool lunarShadersBusy;
+    readonly Dictionary<PcModel,Material[][]> astralOriginals=new Dictionary<PcModel,Material[][]>();
+    readonly Dictionary<Material,Material> astralMaterials=new Dictionary<Material,Material>();
     LineRenderer moonArrowTrail,moonCorona,moonCrack;
     readonly LineRenderer[] moonLanes=new LineRenderer[2];
     AudioSource moonAudio;
@@ -51,14 +54,14 @@ public sealed partial class PcGame {
     internal static JObject EluneDefinition()=>new JObject{
         ["id"]=HumanMatch.EluneTrial,["title"]=EluneTitle,["opponent"]="Night Elfs",
         ["summary"]="Затмение, лунные щиты и теневые залпы.",
-        ["description"]="Армия босса имеет +25% здоровья, +15% урона оружия и +2 брони. Эльфы получают лунный щит на 20% здоровья. Через 6 с без урона щит восстанавливается за 8 с. Каждый боец имеет теневое отражение: повтор залпа через 0,35 с наносит 40% урона оружия. Ассасинки сильнее бьют раненых из тени. Полосы лунного света усиливают эльфов, ваших бойцов опутывают корни. На половине здоровья замка луна раскалывается и начинается звездопад. Зоны попаданий видны за 2 секунды.",
-        ["start_gold"]=500,["opponent_start_gold"]=500,["opponent_castle_hp"]=14000,
+        ["description"]="Армия босса имеет +35% здоровья, +20% урона оружия и +3 брони. Эльфы получают лунный щит на 24% здоровья. Через 6 с без урона щит восстанавливается за 8 с. Каждый боец имеет теневое отражение: повтор залпа через 0,35 с наносит 45% урона оружия. Ассасинки сильнее бьют раненых из тени. Полосы лунного света усиливают эльфов, ваших бойцов опутывают корни. На половине здоровья замка луна раскалывается и начинается звездопад. Зоны попаданий видны за 2 секунды.",
+        ["start_gold"]=500,["opponent_start_gold"]=500,["opponent_castle_hp"]=18000,
         ["difficulty"]=2,["reward"]=0,["xp"]=0
     };
     internal static JObject EluneExpertDefinition(){
         var row=ExpertDefinition(EluneDefinition(),"Расколотая луна. Последняя охота Следопытки.",
-            "Армия босса имеет +40% здоровья, +25% урона оружия и +3 брони. Лунные щиты поглощают 26% здоровья, теневые залпы наносят 50% урона. Звездопад чаще и сильнее. После падения замка выходит Следопытка с 6500 HP. Её отражение повторяет залпы. Победите её и разрушьте замок. На Следопытку не действует спасительный взрыв.");
-        row["opponent_castle_hp"]=18000;
+            "Армия босса имеет +50% здоровья, +30% урона оружия и +4 брони. Лунные щиты поглощают 30% здоровья, теневые залпы наносят 55% урона. Звездопад поражает до трёх областей за волну. Следопытка каждые 12 с опутывает троих врагов и вызывает дополнительные удары луны. После падения замка выходит Следопытка с 12000 HP. Её отражение повторяет залпы. Победите её и разрушьте замок. На Следопытку не действует спасительный взрыв.");
+        row["opponent_castle_hp"]=24000;
         return row;
     }
 
@@ -130,6 +133,32 @@ public sealed partial class PcGame {
         }
     }
 
+    static Vector2 MoonSeed(int index){
+        if(index<3){float angle=index*2.094f+.4f;return new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*4.5f;}
+        float a=(index-3)*.69813f+.12f;
+        return new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(11.2f+(index%3)*1.2f);
+    }
+    Mesh MoonFragment(int index){
+        var polygon=Enumerable.Range(0,96).Select(i=>new Vector2(Mathf.Cos(i*Mathf.PI/48),Mathf.Sin(i*Mathf.PI/48))*16).ToList();
+        var seed=MoonSeed(index);
+        for(int j=0;j<12;j++){
+            if(j==index)continue;
+            var other=MoonSeed(j);var axis=other-seed;float bound=(other.sqrMagnitude-seed.sqrMagnitude)*.5f;
+            var cut=new List<Vector2>();
+            for(int i=0;i<polygon.Count;i++){
+                var a=polygon[i];var b=polygon[(i+1)%polygon.Count];float da=Vector2.Dot(a,axis)-bound,db=Vector2.Dot(b,axis)-bound;
+                if(da<=0)cut.Add(a);
+                if((da<0)!=(db<0))cut.Add(Vector2.LerpUnclamped(a,b,da/(da-db)));
+            }
+            polygon=cut;
+        }
+        var mesh=new Mesh{name="Fractured lunar rock "+index};
+        mesh.vertices=polygon.Select(v=>new Vector3(v.x,v.y,0)).ToArray();
+        mesh.uv=polygon.Select(v=>v/32+Vector2.one*.5f).ToArray();
+        mesh.triangles=Enumerable.Range(1,polygon.Count-2).SelectMany(i=>new[]{0,i,i+1}).ToArray();
+        mesh.RecalculateBounds();moonMeshes.Add(mesh);return mesh;
+    }
+
     Mesh MoonSlice(float start,float end){
         var mesh=new Mesh{name="Lunar surface shard"};
         var vertices=new List<Vector3>{Vector3.zero};
@@ -169,20 +198,9 @@ public sealed partial class PcGame {
             if(!moonAtlases.ContainsKey(key))moonAtlases[key]=MoonTexture("Silver-"+key,true);
             yield return null;
         }
-        moonUnitShader=Resources.Load<Shader>("EluneBattle/EluneUnit");
-        var shader=Resources.Load<Shader>("EluneBattle/EluneGround");
-        if(!shader&&!Application.isMobilePlatform){
-            string path=MobileContent.Media("Frontend/EluneBattle/elune-ground.windows");
-            if(File.Exists(path)){
-                var bundle=AssetBundle.LoadFromFileAsync(path);
-                yield return bundle;
-                if(bundle.assetBundle){
-                    shader=bundle.assetBundle.LoadAsset<Shader>("EluneGround");
-                    moonUnitShader=bundle.assetBundle.LoadAsset<Shader>("EluneUnit");
-                    bundle.assetBundle.Unload(false);
-                }
-            }
-        }
+        yield return PrepareAstralVisuals();
+        var shader=moonGroundShader;
+        if(moonDiskShader)moonSurface.shader=moonDiskShader;
         if(moonRanger)StyleMoonActor(moonRanger);
         if(generation!=versusSerial||!shader||!shader.isSupported)yield break;
         foreach(Transform root in controls.sceneryRoot.transform.parent){
@@ -200,6 +218,73 @@ public sealed partial class PcGame {
         }
     }
 
+    IEnumerator PrepareAstralVisuals(){
+        while(lunarShadersBusy)yield return null;
+        if(astralShader)yield break;
+        lunarShadersBusy=true;
+        moonGroundShader=Resources.Load<Shader>("EluneBattle/EluneGround");
+        moonUnitShader=Resources.Load<Shader>("EluneBattle/EluneUnit");
+        moonDiskShader=Resources.Load<Shader>("EluneBattle/EluneDisk");
+        moonEchoShader=Resources.Load<Shader>("EluneBattle/EluneEcho");
+        astralShader=Resources.Load<Shader>("EluneBattle/Astral");
+        if(!astralShader&&!Application.isMobilePlatform){
+            string path=MobileContent.Media("Frontend/EluneBattle/elune-ground.windows");
+            if(File.Exists(path)){
+                var request=AssetBundle.LoadFromFileAsync(path);yield return request;
+                if(request.assetBundle){
+                    var bundle=request.assetBundle;
+                    moonGroundShader=bundle.LoadAsset<Shader>("EluneGround");
+                    moonUnitShader=bundle.LoadAsset<Shader>("EluneUnit");
+                    moonDiskShader=bundle.LoadAsset<Shader>("EluneDisk");
+                    moonEchoShader=bundle.LoadAsset<Shader>("EluneEcho");
+                    astralShader=bundle.LoadAsset<Shader>("Astral");bundle.Unload(false);
+                }
+            }
+        }
+        lunarShadersBusy=false;
+    }
+
+    void RenderAstralVisuals(){
+        if(match==null||!astralShader)return;
+        foreach(var unit in match.Units){
+            if(!units.TryGetValue(unit.id,out var view)||!view)continue;
+            bool astral=unit.hp>0&&match.Ethereal(unit);
+            if(!astral&&!astralOriginals.ContainsKey(view))continue;
+            var skins=view.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if(astral&&!astralOriginals.ContainsKey(view)){
+                astralOriginals[view]=skins.Select(s=>s.sharedMaterials).ToArray();
+                foreach(var skin in skins){
+                    var slots=skin.sharedMaterials;
+                    for(int i=0;i<slots.Length;i++){
+                        var original=slots[i];if(!original)continue;
+                        if(!astralMaterials.TryGetValue(original,out var material)){
+                            material=new Material(original){shader=astralShader,name="Astral "+original.name};
+                            if(original.mainTexture)material.mainTexture=original.mainTexture;
+                            astralMaterials[original]=material;
+                        }
+                        slots[i]=material;
+                    }
+                    skin.sharedMaterials=slots;
+                }
+            }else if(!astral&&astralOriginals.TryGetValue(view,out var original)){
+                for(int i=0;i<skins.Length&&i<original.Length;i++)skins[i].sharedMaterials=original[i];
+                astralOriginals.Remove(view);
+            }
+            if(astral&&ShowUnitArt036(unit,view)){
+                DrawPepeWarcraftFx("slow",view.transform.position,match.Elapsed+unit.id*.07f,Mathf.Clamp(view.ClassicHeight*.35f,.8f,1.7f),true);
+            }
+        }
+        foreach(var view in astralOriginals.Keys.Where(view=>!view).ToArray())astralOriginals.Remove(view);
+    }
+
+    void ClearAstralVisuals(){
+        foreach(var pair in astralOriginals)if(pair.Key){
+            var skins=pair.Key.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for(int i=0;i<skins.Length&&i<pair.Value.Length;i++)skins[i].sharedMaterials=pair.Value[i];
+        }
+        astralOriginals.Clear();foreach(var material in astralMaterials.Values)Destroy(material);astralMaterials.Clear();
+    }
+
     void PrepareMoonStage(){
         if(moonStage)return;
         moonStage=new GameObject(EluneTitle);moonStage.transform.SetParent(visuals.transform,false);
@@ -211,8 +296,20 @@ public sealed partial class PcGame {
         moonTrailMaterial=MoonMaterial(moonSilver);
         moonBody=new GameObject("Full moon");moonBody.transform.SetParent(moonStage.transform,false);
         moonBody.transform.position=MoonPosition;
+        var stars=new Mesh{name="Distant lunar sky"};
+        var starVertices=new List<Vector3>();var starIndices=new List<int>();
+        var random=new System.Random(5186);
+        for(int i=0;i<96;i++){
+            float x=(float)(random.NextDouble()-.5)*110,y=(float)(random.NextDouble()-.5)*70;
+            if(x*x+y*y<420)continue;
+            float size=.035f+(float)random.NextDouble()*.055f;int start=starVertices.Count;
+            starVertices.AddRange(new[]{new Vector3(x-size,y,3),new Vector3(x,y+size,3),new Vector3(x+size,y,3),new Vector3(x,y-size,3)});
+            starIndices.AddRange(new[]{start,start+1,start+2,start,start+2,start+3});
+        }
+        stars.SetVertices(starVertices);stars.SetTriangles(starIndices,0);stars.RecalculateBounds();moonMeshes.Add(stars);
+        MoonMesh("Distant silver stars",stars,moonTrailMaterial,moonBody.transform);
         for(int i=0;i<12;i++){
-            var part=MoonMesh("Moon shard "+i,MoonSlice(i*Mathf.PI/6,(i+1)*Mathf.PI/6),moonSurface,moonBody.transform);
+            var part=MoonMesh("Moon shard "+i,MoonFragment(i),moonSurface,moonBody.transform);
             moonShards.Add(part.transform);
         }
         moonUmbra=MoonMesh("Eclipse shadow",MoonSlice(0,Mathf.PI*2),moonBlack,moonBody.transform);
@@ -252,7 +349,7 @@ public sealed partial class PcGame {
         var prefab=kind>=0?RaceModel(1,kind,false):null;
         if(prefab){
             moonRanger=Instantiate(prefab,moonRangerPoint,Quaternion.identity,moonActors.transform).GetComponent<PcModel>();
-            StyleMoonActor(moonRanger);moonRanger.Face(new Vector2(-.3f,-1),true);moonRanger.Play("Stand");
+            StyleMoonActor(moonRanger);moonRanger.transform.localScale*=1.7f;moonRanger.Face(new Vector2(-.3f,-1),true);moonRanger.Play("Stand");
         }
         LockMoonCamera();
         UpdateMoonCinematic(false);
@@ -305,17 +402,19 @@ public sealed partial class PcGame {
         var camera=Camera.main;if(!moonBody||!camera)return;
         moonBody.transform.rotation=Quaternion.LookRotation(moonBody.transform.position-camera.transform.position);
         moonUmbra.transform.localPosition=new Vector3(Mathf.Lerp(34,0,moonEclipse),0,-.22f);
-        moonUmbra.SetActive(fractured<.02f);
+        moonUmbra.SetActive(!moonDiskShader&&fractured<.02f);
+        if(moonDiskShader)moonSurface.SetFloat("_Eclipse",fractured>.02f?0:moonEclipse);
+        moonCorona.enabled=false;
         for(int i=0;i<moonShards.Count;i++){
-            float angle=(i+.5f)*Mathf.PI/6;
-            moonShards[i].localPosition=new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0)*fractured*(2.8f+i%3);
+            var drift=MoonSeed(i).normalized;
+            moonShards[i].localPosition=new Vector3(drift.x,drift.y,0)*fractured*(2.8f+i%3);
             moonShards[i].localRotation=Quaternion.Euler(fractured*(i%2==0?8:-8),fractured*(i%3-1)*8,fractured*(i%2==0?2:-2));
         }
         for(int i=0;i<moonCorona.positionCount;i++){
             float a=i*Mathf.PI*2/(moonCorona.positionCount-1);
             moonCorona.SetPosition(i,moonBody.transform.TransformPoint(new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*(16.5f+fractured*.5f)));
         }
-        moonCrack.enabled=moonSplitScene&&moonSceneAge>1.1f&&moonSceneAge<4.8f;
+        moonCrack.enabled=false;
         if(moonCrack.enabled)for(int i=0;i<moonCrack.positionCount;i++){
             float v=i/20f;
             float x=Mathf.Sin(i*2.17f)*1.2f;
@@ -339,15 +438,15 @@ public sealed partial class PcGame {
             UpdateMoonSky(rupture);
             if(t<5.4f){
                 var target=MoonPosition+Vector3.up*.8f;
-                var close=target+new Vector3(0,-3,-49);
-                var eye=Vector3.Lerp(moonReturnFrom,close,Mathf.SmoothStep(0,1,Mathf.Clamp01(t/1.1f)));
-                MoonCamera(eye,Vector3.Lerp(moonReturnFrom+moonReturnRotation*Vector3.forward*30,target,Mathf.Clamp01(t/1.1f)),40);
+                var close=target+new Vector3(0,-3,-75);
+                var eye=Vector3.Lerp(moonReturnFrom,close,Mathf.SmoothStep(0,1,Mathf.Clamp01(t/1.8f)));
+                MoonCamera(eye,Vector3.Lerp(moonReturnFrom+moonReturnRotation*Vector3.forward*30,target,Mathf.Clamp01(t/1.8f)),40);
                 if(t>=2&&!moonShotReleased){moonShotReleased=true;if(moonAudio)moonAudio.PlayOneShot(moonRumble,.85f);}
                 if(t>=3.3f&&t<4.7f)DrawPepeWarcraftFx("naga_purge",MoonPosition,t-3.3f,6);
             }else{
                 float p=Mathf.SmoothStep(0,1,Mathf.InverseLerp(5.4f,HumanMatch.EluneSplitDuration,t));
                 var target=World(match.Builders[0].position);
-                var start=MoonPosition+new Vector3(0,-3,-49);
+                var start=MoonPosition+new Vector3(0,-3,-75);
                 var end=target+MoonBuilderCameraOffset();
                 MoonCamera(Vector3.Lerp(start,end,p),Vector3.Lerp(MoonPosition,target,p),43);
             }
@@ -356,7 +455,7 @@ public sealed partial class PcGame {
         }
         if(t<2.8f){
             float p=Mathf.SmoothStep(0,1,t/2.8f);
-            FrameWinterCamera(moonRangerPoint+Vector3.up*2,Mathf.Lerp(29,15,p),36,Mathf.Lerp(25,16,p));
+            FrameWinterCamera(moonRangerPoint+Vector3.up*3.5f,Mathf.Lerp(25,17,p),36,Mathf.Lerp(23,17,p));
             Camera.main.fieldOfView=43;
             if(t>=1.25f&&!moonShotReleased){
                 moonShotReleased=true;
@@ -371,16 +470,17 @@ public sealed partial class PcGame {
             moonArrow.transform.up=(ahead-arrow).sqrMagnitude>.001f?(ahead-arrow).normalized:Vector3.up;
             moonArrowTrail.enabled=true;
             for(int i=0;i<24;i++)moonArrowTrail.SetPosition(i,MoonArrowPosition(Mathf.Max(0,p-(23-i)*.0028f)));
-            MoonCamera(arrow+new Vector3(4,-3,-8),Vector3.Lerp(arrow+moonArrow.transform.up*12,MoonPosition,p),47);
+            var eye=arrow+new Vector3(Mathf.Lerp(4,-4,p),-2,-Mathf.Lerp(10,75,Mathf.SmoothStep(0,1,p)));
+            MoonCamera(eye,Vector3.Lerp(arrow+moonArrow.transform.up*4,MoonPosition,Mathf.SmoothStep(0,1,p)),43);
         }else if(t<10.5f){
             moonArrow.SetActive(false);moonArrowTrail.enabled=false;
             float p=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6.4f,8.7f,t));
             SetMoonLighting(p);
-            MoonCamera(MoonPosition+new Vector3(0,-2,-54),MoonPosition,42);
+            MoonCamera(MoonPosition+new Vector3(-4,-2,-75),MoonPosition,42);
         }else{
             float p=Mathf.SmoothStep(0,1,Mathf.InverseLerp(10.5f,EluneIntroDuration,t));
             var end=World(match.Builders[0].position);
-            MoonCamera(Vector3.Lerp(MoonPosition+new Vector3(0,-2,-54),end+MoonBuilderCameraOffset(),p),
+            MoonCamera(Vector3.Lerp(MoonPosition+new Vector3(-4,-2,-75),end+MoonBuilderCameraOffset(),p),
                 Vector3.Lerp(MoonPosition,end,p),43);
         }
         UpdateMoonSky(0);
@@ -407,7 +507,7 @@ public sealed partial class PcGame {
         string text=moonQueenScene?"Следопытка выходит на последнюю охоту":
             moonSplitScene?(moonSceneAge<2?"Последняя луна":"Луна расколота. Начинается звездопад"):
             moonSceneAge<2.8f?"Стрела, которая погасит небо":moonSceneAge<6.4f?"К сердцу луны":"Наступает последняя ночь Элуны";
-        FitBossText(new Rect(45,626,1000,44),text,heading,27);
+        FitBossText(new Rect(45,624,990,54),text,heading,27);
         if(LobbyButton("elune.skip",new Rect(1090,643,155,38),"Пропустить"))FinishMoonCinematic();
         float flash=moonSplitScene?Mathf.Max(0,1-Mathf.Abs(moonSceneAge-3.2f)/.27f):0;
         if(flash>0)Fill(new Rect(0,90,1280,510),new Color(.68f,.73f,1,flash*.57f));
@@ -441,7 +541,7 @@ public sealed partial class PcGame {
                     for(int i=0;i<mats.Length;i++){
                         var source=mats[i];if(!source)continue;
                         if(!moonImageMaterials.TryGetValue(source,out var replacement)){
-                            replacement=new Material(source){renderQueue=3000};
+                            replacement=new Material(source){renderQueue=3000,shader=moonEchoShader?moonEchoShader:source.shader};
                             replacement.SetColor("_Tint",new Color(.40f,.34f,.77f,.34f));
                             replacement.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
                             replacement.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -458,10 +558,10 @@ public sealed partial class PcGame {
             }
             echo.gameObject.SetActive(true);
             echo.transform.localScale=original.transform.localScale;
-            echo.transform.position=at+new Vector3(.7f,0,-1.8f);
+            echo.transform.position=at-original.transform.forward*1.55f-original.transform.right*.75f;
             echo.transform.rotation=original.transform.rotation;
             bool firing=match.MoonGuards.TryGetValue(actor.id,out var guard)&&match.Elapsed-guard.echoAt<.65f;
-            echo.Play(firing?"Attack":actor.pose=="Death"?"Stand":actor.pose=="Attack"?"Stand":actor.pose,1,firing?guard.echoSerial:actor.attackSerial);
+            echo.SampleEchoPose(original,firing?match.Elapsed-guard.echoAt:-1);
         }
         moonExpired.Clear();
         foreach(var pair in moonImages)if(!moonVisible.Contains(pair.Key)){
@@ -497,13 +597,13 @@ public sealed partial class PcGame {
 
     void DrawMoonHud(){
         Fill(EluneHud,new Color(.022f,.028f,.064f,.96f));Border(EluneHud,new Color(.59f,.60f,.84f),1);
-        if(moonDisk)GUI.DrawTexture(new Rect(EluneHud.x+10,EluneHud.y+14,66,66),moonDisk,ScaleMode.ScaleToFit);
-        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+10,300,30),EluneTitle,heading,22);
+        if(moonDisk)GUI.DrawTexture(new Rect(EluneHud.x+10,EluneHud.y+21,66,66),moonDisk,ScaleMode.ScaleToFit);
+        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+10,EluneHud.width-102,36),EluneTitle,heading,22);
         string phase=match.EluneCastleLocked?"Последняя охота · Следопытка":
             match.EluneShattered?"Расколотая луна · Звездопад":"Затмение · Теневые залпы";
-        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+44,300,24),phase,small,16);
+        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+47,EluneHud.width-102,28),phase,small,16);
         string detail=match.EluneShattered?$"Звездопад через {Mathf.CeilToInt(match.EluneStormIn)} с":"Лунные щиты · Не дайте им восстановиться";
-        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+72,300,22),detail,small,13);
+        FitBossText(new Rect(EluneHud.x+86,EluneHud.y+78,EluneHud.width-102,25),detail,small,13);
     }
 
     void ClearMoonTrial(){

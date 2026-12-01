@@ -16,10 +16,12 @@ public sealed partial class PcGame {
     }
     void FitBossText(Rect rect,string value,GUIStyle basis,int size,bool wrap=false){
         var content=new GUIContent(value);
-        basis.fontSize=size;basis.wordWrap=wrap;basis.clipping=TextClipping.Clip;
-        while(basis.fontSize>10&&(wrap?basis.CalcHeight(content,rect.width)>rect.height:basis.CalcSize(content).x>rect.width))
-            basis.fontSize--;
-        GUI.Label(rect,content,basis);
+        var style=new GUIStyle(basis){fontSize=size,wordWrap=wrap,clipping=TextClipping.Clip,
+            padding=new RectOffset(),contentOffset=Vector2.zero,alignment=basis.alignment==TextAnchor.MiddleRight?TextAnchor.MiddleRight:TextAnchor.MiddleLeft};
+        bool Fits()=>style.CalcHeight(content,rect.width)<=rect.height-4&&
+            (wrap||style.CalcSize(content).x<=rect.width-4);
+        while(style.fontSize>10&&!Fits())style.fontSize--;
+        GUI.Label(rect,content,style);
     }
     void DrawBossMeter(bool ice,string caption,string signal,float left,float span){
         var frame=ice?iceSeal:choirBell;

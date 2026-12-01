@@ -36,12 +36,12 @@ public sealed partial class HumanMatch {
     public bool Organic(Unit u)=>UnitConfig035(u.kind).organic;
     public float Height(Unit u)=>u.natureSpirit?1:Flying(u)?Lines[u.kind].flyHeight:0;
     public float Stat(Unit u,string name) {
-        float value=(name=="haste"?ChaosHaste(u):0)+UltimateMod(u,name);double effects035=0;foreach(var e in u.effects)effects035+=name=="armor"?e.armor:name=="damage"?e.WeaponDamageModifier:name=="haste"?e.haste:name=="speed"?e.speed:name=="incoming"?e.incoming:0;value+=(float)effects035;
+        float value=(name=="haste"?ChaosHaste(u):0)+UltimateMod(u,name);double effects035=0;foreach(var e in u.effects)effects035+=name=="armor"?e.armor:name=="damage"?e.WeaponDamageModifier:name=="haste"?e.haste:name=="speed"?(AstralStatus(e.config)?0:e.speed):name=="incoming"?e.incoming:0;value+=(float)effects035;
         if(name=="armor")value+=u.auraArmor+u.auraArmorNegative+NerubArmorOverlap(u);if(name=="haste")value+=u.auraHaste+u.auraHasteNegative+MoonBandHaste(u);if(name=="speed")value+=u.auraSpeed+u.auraSpeedNegative;
         foreach(var id in AbilityView035.Get(u,Abilities).passives){var c=Ranked(u,id);if((string)c?["kind"]=="self_passive"&&name!="armor")value+=F(c,name);}
         return value;
     }
-    public float MoveSpeed(Unit u)=>BaseMoveSpeed(u)*WinterMoveFactor(u)*(HordeRaging(u)?1.25f:1)*(FuneralChoir?1-.65f*Burial(u):1)*AbyssMoveFactor(u);
+    public float MoveSpeed(Unit u)=>BaseMoveSpeed(u)*AstralMoveFactor(u)*WinterMoveFactor(u)*(HordeRaging(u)?1.25f:1)*(FuneralChoir?1-.65f*Burial(u):1)*AbyssMoveFactor(u);
     float BaseMoveSpeed(Unit u){var l=Lines[u.kind];if(u.elementalArmed)return Rooted(u)?0:15;float fixedMove=-1;foreach(var e in u.effects)if(e.left>0){float candidate=F(e.config,"move_override");if(candidate>0&&(fixedMove<0||candidate<fixedMove))fixedMove=candidate;}if(fixedMove>=0)return Rooted(u)?0:fixedMove;return l.speed<=0||Rooted(u)?0:Mathf.Clamp((l.speed+(TeamNaga[u.team]&&Aspects[u.team]==0?-20f/30:0))*(1+ItemPassive(u.team,"speed_bonus",u))*Mathf.Max(0,1+Stat(u,"speed")+(u.nightInvisible?u.nightSpeed:0)),UnitConfig035(u.kind).minSpeed,UnitConfig035(u.kind).maxSpeed);}
     public float AttackSpeed(Unit u)=>Mathf.Clamp(1+(Lines[u.kind].unit=="bU02" && u.hp*10<u.maxHp*3?.4f:0)+AbyssAttackHaste(u)+Stat(u,"haste")+ItemPassive(u.team,"haste_bonus",u),.2f,5)*WinterAttackFactor(u);
     public Weapon WeaponFor(Unit u,Unit target=null,bool structure=false){
@@ -265,7 +265,7 @@ public sealed partial class HumanMatch {
         if(!execute&&IsHordeWarchief(victim)&&(spell||attack=="magic"||attack=="spells"))return 0;
         if(!execute&&!spell&&!pandaDebt&&BerserkImmune(victim,attack))return 0;
         if(!execute&&(Invulnerable(victim)||Lines[victim.kind].unit=="n02E"))return 0;
-        if(!execute&&!pandaDebt&&Ethereal(victim)){if(!spell&&attack!="magic"&&attack!="spells")return 0;if(spell&&attack=="magic")amount*=1.66f;}
+        if(!execute&&!pandaDebt&&Ethereal(victim)){if(attack!="magic"&&attack!="spells")return 0;if(attack=="magic"||attack=="spells")amount*=1.66f;}
         if(!execute&&!pandaDebt){if(!spell)foreach(var id in victim.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]=="spiked")amount*=1-Mathf.Clamp01(F(cfg,"reduction"));}if(spell&&attack=="magic"&&(!bypassResistance||victim.spellResist>=1))amount*=1-Mathf.Clamp01(victim.spellResist);if(!spell&&attack=="pierce"&&victim.abilities.Contains("A03G"))amount*=F(Abilities["A03G"],"defend",.4f);amount*=Multiplier(attackTable??(spell&&attack=="magic"?"spells":attack),Lines[victim.kind].armorType);if(!ignoreArmor&&!(spell&&attack=="magic"))amount*=ArmorFactor(victim.armor+Stat(victim,"armor"));amount*=Mathf.Max(0,1+Stat(victim,"incoming"));}
         float unblockedAmount=amount;
         if(!spell&&!execute&&!pandaDebt)amount=CentaurPhysicalBlock(victim,amount);

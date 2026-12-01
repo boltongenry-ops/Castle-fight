@@ -22,6 +22,10 @@ public sealed partial class HumanMatch {
     void ApplyEffectData(Unit u,JObject c,int sourceTeam) {
         if(u==null||u.hp<=0)return;
         if(IsHordeWarchief(u)&&sourceTeam>=0&&sourceTeam!=u.team&&(bool?)c["physical_control"]!=true)return;
+        if(AstralStatus(c)){
+            c=(JObject)c.DeepClone();c["ethereal"]=true;
+            c["slow"]=F(c,"slow",F(c["fields"],"Hbn1",.8f));
+        }
         c=NerubStatus(u,c,sourceTeam);if(ApplyNerubVenom(u,c,sourceTeam))return;string id=(string)c["id"],group=(string)c["stack_group"]??id;float strength=F(c,"stack_strength",F(c,"dps"));
         if(u.effects.Any(e=>e.group==group&&e.strength>strength))return;
         // Refreshing the same poison extends its duration without postponing its next damage tick.

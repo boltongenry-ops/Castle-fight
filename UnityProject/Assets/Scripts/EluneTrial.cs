@@ -23,7 +23,7 @@ public sealed partial class HumanMatch {
     internal readonly Dictionary<int,MoonGuard> MoonGuards=new Dictionary<int,MoonGuard>();
     readonly List<MoonEcho> moonEchoes=new List<MoonEcho>();
     readonly Dictionary<int,float> moonRootReady=new Dictionary<int,float>();
-    float moonNextTick,moonNextStorm=8,moonNextSweep=1;
+    float moonNextTick,moonNextStorm=8,moonNextSweep=1,moonQueenCastAt;
     Unit moonQueen;
     bool moonBossSpawned;
     internal bool EluneActive {get;private set;}
@@ -33,8 +33,8 @@ public sealed partial class HumanMatch {
     internal Unit EluneQueen=>moonQueen;
     internal bool EluneCastleLocked=>EluneActive&&moonBossSpawned&&(moonQueen==null||moonQueen.hp>0);
     internal float EluneStormIn=>Mathf.Max(0,moonNextStorm-Elapsed);
-    internal float EluneShieldLimit(Unit unit)=>unit.maxHp*(ExpertTrial?.26f:.20f);
-    internal float EluneEchoRatio=>ExpertTrial?.50f:.40f;
+    internal float EluneShieldLimit(Unit unit)=>unit.maxHp*(ExpertTrial?.30f:.24f);
+    internal float EluneEchoRatio=>ExpertTrial?.55f:.45f;
     internal bool MoonEnemy(Unit unit)=>EluneActive&&unit!=null&&unit.team==1&&unit.hp>0&&
         !Invulnerable(unit)&&!Hidden(unit)&&Lines[unit.kind].unit!="YTct"&&Lines[unit.kind].speed>0;
     internal bool MoonPlayer(Unit unit)=>unit!=null&&SideOf(unit.team)==0&&unit.hp>0&&!Hidden(unit)&&
@@ -48,16 +48,11 @@ public sealed partial class HumanMatch {
         var catalog=(JObject)original.DeepClone();
         var abilities=(JObject)catalog["abilities"];
         abilities[EluneShieldSkill]=new JObject{["id"]=EluneShieldSkill,["name"]="Лунный панцирь",["kind"]="marker",
-            ["card_description"]=true,["description"]=(expert?"26":"20")+"% максимального HP поглощается щитом. Через 6 с без урона щит восстанавливается за 8 с."};
+            ["card_description"]=true,["description"]=(expert?"30":"24")+"% максимального HP поглощается щитом. Через 6 с без урона щит восстанавливается за 8 с."};
         abilities[EluneEchoSkill]=new JObject{["id"]=EluneEchoSkill,["name"]="Теневое отражение",["kind"]="marker",
-            ["card_description"]=true,["description"]="Отражение повторяет залп через 0,35 с и наносит "+(expert?"50":"40")+"% урона оружия. Повторные удары не вызывают способности."};
+            ["card_description"]=true,["description"]="Отражение повторяет залп через 0,35 с и наносит "+(expert?"55":"45")+"% урона оружия. Повторные удары не вызывают способности."};
         abilities[EluneHuntSkill]=new JObject{["id"]=EluneHuntSkill,["name"]="Охота при затмении",["kind"]="marker",
             ["card_description"]=true,["description"]="Выход из тени наносит на 30% больше урона бойцу с менее чем половиной здоровья."};
-        foreach(var row in ((JArray)catalog["lines"]).OfType<JObject>()){
-            if(string.IsNullOrEmpty((string)row["unit"])||F(row["stats"],"speed")<=0)continue;
-            // Shared unit kinds may also belong to a player or an Ultimate Builder.
-            // The spawn hook grants boss-only bonuses without changing those kinds.
-        }
         if(expert){
             var queen=(JObject)((JArray)catalog["lines"]).First(row=>(string)row["building"]=="h03E").DeepClone();
             queen["building"]=EluneQueenLine;queen["unit"]="elune_queen";
@@ -65,10 +60,13 @@ public sealed partial class HumanMatch {
             queen["base"]=queen["allowed"]=false;queen["category"]="boss";queen["slots"]=0;
             queen["upgrades"]=new JArray();queen["abilities"]=new JArray();queen["buildingStats"]=new JObject();
             var stats=queen["stats"];
-            stats["hp"]=6500;stats["armor"]=8;stats["armor_type"]="hero";stats["speed"]=10;
-            stats["unit_types"]="hero";stats["hp_regen"]=0;
-            stats["damage"]=180;
-            foreach(var weapon in (JArray)stats["weapons"]){weapon["damage"]=180;weapon["cooldown"]=1.65f;weapon["attack_type"]="magic";}
+            stats["hp"]=12000;stats["armor"]=12;stats["armor_type"]="hero";stats["speed"]=10;
+            stats["unit_types"]="hero";stats["attack_type"]="magic";stats["hp_regen"]=0;
+            stats["damage"]=230;
+            foreach(var weapon in (JArray)stats["weapons"]){weapon["damage"]=230;weapon["cooldown"]=1.35f;weapon["attack_type"]="magic";}
+            abilities["ELrs"]=new JObject{["id"]="ELrs",["name"]="Гнев расколотой луны",["kind"]="marker",["card_description"]=true,
+                ["description"]="Каждые 12 с опутывает до 3 ближайших врагов на 2,5 с и отмечает три области звездопада. Через 2 с наносит по 130 магического урона в каждой области."};
+            ((JArray)stats["abilities"]).Add("ELrs");
             ((JArray)catalog["lines"]).Add(queen);
         }
         return catalog;
@@ -87,10 +85,10 @@ public sealed partial class HumanMatch {
     void StrengthenMoonSpawn(Unit unit){
         if(!MoonEnemy(unit))return;
         if(Lines[unit.kind].building!=EluneQueenLine){
-            float health=ExpertTrial?1.40f:1.25f;
-            unit.maxHp*=health;unit.hp*=health;unit.armor+=ExpertTrial?3:2;
+            float health=ExpertTrial?1.50f:1.35f;
+            unit.maxHp*=health;unit.hp*=health;unit.armor+=ExpertTrial?4:3;
             if(Lines[unit.kind].weapons.Length==1)
-                unit.attackOverride=Lines[unit.kind].weapons[0].damage*(ExpertTrial?1.25f:1.15f);
+                unit.attackOverride=Lines[unit.kind].weapons[0].damage*(ExpertTrial?1.30f:1.20f);
         }
         Grant(unit,EluneShieldSkill);Grant(unit,EluneEchoSkill);
         if(unit.abilities.Contains("A077")||unit.abilities.Contains("A078"))Grant(unit,EluneHuntSkill);
@@ -184,15 +182,24 @@ public sealed partial class HumanMatch {
         EluneQueenPending=false;
         int kind=Kind(EluneQueenLine);
         moonQueen=Spawn(1,kind,CastlePosition(1)+new Vector2(-12,0));
-        moonQueen.maxHp=moonQueen.hp=6500*BossScale;moonQueen.onRoad=true;
+        moonQueen.maxHp=moonQueen.hp=12000*BossScale;moonQueen.onRoad=true;
         MoonGuards[moonQueen.id].shield=EluneShieldLimit(moonQueen);
-        moonQueen.noBounty=moonQueen.noCorpse=true;
+        moonQueen.noBounty=moonQueen.noCorpse=true;moonQueenCastAt=Elapsed+5;
         PulseAt(moonQueen.position,8,new Color(.58f,.6f,1),"Последняя охота",2,"elune:fracture",moonQueen.id);
     }
 
     void TickElune(float dt){
         if(!EluneActive||NetworkReplica)return;
         TickMoonEchoes();
+        if(moonQueen!=null&&moonQueen.hp>0&&Elapsed>=moonQueenCastAt){
+            moonQueenCastAt=Elapsed+12;
+            var prey=Units.Where(u=>MoonPlayer(u)&&u.spellResist<1&&(u.position-moonQueen.position).sqrMagnitude<=1600).OrderBy(u=>(u.position-moonQueen.position).sqrMagnitude).Take(3).ToArray();
+            foreach(var unit in prey){
+                ApplyEffectData(unit,new JObject{["id"]=EluneRoot,["name"]="Лунные оковы",["kind"]="debuff",["duration"]=2.5f,["hero_duration"]=1.25f,["root"]=true},1);
+                PulseAt(unit.position,8,new Color(.7f,.75f,1),"Гнев луны",2,"elune:warning");moonFalls.Add((unit.position,Elapsed+2));
+            }
+            if(prey.Length>0){moonQueen.pose="Spell";moonQueen.castPause=1;moonQueen.finalCastPose="Spell";}
+        }
         if(Elapsed>=moonNextTick){
             float step=.25f;moonNextTick=Elapsed+step;
             foreach(var unit in Units){
@@ -224,18 +231,25 @@ public sealed partial class HumanMatch {
             var targets=Units.Where(MoonPlayer).OrderBy(u=>u.id).ToArray();
             if(targets.Length==0)return;
             // Select a real advancing formation and signal it before the impact.
-            var target=targets[(int)(Elapsed/12)%targets.Length];
-            PulseAt(target.position,7,new Color(.68f,.61f,1),"Звездопад",2,"elune:warning");
-            moonFalls.Add((target.position,Elapsed+2));
+            int count=ExpertTrial?3:2;
+            var chosen=new List<Vector2>();
+            int start=(int)(Elapsed/12)%targets.Length;
+            for(int offset=0;offset<targets.Length&&chosen.Count<count;offset++){
+                var target=targets[(start+offset)%targets.Length];
+                if(chosen.Any(p=>(p-target.position).sqrMagnitude<64))continue;
+                chosen.Add(target.position);
+                PulseAt(target.position,8,new Color(.68f,.61f,1),"Звездопад",2,"elune:warning");
+                moonFalls.Add((target.position,Elapsed+2));
+            }
         }
         for(int i=moonFalls.Count-1;i>=0;i--){
             var fall=moonFalls[i];
             if(Elapsed<fall.at)continue;
             moonFalls.RemoveAt(i);
-            foreach(var unit in RadiusUnits035(fall.point,7).ToArray())
-                if(MoonPlayer(unit)&&(unit.position-fall.point).sqrMagnitude<=49)
-                    DamageUnit(unit,(ExpertTrial?100:75)*BossScale,1,"magic",true);
-            PulseAt(fall.point,7,new Color(.73f,.71f,1),"",.9f,"elune:star");
+            foreach(var unit in RadiusUnits035(fall.point,8).ToArray())
+                if(MoonPlayer(unit)&&(unit.position-fall.point).sqrMagnitude<=64)
+                    DamageUnit(unit,(ExpertTrial?130:90)*BossScale,1,"magic",true);
+            PulseAt(fall.point,8,new Color(.73f,.71f,1),"",.9f,"elune:star");
         }
     }
     readonly List<(Vector2 point,float at)> moonFalls=new List<(Vector2,float)>();

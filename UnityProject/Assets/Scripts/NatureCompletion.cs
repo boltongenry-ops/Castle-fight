@@ -11,7 +11,9 @@ public sealed partial class HumanMatch {
     // Source n02E has umvs=0; Unity effect movement uses an explicit 150 WC3/s fallback.
     public readonly List<NatureCyclone> NatureCyclones=new List<NatureCyclone>();
     public int NatureDispels,NatureEnts,NatureSpirits,NatureTaunts,NatureBanishes;
-    public bool Ethereal(Unit unit){foreach(var e in unit.effects)if(e.left>0&&(bool?)e.config?["ethereal"]==true)return true;return false;}
+    internal static bool AstralStatus(JToken config)=>(bool?)config?["ethereal"]==true||(string)config?["code"]=="AHbn"||(string)config?["base"]=="AHbn";
+    public bool Ethereal(Unit unit){foreach(var e in unit.effects)if(e.left>0&&AstralStatus(e.config))return true;return false;}
+    float AstralMoveFactor(Unit unit){float slow=0;foreach(var e in unit.effects)if(e.left>0&&AstralStatus(e.config))slow=Mathf.Max(slow,F(e.config,"slow",F(e.config?["fields"],"Hbn1",.8f)));return 1-Mathf.Clamp(slow,0,.95f);}
     public bool Disabled(Unit unit){foreach(var e in unit.effects)if(e.left>0&&(bool?)e.config?["disable"]==true)return true;return false;}
     bool NatureEligible(Unit unit,int team)=>unit.hp>0&&!SameSide(unit.team,team)&&(bool?)Lines[unit.kind].stats["invulnerable"]!=true&&!unit.abilities.Contains("A08H")&&(((string)Lines[unit.kind].stats["unit_types"]??"").Contains("sapper")||unit.natureSpirit);
     int UnitKind(string raw){int kind=Kind(raw);return kind>=0?kind:Array.FindIndex(Lines,l=>l.unit==raw);}

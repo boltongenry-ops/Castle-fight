@@ -13,6 +13,17 @@ public sealed class PcModel : MonoBehaviour {
         return true;
     }
     bool restorePose;
+    internal void SampleEchoPose(PcModel source,float attackAge){
+        if(!player||!source||!source.player)return;
+        string requested=attackAge>=0?"Attack":source.pose?.StartsWith("Attack")==true?"Stand":source.pose??"Stand";
+        var clip=Choose(requested);if(!clip)return;
+        var state=player[clip.name];
+        if(pose!=requested){pose=requested;player.Play(clip.name);if(appearance)appearance.SetClip(clip.name);}
+        player.Play(clip.name);
+        float time=attackAge>=0?attackAge:source.player[source.Choose(requested)?.name??clip.name]?.time??0;
+        state.time=attackAge>=0?Mathf.Min(time,clip.length):Mathf.Repeat(time,Mathf.Max(.01f,clip.length));
+        player.Sample();player.Stop();
+    }
     static float RosterScale(string id){
         switch(id){
             case "bU00": case "bU01": case "bU03": case "pU01": case "pU15": return 1.16f;
