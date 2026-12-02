@@ -20,6 +20,7 @@ public sealed partial class PcGame {
         landscapeMotion=Mathf.MoveTowards(landscapeMotion,page==Page.Main?1f:0f,Time.unscaledDeltaTime*1.8f);
         PollLobby();
         UpdateAccountHub();
+        UpdateSetPurchase();
         UpdateSocialNotifications();
     }
     void DrawFrontendBleed() {

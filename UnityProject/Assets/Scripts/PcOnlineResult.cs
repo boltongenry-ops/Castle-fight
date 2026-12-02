@@ -3,6 +3,7 @@ namespace CastleFight {public sealed partial class PcGame {
     JArray onlineBattleStats=new JArray(),onlineChoices=new JArray();bool resultDetails;Vector2 resultScroll;Texture2D resultEmblem;
     void DrawOnlineResult(){
         GUI.enabled=false;DrawMatch();GUI.enabled=true;Fill(new Rect(0,0,1280,720),new Color(.008f,.018f,.026f,.89f));LobbyPanel(new Rect(200,35,880,650));
+        DrawMatchReward(new Rect(280,441,720,54));
         bool won=match.Winner==0;var gold=new Color(.9f,.77f,.48f);var dim=new Color(.65f,.73f,.79f);
         var emblem=FrontendTexture(ref resultEmblem,"victory-emblem.png");if(emblem){var before=GUI.color;GUI.color=won?Color.white:dim;GUI.DrawTexture(new Rect(500,48,280,100),emblem,ScaleMode.ScaleToFit);GUI.color=before;}
         Text(240,153,800,65,won?"ПОБЕДА":match.Winner==1?"ПОРАЖЕНИЕ":"НИЧЬЯ",new GUIStyle(heading){fontSize=48,alignment=TextAnchor.MiddleCenter,normal={textColor=won?gold:dim}});

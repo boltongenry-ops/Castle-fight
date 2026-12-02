@@ -86,7 +86,7 @@ public sealed partial class PcGame {
                 if(!DuoBattle&&packet["wins"] is JArray score&&score.Count==2)series.ApplyNetworkResult((int?)packet["round"]??1,(int?)score[networkSlot]??0,(int?)score[1-networkSlot]??0,(bool?)packet["series_finished"]??false,match.Winner<0);
                 else series.FinishRound(match.Winner);
                 if(DuoBattle)StopBossSoundtrack();
-                page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;
+                SettleMatchReward((string)packet["reward_id"]);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;
             }
         } catch(Exception e){Debug.LogError("CF_NETWORK_SNAPSHOT_ERROR "+e);Notice("Ошибка данных боя; соединение закрыто");NetworkReturnToMenu();}
     }

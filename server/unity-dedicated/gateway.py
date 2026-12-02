@@ -87,8 +87,6 @@ class Peer:
     challenge: str = ""
     next_profile: float = 0.0
     recent: list = field(default_factory=list)
-    pending_snapshot: tuple | None = None
-    snapshot_task: asyncio.Task | None = None
 
 
 @dataclass
@@ -160,23 +158,6 @@ class Gateway:
 
     async def room_send(self, room, packet):
         await asyncio.gather(*(self.send(player.peer, packet) for player in room.players if player))
-
-    def queue_snapshot(self, peer, room, packet):
-        # Every frame is complete. A slow receiver keeps only the newest pending
-        # frame and never holds the room lock while waiting for socket writes.
-        peer.pending_snapshot = (room, room.load, packet)
-        if peer.snapshot_task is None:
-            peer.snapshot_task = asyncio.create_task(self.flush_snapshots(peer))
-
-    async def flush_snapshots(self, peer):
-        try:
-            while peer in self.peers and peer.pending_snapshot is not None:
-                room, generation, packet = peer.pending_snapshot
-                peer.pending_snapshot = None
-                if peer.room is room and room.load is generation and room.phase in ("playing", "finished"):
-                    await self.send(peer, packet)
-        finally:
-            peer.snapshot_task = None
 
     async def directory(self, peer=None):
         rooms = [dict(id=room.code, host=room.players[0].public()["name"], players=sum(bool(p) for p in room.players),
@@ -415,7 +396,7 @@ class Gateway:
         await self.room_send(room,room.load)
         await self.directory()
 
-    async def snapshot(self, room, *, background=False):
+    async def snapshot(self, room):
         if room.finished_snapshot:
             frames=room.finished_snapshot
         else:
@@ -433,25 +414,21 @@ class Gateway:
             room.finished_snapshot=frames
             room.deadline=time.monotonic()+240
             ids=[p.peer.profile.get("id","") for p in room.seats]
-            if not room.challenge and winner in (0,1) and any(ids) and PROFILE_SECRET:
+            if winner in (-1,0,1) and any(ids) and PROFILE_SECRET:
                 result_id=hashlib.sha256(f"{room.series_id}:{room.round}".encode()).hexdigest()[:32]
                 result=dict(match=result_id,players=ids,winner=winner,
                             names=[p.public()["name"] for p in room.seats],races=room.load["races"],
-                            round=room.round,duration=frames[0]["elapsed"])
+                            round=room.round,duration=frames[0]["elapsed"],
+                            mode="party" if room.challenge else "pvp",challenge=room.challenge)
+                for frame in frames:
+                    frame["reward_id"]=result_id
                 RESULT_DIR.mkdir(parents=True,exist_ok=True,mode=0o700)
                 temporary=RESULT_DIR/(result_id+".tmp")
                 temporary.write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
                 temporary.replace(RESULT_DIR/(result_id+".json"))
-        outgoing=[]
         for slot,frame in enumerate(frames):
-            enriched=dict(frame, wins=list(room.wins), round=room.round, series_finished=room.series_finished)
-            peer=room.players[slot].peer
-            if background:
-                self.queue_snapshot(peer,room,enriched)
-            else:
-                outgoing.append(self.send(peer,enriched))
-        if outgoing:
-            await asyncio.gather(*outgoing)
+            enriched=dict(frame, wins=room.wins, round=room.round, series_finished=room.series_finished)
+            await self.send(room.players[slot].peer,enriched)
 
     async def post_match(self, room, slot, kind):
         if room.challenge:
@@ -618,10 +595,8 @@ class Gateway:
                 except OSError:print("authority unavailable during disconnect",flush=True)
 
     async def frames(self):
-        next_tick=time.monotonic()
         while True:
-            next_tick+=.10
-            await asyncio.sleep(max(0,next_tick-time.monotonic()))
+            await asyncio.sleep(.10)
             async with self.lock:
                 now=time.monotonic()
                 for room in list(self.rooms.values()):
@@ -630,13 +605,11 @@ class Gateway:
                         if expired or (room.phase in ("loading","finished") and room.deadline<now):
                             await self.close_room(room,"Время ожидания истекло.")
                         elif room.phase=="playing":
-                            await self.snapshot(room,background=True)
+                            await self.snapshot(room)
                     except (OSError, ValueError, KeyError) as error:
                         print("authority offline",type(error).__name__,flush=True)
                         try:await self.close_room(room,"Служба матча временно недоступна.")
                         except OSError:pass
-            if time.monotonic()>next_tick+.10:
-                next_tick=time.monotonic()
 
 
 async def flush_results():

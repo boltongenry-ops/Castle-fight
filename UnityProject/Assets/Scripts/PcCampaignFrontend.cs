@@ -323,6 +323,7 @@ public sealed partial class PcGame {
         Fill(new Rect(0,0,1280,720),new Color(.025f,.048f,.033f,.12f));
         DrawAtlasHeader();
         DrawAtlasChrome(5,new Rect(-34,584,205,140));
+        DrawMainSets();
         if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение")){choosingBotRace=false;page=Page.Setup;}
         if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания"))OpenProgression(false);
         if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра"))OpenNetwork();

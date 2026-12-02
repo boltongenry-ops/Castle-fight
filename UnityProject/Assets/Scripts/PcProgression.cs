@@ -135,7 +135,7 @@ public sealed partial class PcGame {
             if(!directoryReady&&!directoryLoading)BeginDirectory();
         }
         GUI.enabled=menuEnabled&&!ExpertDuoLobby;
-        if(Button("progress.shop",new Rect(1040,116,198,42),"Магазин")){GUI.enabled=menuEnabled;OpenProgression(true);return;}
+        // The set store and arsenal have their own entry points in the main menu.
         GUI.enabled=menuEnabled;
         if(expertDuoTab){DrawExpertDuo();return;}
         if(MythicRacePicker){DrawMythicRacePicker();return;}

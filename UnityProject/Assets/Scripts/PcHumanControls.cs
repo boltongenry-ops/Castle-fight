@@ -21,8 +21,7 @@ public sealed partial class PcGame {
         var worker=Camera.main.WorldToScreenPoint(World(match.Builders[0].position)+Vector3.up*1.4f);
         selectedCastle=false;selectedItem=-1;builderSelected=worker.z>0&&Vector2.Distance(pointer,worker)<25*scale;selectedHut=selectedUnit=-1;showRange=false;buildMenu=false;chosen=-1;moveOrder=false;targetedSpell=null;
         if(builderSelected)return;
-        var castlePoint=Camera.main.WorldToScreenPoint(World(HumanMatch.CastlePosition(0))+Vector3.up*6);
-        bool overCastle=castlePoint.z>0&&Vector2.Distance(pointer,castlePoint)<65*scale;
+        bool overCastle=CastleShopHit(pointer);
         if(overCastle&&!SpectatorSceneReady){SelectCastle(false);return;}
         float best=32*scale;
         foreach(var u in match.Units.Where(u=>u.hp>0&&!match.Hidden(u)&&CanSeeUnit(u)&&match.Lines[u.kind].unit!="n02E")){float center=units.TryGetValue(u.id,out var actor)&&actor.godotHeight>0?actor.godotHeight*.5f:1.3f;var p=Camera.main.WorldToScreenPoint(UnitViewPosition(u)+Vector3.up*center);float d=Vector2.Distance(pointer,p);if(p.z>0&&d<best){best=d;selectedUnit=u.id;}}

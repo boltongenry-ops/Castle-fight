@@ -75,6 +75,7 @@ public sealed partial class PcGame {
             var next=ReadAccountResults(hub.owner).Properties().FirstOrDefault();
             if(next!=null)change=new JObject{["type"]="profile_challenge",["challenge"]=next.Name,["time_ms"]=next.Value.DeepClone()};
         }
+        if(change==null)change=NextMatchReward();
         if(change==null)return;
         hub.operation=change;
         profilePending=true;
@@ -116,6 +117,8 @@ public sealed partial class PcGame {
         hub.operation=null;
         bool ok=(bool?)packet["ok"]==true;
         hub.result=!ok?directoryStatus:type=="profile_cosmetic"?"Коллекция обновлена":type=="profile_update"?"Аватар сохранён":"";
+        StorePurchaseReply(operation,ok);
+        ReceiveMatchReward(operation,packet);
         if(ok&&type=="profile_update"&&operation["avatar_image"]!=null){
             string revision=(string)packet["profile"]?["avatar_ref"];
             if(!CacheAccountAvatar(revision,(string)operation["avatar_image"]))socialDue=0;

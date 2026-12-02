@@ -5,6 +5,28 @@ namespace CastleFight {
 public sealed partial class PcGame {
     bool selectedCastle;int selectedItem=-1;public Texture2D castleIcon;
     Texture2D ItemArt(string id){int index=Array.IndexOf(itemIds,id);return index>=0?HdIcon(itemIcons[index]):null;}
+    internal static Rect ProjectCastleShopBounds(Camera camera,Bounds bounds,float padding){
+        Vector2 min=new Vector2(float.MaxValue,float.MaxValue),max=new Vector2(float.MinValue,float.MinValue);bool visible=false;
+        for(int i=0;i<8;i++){
+            var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+            var p=camera.WorldToScreenPoint(corner);if(p.z<=camera.nearClipPlane)continue;visible=true;
+            min=Vector2.Min(min,new Vector2(p.x,p.y));max=Vector2.Max(max,new Vector2(p.x,p.y));
+        }
+        return visible?Rect.MinMaxRect(min.x-padding,min.y-padding,max.x+padding,max.y+padding):new Rect();
+    }
+    bool CastleShopHit(Vector2 pointer){
+        if(match==null||SpectatorSceneReady||!Camera.main)return false;
+        var view=castleViews[0]?castleViews[0].gameObject:castleObjects!=null&&castleObjects.Length>0?castleObjects[0]:null;
+        Bounds bounds=new Bounds(World(HumanMatch.CastlePosition(0))+Vector3.up*5,new Vector3(15,13,15));
+        if(view){
+            bool found=false;
+            foreach(var renderer in view.GetComponentsInChildren<Renderer>()){
+                if(!renderer.enabled||!(renderer is MeshRenderer||renderer is SkinnedMeshRenderer)||renderer.bounds.size.sqrMagnitude<.01f)continue;
+                if(!found){bounds=renderer.bounds;found=true;}else bounds.Encapsulate(renderer.bounds);
+            }
+        }
+        return ProjectCastleShopBounds(Camera.main,bounds,Mathf.Max(12,18*guiScale)).Contains(pointer);
+    }
     void SelectCastle(bool focus=true){ClearGroupSelection();selectedCastle=true;builderSelected=false;selectedHut=selectedUnit=-1;selectedItem=chosen=-1;targetedSpell=null;moveOrder=buildMenu=showRange=false;if(focus)controls.FocusWorld(World(HumanMatch.CastlePosition(0)),48);Notice("Замок · магазин предметов. F1 — строитель");}
     void DrawCastleCard() {
         if(castleIcon)GUI.DrawTexture(BattlePortraitRect,HdIcon(castleIcon));

@@ -44,7 +44,7 @@ public sealed partial class PcGame {
         var state=Workshop;
         state.previewRace=raceChoice;state.scrollY=0;state.item=null;state.status=null;
         state.dragFinger=-1;state.dragged=false;purchaseConfirm=null;
-        if(!state.forge&&!state.loading)StartCoroutine(LoadWorkshopArt(state));
+        // The set store reuses the campaign and suite art; no hidden 3D fitting room is loaded.
     }
 
     IEnumerator LoadWorkshopArt(WorkshopState state){
@@ -108,6 +108,9 @@ public sealed partial class PcGame {
     }
 
     void DrawWorkshop(){
+        DrawSetStore();
+    }
+    void DrawLegacyWorkshop(){
         var state=Workshop;
         if(state.title==null){
             state.title=new GUIStyle(heading){fontSize=37,normal={textColor=WorkshopIvory}};
@@ -316,7 +319,7 @@ public sealed partial class PcGame {
 
     void UpdateProgressionTouch(){
         if(page!=Page.Progression||showStickerPicker||!workshops038.TryGetValue(this,out var state))return;
-        var viewport=progressShop?(state.category==2?OutfitShelf:WorkshopShelf):new Rect(40,176,1200,502);
+        var viewport=progressShop?SetStoreShelf:new Rect(40,176,1200,502);
         for(int i=0;i<Input.touchCount;i++){
             var touch=Input.GetTouch(i);
             if(touch.phase==TouchPhase.Began&&state.dragFinger<0){
@@ -336,6 +339,7 @@ public sealed partial class PcGame {
 
     void UpdateWorkshopPreview(){
         if(!workshops038.TryGetValue(this,out var state))return;
+        if(WorkshopVisible){if(state.stage)CloseWorkshopPreview(state);return;}
         if(!WorkshopVisible||showStickerPicker||state.category>2||state.item==null||WardrobeCatalog.IsWardrobeProduct(progression.Item(state.item))){
             if(state.stage)CloseWorkshopPreview(state);
             return;

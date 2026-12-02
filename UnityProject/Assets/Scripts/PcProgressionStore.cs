@@ -25,6 +25,16 @@ public sealed class PcProgressionStore {
     public float Best(string id)=>(float?)state["best"][id]??0;
     void Commit(JObject next){Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));string temp=path+".tmp";File.WriteAllText(temp,next.ToString());if(File.Exists(path))File.Replace(temp,path,path+".bak");else File.Move(temp,path);state=next;}
     public int Complete(string id,float seconds){var row=Challenge(id);if(row==null||seconds<0||float.IsNaN(seconds)||float.IsInfinity(seconds))return 0;var next=(JObject)state.DeepClone();int reward=Completed(id)?0:(int)row["reward"];if(!Completed(id))((JArray)next["completed"]).Add(id);next["coins"]=checked(Coins+reward);float best=Best(id);if(best<=0||seconds<best)next["best"][id]=seconds;Commit(next);return reward;}
+    internal int RewardMatch(string id,float seconds,int outcome,string mode,DateTime utc){
+        if(id==null||!System.Text.RegularExpressions.Regex.IsMatch(id,"^[a-f0-9]{32}$"))return 0;
+        if((state["match_rewards"] as JArray)?.Any(value=>(string)value==id)==true)return 0;
+        int reward=MatchRewardPolicy.Amount(seconds,outcome,mode);
+        var next=(JObject)state.DeepClone();var receipts=next["match_rewards"] as JArray??new JArray();
+        receipts.Add(id);while(receipts.Count>10000)receipts.RemoveAt(0);next["match_rewards"]=receipts;
+        string day=MatchRewardPolicy.Day(utc);
+        if(reward>0&&outcome==1&&(string)next["daily_win"]!=day){reward+=MatchRewardPolicy.FirstWin;next["daily_win"]=day;}
+        next["coins"]=checked(Coins+reward);Commit(next);return reward;
+    }
     public bool Buy(string id,out string error){
         error="";
         var row=Item(id);

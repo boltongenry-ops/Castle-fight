@@ -14,13 +14,14 @@ const wardrobe=fs.existsSync(wardrobeFile)?JSON.parse(fs.readFileSync(wardrobeFi
 const items=new Map([...catalog.items,...accountCatalog.items,...wardrobe].map(row=>[row.id,row]));
 let db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{users:[],sessions:[],results:[]};
 const social=require('./server_social.cjs');
+const matchRewards=require('./match_rewards.cjs');
 const emotesFile=process.env.CF_EMOTES_CATALOG||path.join(__dirname,'match_emotes.json');
 const stickerIds=new Set(['orc','knight','undead','naga','elf','goblin']);
 if(fs.existsSync(emotesFile))for(const pack of JSON.parse(fs.readFileSync(emotesFile,'utf8')))for(const item of pack.items||[])stickerIds.add(item.id);
 let busy=0;const attempts=new Map();
 function save(){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(db),{mode:0o600});fs.renameSync(file+'.tmp',file);}
 function tokenHash(value){return crypto.createHash('sha256').update(String(value)).digest('hex');}
-function publicUser(user){return{id:user.id,name:user.nickname||user.name,login:user.guest?'':user.name,guest:!!user.guest,avatar:user.avatar,avatar_ref:user.avatar_ref||'',wins:user.wins||0,games:user.games||0,solo_wins:user.solo_wins||0,solo_games:user.solo_games||0,admin:!!user.admin,coins:user.coins||0,unlocked:user.unlocked||[],completed:user.completed||[],best_ms:user.best_ms||{},equipped:user.equipped||{},account_progression:accountCatalog.challenges.length>0?1:0,wardrobe:wardrobe.length>0?1:0};}
+function publicUser(user){return{id:user.id,name:user.nickname||user.name,login:user.guest?'':user.name,guest:!!user.guest,avatar:user.avatar,avatar_ref:user.avatar_ref||'',wins:user.wins||0,games:user.games||0,solo_wins:user.solo_wins||0,solo_games:user.solo_games||0,admin:!!user.admin,coins:user.coins||0,unlocked:user.unlocked||[],completed:user.completed||[],best_ms:user.best_ms||{},equipped:user.equipped||{},last_match_reward:user.last_match_reward||null,reward_policy:1,account_progression:accountCatalog.challenges.length>0?1:0,wardrobe:wardrobe.length>0?1:0};}
 function active(s){return s.expires===null||s.expires>Date.now();}
 function session(token){const found=db.sessions.find(s=>s.hash===tokenHash(token)&&active(s));return found&&db.users.find(u=>u.id===found.user);}
 function issue(user){
@@ -77,22 +78,34 @@ async function handle(route,data){
   return issue(user);
  }
  if(route==='/result'){
-  if(typeof data.match!=='string'||!Array.isArray(data.players)||data.players.length!==2||![0,1].includes(data.winner))fail('Invalid result');
+  const party=data.mode==='party';
+  if(typeof data.match!=='string'||!/^[a-f0-9]{32}$/.test(data.match)||!Array.isArray(data.players)||!(party?[2,3].includes(data.players.length):data.players.length===2)||![-1,0,1].includes(data.winner)||!Number.isFinite(data.duration)||data.duration<0||data.duration>86400)fail('Invalid result');
   if(db.results.includes(data.match))return{ok:true};
-  if(data.players[0]&&data.players[0]===data.players[1])return{ok:true};
-  for(let i=0;i<2;i++){const user=db.users.find(u=>u.id===data.players[i]);if(user){user.games=(user.games||0)+1;if(i===data.winner)user.wins=(user.wins||0)+1;user.match_history ||= [];const other=db.users.find(u=>u.id===data.players[1-i]);user.match_history.push({id:data.match,at:Date.now(),won:i===data.winner,opponent_id:other?other.id:'',opponent:other?(other.nickname||other.name):String(data.names?.[1-i]||'Гость').slice(0,24),race:String(data.races?.[i]||''),opponent_race:String(data.races?.[1-i]||''),duration:Math.max(0,Number(data.duration)||0),round:Number(data.round)||1});user.match_history=user.match_history.slice(-100);}}
+  const known=data.players.filter(Boolean);if(new Set(known).size!==known.length)return{ok:true};
+  for(let i=0;i<data.players.length;i++){
+   const user=db.users.find(u=>u.id===data.players[i]);if(!user)continue;
+   const outcome=data.winner<0?0:(party?data.winner===0:i===data.winner)?1:-1;
+   matchRewards.grant(user,data.match,data.duration,outcome,party?'party':'pvp');
+   if(party){user.solo_games=(user.solo_games||0)+1;if(outcome===1)user.solo_wins=(user.solo_wins||0)+1;}
+   else{user.games=(user.games||0)+1;if(outcome===1)user.wins=(user.wins||0)+1;}
+   user.match_history ||= [];const other=party?null:db.users.find(u=>u.id===data.players[1-i]);
+   user.match_history.push({id:data.match,at:Date.now(),won:outcome===1,mode:party?'party':'pvp',opponent_id:other?other.id:'',opponent:party?String(data.challenge||'Expert Party'):other?(other.nickname||other.name):String(data.names?.[1-i]||'Гость').slice(0,24),race:String(data.races?.[i]||''),opponent_race:String(data.races?.[1-i]||''),duration:data.duration,round:Number(data.round)||1});user.match_history=user.match_history.slice(-100);
+  }
   db.results.push(data.match);db.results=db.results.slice(-10000);save();return{ok:true};
  }
  const user=session(data.token);if(!user)fail('Войдите в аккаунт');
  if(route==='/social')return social(db,user,data,save,stickerIds);
  if(route==='/solo_result'){
   if(typeof data.result!=='string'||!/^[a-f0-9]{32}$/.test(data.result)||typeof data.won!=='boolean')fail('Некорректный результат');
+  const mode=data.mode||'bot',outcome=data.outcome??(data.won?1:-1),duration=data.duration??0;
+  if(!['bot','challenge'].includes(mode)||![-1,0,1].includes(outcome)||data.won!==(outcome===1))fail('Некорректный режим боя');
+  const reward=matchRewards.grant(user,data.result,duration,outcome,mode);
   user.solo_results ||= [];
   if(!user.solo_results.includes(data.result)){
    user.solo_results.push(data.result);user.solo_results=user.solo_results.slice(-10000);
-   user.solo_games=(user.solo_games||0)+1;if(data.won)user.solo_wins=(user.solo_wins||0)+1;save();
+   user.solo_games=(user.solo_games||0)+1;if(data.won)user.solo_wins=(user.solo_wins||0)+1;
   }
-  return{ok:true,profile:publicUser(user)};
+  save();return{ok:true,profile:publicUser(user),...reward};
  }
  if(route==='/challenge'){
   const results=data.results??[{challenge:data.challenge,time_ms:data.time_ms}];
@@ -118,6 +131,7 @@ async function handle(route,data){
   const targets=pieces.length?pieces:[item];
   if(data.action==='buy'){
    if(!user.unlocked.includes(item.id)){
+    if(item.role!=='set'&&!['outfit_crimson_sharingan','outfit_arthur_orcs','outfit_tundra_north'].includes(item.id))fail('В магазине доступны только комплекты. Приобретённые предметы остались в арсенале.');
     const missing=pieces.filter(piece=>!user.unlocked.includes(piece.id));
     const cost=pieces.length?Math.min(item.cost,missing.reduce((sum,piece)=>sum+piece.cost,0)):item.cost;
     if((user.coins||0)<cost)fail('Недостаточно жетонов');
