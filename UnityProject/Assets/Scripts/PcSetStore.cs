@@ -30,22 +30,9 @@ public sealed partial class PcGame {
         else if(WardrobeCatalog.IsWardrobeProduct(row))DrawOutfitImage(rect,row);
         else if(row!=null)DrawWorkshopIcon(rect,row);
     }
-    void DrawMainSets(){
-        Text(89,72,640,34,"Новые комплекты",new GUIStyle(heading){fontSize=24});
-        for(int i=0;i<WardrobeCatalog.Suites.Length;i++){
-            var suite=WardrobeCatalog.Suites[i];var row=progression.Item(suite.Id);var rect=new Rect(88+i*376,111,352,171);
-            AtlasSurface(rect,true);DrawSetArt(new Rect(rect.x+12,rect.y+10,328,151),row);
-            Fill(new Rect(rect.x+3,rect.y+122,346,46),new Color(.025f,.047f,.035f,.97f));
-            var icon=OutfitTexture(suite.Key+"-portrait-icon",false);
-            if(icon)GUI.DrawTexture(new Rect(rect.x+12,rect.y+130,28,28),icon,ScaleMode.ScaleToFit);
-            Text(rect.x+48,rect.y+128,rect.width-62,34,suite.Title,new GUIStyle(label){fontSize=20});
-            if(Button("main.set."+suite.Key,rect,"",false,GUIStyle.none))OpenSetStore(false,suite.Id);
-        }
-        if(AtlasButton("main.shop",new Rect(88,296,170,41),"Магазин"))OpenSetStore();
-        if(AtlasButton("main.arsenal",new Rect(270,296,170,41),"Арсенал"))OpenSetStore(true);
-        AtlasPanel(new Rect(1025,296,167,41),AtlasInk,AtlasEdge);
-        WorkshopCoin(new Rect(1040,303,26,26));
-        Text(1080,297,112,39,AccountCoins.ToString(),new GUIStyle(label){alignment=TextAnchor.MiddleRight});
+    void DrawMainStoreLinks(){
+        if(AtlasButton("main.shop",new Rect(388,651,180,46),"Магазин"))OpenSetStore();
+        if(AtlasButton("main.arsenal",new Rect(584,651,180,46),"Арсенал"))OpenSetStore(true);
     }
     void DrawSetStore(){
         EnsureCampaignStyles();EnsureRaceStyles();
