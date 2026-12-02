@@ -332,7 +332,7 @@ public sealed partial class PcGame {
         if(AtlasButton("main.quit",new Rect(248,652,109,43),"Выход"))Application.Quit();
         if(AtlasButton("main.guide",new Rect(891,651,174,46),"Учебник",icon:5))OpenGuide();
         if(AtlasButton("main.settings",new Rect(1077,651,176,46),"Настройки",icon:4))OpenSettings();
-        GUI.Label(new Rect(532,689,217,18),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
+        GUI.Label(new Rect(532,702,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
             new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=AtlasInk}});
     }
 
