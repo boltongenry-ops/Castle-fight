@@ -317,6 +317,7 @@ public sealed partial class PcGame {
         GUI.enabled=enabled;
     }
 
+    static Rect MainFooterButton(int index)=>new Rect(132+index*189,651,174,46);
     void DrawCampaignMenu(){
         PrepareCampaignArtwork();
         EnsureCampaignStyles();
@@ -328,10 +329,10 @@ public sealed partial class PcGame {
         if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания"))OpenProgression(false);
         if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра"))OpenNetwork();
 
-        if(AtlasButton("main.viewer",new Rect(132,652,109,43),"Карта")){page=Page.Viewer;controls.Focus("west");}
-        if(AtlasButton("main.quit",new Rect(248,652,109,43),"Выход"))Application.Quit();
-        if(AtlasButton("main.guide",new Rect(891,651,174,46),"Учебник",icon:5))OpenGuide();
-        if(AtlasButton("main.settings",new Rect(1077,651,176,46),"Настройки",icon:4))OpenSettings();
+        if(AtlasButton("main.viewer",MainFooterButton(0),"Карта")){page=Page.Viewer;controls.Focus("west");}
+        if(AtlasButton("main.quit",MainFooterButton(1),"Выход"))Application.Quit();
+        if(AtlasButton("main.guide",MainFooterButton(4),"Учебник",icon:5))OpenGuide();
+        if(AtlasButton("main.settings",MainFooterButton(5),"Настройки",icon:4))OpenSettings();
         GUI.Label(new Rect(532,702,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
             new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=AtlasInk}});
     }

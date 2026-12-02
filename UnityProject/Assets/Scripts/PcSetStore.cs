@@ -31,8 +31,8 @@ public sealed partial class PcGame {
         else if(row!=null)DrawWorkshopIcon(rect,row);
     }
     void DrawMainStoreLinks(){
-        if(AtlasButton("main.shop",new Rect(388,651,180,46),"Магазин"))OpenSetStore();
-        if(AtlasButton("main.arsenal",new Rect(584,651,180,46),"Арсенал"))OpenSetStore(true);
+        if(AtlasButton("main.shop",MainFooterButton(2),"Магазин"))OpenSetStore();
+        if(AtlasButton("main.arsenal",MainFooterButton(3),"Арсенал"))OpenSetStore(true);
     }
     void DrawSetStore(){
         EnsureCampaignStyles();EnsureRaceStyles();
