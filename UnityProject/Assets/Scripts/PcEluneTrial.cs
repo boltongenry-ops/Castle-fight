@@ -245,7 +245,8 @@ public sealed partial class PcGame {
     }
 
     void RenderAstralVisuals(){
-        if(match==null||!astralShader)return;
+        var veil=HumanFx.astral?HumanFx.astral:astralShader;
+        if(match==null||!veil)return;
         foreach(var unit in match.Units){
             if(!units.TryGetValue(unit.id,out var view)||!view)continue;
             bool astral=unit.hp>0&&match.Ethereal(unit);
@@ -258,7 +259,7 @@ public sealed partial class PcGame {
                     for(int i=0;i<slots.Length;i++){
                         var original=slots[i];if(!original)continue;
                         if(!astralMaterials.TryGetValue(original,out var material)){
-                            material=new Material(original){shader=astralShader,name="Astral "+original.name};
+                            material=new Material(original){shader=veil,renderQueue=-1,name="Astral "+original.name};
                             if(original.mainTexture)material.mainTexture=original.mainTexture;
                             astralMaterials[original]=material;
                         }
@@ -270,7 +271,7 @@ public sealed partial class PcGame {
                 for(int i=0;i<skins.Length&&i<original.Length;i++)skins[i].sharedMaterials=original[i];
                 astralOriginals.Remove(view);
             }
-            if(astral&&ShowUnitArt036(unit,view)){
+            if(astral&&!HasAuthoredHumanFx&&ShowUnitArt036(unit,view)){
                 DrawPepeWarcraftFx("slow",view.transform.position,match.Elapsed+unit.id*.07f,Mathf.Clamp(view.ClassicHeight*.35f,.8f,1.7f),true);
             }
         }

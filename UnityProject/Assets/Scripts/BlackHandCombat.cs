@@ -17,7 +17,7 @@ public sealed partial class HumanMatch {
         if(unit.hp<=0 || Lines[unit.kind].unit!="bU02" || before*10<unit.maxHp*3 ||
            unit.hp*10>=unit.maxHp*3 || unit.spellTimers.ContainsKey("BHBz"))return;
         unit.spellTimers["BHBz"]=5;
-        PulseAt(unit.position,2,Color.red,"Берсерк",.8f,"blackhand:guard",unit.id);
+        PulseAt(unit.position,2,Color.red,"Берсерк",.8f,"blackhand:berserk",unit.id);
     }
     void TriggerHandIron(Unit unit,float previousHp) {
         if(unit.handIronUsed||Aspects[unit.team]!=0||!HandFighter(Lines[unit.kind])||

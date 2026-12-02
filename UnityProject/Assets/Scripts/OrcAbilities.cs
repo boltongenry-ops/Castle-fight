@@ -6,6 +6,14 @@ public sealed partial class HumanMatch {
     public int OrcNetShots {get;private set;}
     public int OrcNetHits {get;private set;}
     public int OrcFrenzies {get;private set;}
+    internal static bool IsOrcNet(string id)=>id is "A06H" or "A0FC";
+    internal static string OrcProjectileArt(Shot shot) {
+        if(shot.kind==5&&IsOrcNet(shot.effectId))return "net";
+        if(shot.kind==6)return "steal";
+        if(shot.kind==7)return "acid";
+        return shot.kind==2&&shot.incendiary?"fire":null;
+    }
+
     bool OrcNetTarget(int team,Unit target)=>target!=null&&target.hp>0&&!SameSide(target.team,team)&&Flying(target)&&Organic(target)&&((string)Lines[target.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper");
     bool CastOrcNets(Unit source,JToken cfg,Unit center) {
         if(!OrcNetTarget(source.team,center)||Vector2.Distance(source.position,center.position)>F(cfg,"range"))return false;
@@ -21,7 +29,7 @@ public sealed partial class HumanMatch {
         if(killer==null||killer.hp<=0||killer.team==victim.team)return;
         killer.kills++;
         if(TeamOrc[killer.team]&&Aspects[killer.team]==0&&(bool?)Lines[victim.kind].stats["summoned"]!=true&&!ElementalIllusion(victim)) {
-            killer.effects.RemoveAll(e=>e.id=="aspect_orc_honor");killer.effects.Add(new Effect{id="aspect_orc_honor",group="aspect_orc_honor",left=5,lifetime=5,haste=.5f,incoming=-.1f,sourceTeam=killer.team,config=new JObject{["id"]="aspect_orc_honor",["kind"]="buff",["duration"]=5,["haste"]=.5f,["incoming"]=-.1f}});PulseAt(killer.position,1.7f,new Color(.9f,.6f,.3f),"Кровь и честь");
+            killer.effects.RemoveAll(e=>e.id=="aspect_orc_honor");killer.effects.Add(new Effect{id="aspect_orc_honor",group="aspect_orc_honor",left=5,lifetime=5,haste=.5f,incoming=-.1f,sourceTeam=killer.team,config=new JObject{["id"]="aspect_orc_honor",["kind"]="buff",["duration"]=5,["haste"]=.5f,["incoming"]=-.1f}});PulseAt(killer.position,1.7f,new Color(.9f,.6f,.3f),"Кровь и честь",1.1f,"orc:honor",killer.id,victim);
         }
         if(!((string)Lines[victim.kind].stats["unit_types"]??"").Contains("sapper"))return;
         foreach(var id in killer.abilities)if((string)Abilities[id]?["kind"]=="kill_frenzy"){

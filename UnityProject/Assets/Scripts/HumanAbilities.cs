@@ -35,6 +35,13 @@ public sealed partial class HumanMatch {
         bool shortControl=Lines[u.kind].armorType=="hero"||u.abilities.Any(a=>(string)Abilities[a]?["kind"]=="resistant_skin");
         float duration=NorthernStatusDuration(u,c,sourceTeam,F(c,shortControl?"hero_duration":"duration",F(c,"duration")));
         u.effects.Add(new Effect {id=id,group=group,left=duration,lifetime=duration,dotTick=dotTick,config=(JObject)c.DeepClone(),sourceTeam=sourceTeam<0?u.team:sourceTeam,power=F(c,"power"),armor=F(c,"armor"),haste=F(c,"haste"),speed=F(c,"speed")-F(c,"slow"),strength=strength,incoming=F(c,"incoming"),root=(bool?)c["root"]??false,ground=(bool?)c["ground"]??false});
+        if(duration>0&&WoodlandPoison(id)&&(previous==null||previous.lifetime-previous.left>=.58f))
+            PulseAt(u.position,1.1f,Color.green,"",.63f,"nature:poison",u.id);
+        if(sourceTeam>=0&&!SameSide(sourceTeam,u.team)&&u.abilities.Contains("A07B")&&duration<F(c,"duration")&&
+            Elapsed>=u.resistVisualUntil) {
+            u.resistVisualUntil=Elapsed+.45f;
+            PulseAt(u.position,1.3f,Color.cyan,"",.54f,"night:resistance",u.id);
+        }
     }
     void TickEffects(Unit u,float dt){using(var snapshot035_1=SimulationBuffers035.Take(u.effects))foreach(var e in snapshot035_1){float step=Mathf.Min(dt,Mathf.Max(0,e.left));e.left-=dt;var c=e.config;
         if(F(c,"dps")>0){e.dotTick+=step;float interval=Mathf.Max(.05f,F(c,"interval",1));float due=e.left<=0?e.dotTick:Mathf.Floor(e.dotTick/interval)*interval;if(due>0){e.dotTick-=due;NerubPeriodicHit(u,e,due);if(u.hp<=0)return;}}
@@ -127,34 +134,44 @@ public sealed partial class HumanMatch {
         else if(kind=="taunt"){if(!CastNatureTaunt(source,id))return false;}
         else if(kind=="regen") {
             if(!Valid(target,source.team,cfg,true)||Vector2.Distance(source.position,target.position)>F(cfg,"range")||target.hp>=target.maxHp)return false;
-            string effect=(string)cfg["effect_id"]??id;if(target.effects.Any(e=>e.id==effect))return false;ApplyEffect(target,effect,source.team);PulseAt(target.position,1.5f,Color.green,"Омоложение",1f,"heal");
+            string effect=(string)cfg["effect_id"]??id;if(target.effects.Any(e=>e.id==effect))return false;ApplyEffect(target,effect,source.team);PulseAt(target.position,1.5f,Color.green,"Омоложение",1.22f,id is "A0C0" or "A0C1"?"nature:renew":"heal",target.id,source);
         } else if(kind=="debuff"&&(id=="A0AR"||id=="A0AS"||id=="A0AV")) {if(!CastNatureDebuff(source,target,id,cfg))return false;
         } else if(kind=="naga_purge") {if(!CastNagaPurge(source,cfg,target))return false;
         } else if(kind=="orc_nets") {if(!CastOrcNets(source,cfg,target))return false;
         } else if(kind=="orc_spell_steal") {if(!CastOrcSteal(source,cfg))return false;PulseAt(source.position,1,Color.white,"",1.23f,"steal_caster");
         } else if(kind=="heal") {
             if(!Valid(target,source.team,cfg,true)||Vector2.Distance(target.position,source.position)>F(cfg,"range")||target.hp>=target.maxHp)return false;
-            Heal(target,F(cfg,"power"),id=="A03K"?"heal_direct":null);NatureAfterHeal(source,target,id);if(id=="A03K")QueueHumanJob035(new HumanJob {kind="inner",source=source.id,target=target.id,left=0});
+            float previousHp=target.hp;
+            Heal(target,F(cfg,"power"),id=="A03K"?"heal_direct":id is "A004" or "A0BT"?"nature:heal":null,source);
+            if(id=="A0CG"&&target.hp>previousHp) {
+                ElvenBeam(source,target,"FAERIE");
+                PulseAt(target.position,1.35f,Color.green,"",1.24f,"night:faerie_heal",target.id,source);
+            }
+            NatureAfterHeal(source,target,id);if(id=="A03K")QueueHumanJob035(new HumanJob {kind="inner",source=source.id,target=target.id,left=0});
             if(Lines[source.kind].unit=="h03C"){Grant(target,"A03L");QueueHumanJob035(new HumanJob {kind="paladin_raise",source=source.id,left=1});}
         } else if(kind=="buff") {
             if(!Valid(target,source.team,cfg,true)||Vector2.Distance(target.position,source.position)>F(cfg,"range")||target.effects.Any(e=>e.id==id))return false;
             ApplyEffect(target,id);PulseAt(target.position,1.5f,new Color(1,.8f,.4f),(string)cfg["name"]??"Усиление");
-            if(id=="A02M"){source.spellTimers[id]=SpellCooldown(source,id);OrcInnerFires++;if(TeamOrc[source.team]&&Aspects[source.team]==1){var echo=Units.Where(v=>v!=target&&Valid(v,source.team,cfg,true)&&!v.effects.Any(e=>e.id==id)&&Vector2.Distance(source.position,v.position)<=F(cfg,"range")).OrderBy(v=>v.hp/v.maxHp).FirstOrDefault();if(echo!=null)ApplyEffect(echo,id);}}
+            if(id=="A02M"){source.spellTimers[id]=SpellCooldown(source,id);OrcInnerFires++;if(TeamOrc[source.team]&&Aspects[source.team]==1){var echo=Units.Where(v=>v!=target&&Valid(v,source.team,cfg,true)&&!v.effects.Any(e=>e.id==id)&&Vector2.Distance(source.position,v.position)<=F(cfg,"range")).OrderBy(v=>v.hp/v.maxHp).FirstOrDefault();if(echo!=null) {
+                    ApplyEffect(echo,id);
+                    PulseAt(target.position,1.4f,Color.yellow,"",.78f,"orc:support",target.id,source);
+                    PulseAt(echo.position,1.4f,Color.yellow,"",.78f,"orc:support",echo.id,source);
+                }}}
         } else if(kind=="resurrect") {
             if(Raise(source.team,source.position,F(cfg,"area"),(int?)cfg["count"]??1,((string)cfg["targets"]??"").Contains("organic"))==0)return false;PulseAt(source.position,2,Color.yellow,"",4.567f,"resurrect_caster");
         } else if(kind=="warlock_blast") {
             if(source.warlockPhase>=0||!Valid(target,source.team,cfg,false)||Flying(target)||Vector2.Distance(source.position,target.position)>F(cfg,"range"))return false;
             var center=target.position;using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(Valid(u,source.team,cfg,false)&&!Flying(u)&&Vector2.Distance(u.position,center)<=F(cfg,"area"))DamageUnit(u,F(cfg,"power"),source.team);
-            source.warlockPhase=0;source.warlockLeft=.3f;source.strikeLeft=-1;source.combatTarget=-1;source.auraMana=0;source.auraIds.Remove("A00F");WarlockBlasts++;PulseAt(center,F(cfg,"area"),new Color(.7f,.25f,1),"Магический взрыв",1.267f,"wisp");
+            source.warlockPhase=0;source.warlockLeft=.3f;source.strikeLeft=-1;source.combatTarget=-1;source.auraMana=0;source.auraIds.Remove("A00F");WarlockBlasts++;PulseAt(center,F(cfg,"area"),new Color(.7f,.25f,1),"Магический взрыв",1.267f,Lines[source.kind].unit=="n005"?"human:blast":"wisp");
         } else if(kind=="human_prayer") {
             if(!Units.Any(v=>Valid(v,source.team,Abilities["A0I1"],true)&&v.hp<v.maxHp&&Vector2.Distance(source.position,v.position)<=F(cfg,"range")))return false;
             foreach(var v in Units.Where(v=>Valid(v,source.team,Abilities["A0I1"],true)&&Vector2.Distance(source.position,v.position)<=15).ToArray()){Heal(v,50);v.mana=Mathf.Min(v.maxMana,v.mana+50);}
-            QueueHumanJob035(new HumanJob {kind="prayer_buff",team=source.team,center=source.position,left=.1f,count=1+(int)(Roll()*3)});Prayers++;PulseAt(source.position,15,new Color(1,.9f,.5f),"Молитва");
+            QueueHumanJob035(new HumanJob {kind="prayer_buff",team=source.team,center=source.position,left=.1f,count=1+(int)(Roll()*3)});Prayers++;PulseAt(source.position,15,new Color(1,.9f,.5f),"Молитва",1.5f,"human:prayer");
         } else return false;
         BattleAudio.For(this)?.Spell(id,source.position);source.mana-=F(cfg,"mana");source.castPause=Mathf.Max(source.castPause,id=="A0CG"?1.2f:kind=="warlock_blast"?.35f:F(cfg,"cast_pause",.2f));source.finalCastPose=(string)cfg["animation"];source.pose=source.finalCastPose??"Spell";SpellsCast++;return true;
     }
     public void Heal(Unit u,float amount)=>Heal(u,amount,null);
-    void Heal(Unit u,float amount,string fx){if(u==null||u.hp<=0)return;if(u.effects.Any(e=>e.id=="BHJu"&&e.left>0))amount*=.5f;float healed=Mathf.Min(amount,u.maxHp-u.hp);if(healed<=0)return;u.hp+=healed;Heals++;PulseAt(u.position,1,Color.green,"+"+Mathf.RoundToInt(healed),fx==null?.8f:1.833f,fx,fx==null?-1:u.id);}
+    void Heal(Unit u,float amount,string fx,Unit visualSource=null){if(u==null||u.hp<=0)return;if(u.effects.Any(e=>e.id=="BHJu"&&e.left>0))amount*=.5f;float healed=Mathf.Min(amount,u.maxHp-u.hp);if(healed<=0)return;u.hp+=healed;Heals++;PulseAt(u.position,1,Color.green,"+"+Mathf.RoundToInt(healed),fx==null?.8f:1.833f,fx,fx==null?-1:u.id,visualSource);}
     public int Raise(int team,Vector2 center,float radius,int count,bool organic) {
         var bodies=Corpses.Where(c=>Lines[c.unit.kind].unit!="nN04"&&c.unit.team==team&&Vector2.Distance(c.unit.position,center)<=radius&&(!organic||Organic(c.unit))).Take(count).ToArray();
         foreach(var c in bodies){var old=c.unit;var fresh=Spawn(team,old.kind,old.position);fresh.onRoad=true;foreach(var id in old.abilities)Grant(fresh,id);fresh.armor=old.armor;fresh.maxHp=old.maxHp;fresh.hp=fresh.maxHp;Corpses.Remove(c);old.deadAge=100;Resurrections++;PulseAt(fresh.position,2,Color.yellow,"Воскрешение",2.367f,"resurrect",fresh.id);}return bodies.Length;
@@ -204,8 +221,24 @@ public sealed partial class HumanMatch {
     }
     void Chain(Unit source,Unit target,JToken cfg) {
         if(cfg==null)return;var used=new HashSet<int>();Unit current=target;Vector2 from=source.position;float amount=F(cfg,"power");
+        string raw=Lines[source.kind].unit;
+        bool elven=raw is "h07B" or "h00W";
+        bool hammer=raw=="h016"&&(string)cfg["id"]=="A05X";
+        float fromHeight=Height(source)+1.5f;
+        int fromId=source.id;
         for(int i=0;i<((int?)cfg["count"]??1)&&current!=null;i++) {
-            used.Add(current.id);Shots.Add(new Shot {id=nextId++,team=source.team,kind=4,start=from,end=current.position,duration=new[]{"h07B","h00W"}.Contains(Lines[source.kind].unit)?2:.3f,weapon=new[]{"h07B","h00W"}.Contains(Lines[source.kind].unit)?new Weapon{missile="elven_beam:"+(i==0?"CLPB":"CLSB")}:null,hit=true,startHeight=Height(source)+1.5f,endHeight=Height(current)+1});DamageUnit(current,amount,source.team);Chains++;from=current.position;amount*=1-F(cfg,"falloff");
+            float endHeight=Height(current)+1;
+            used.Add(current.id);
+            Shots.Add(new Shot {
+                id=nextId++,team=source.team,kind=4,hit=true,duration=elven?2:.3f,
+                start=hammer&&i==0?current.position:from,end=current.position,
+                startHeight=hammer&&i==0?endHeight:elven||hammer?fromHeight:Height(source)+1.5f,endHeight=endHeight,
+                sourceId=hammer&&i==0?current.id:elven||hammer?fromId:0,target=elven||hammer?current.id:0,
+                weapon=elven?new Weapon {missile="elven_beam:"+(i==0?"CLPB":"CLSB")}
+                    :hammer?new Weapon {missile="human:hammer-chain"}:null
+            });
+            DamageUnit(current,amount,source.team);Chains++;
+            from=current.position;fromHeight=endHeight;fromId=current.id;amount*=1-F(cfg,"falloff");
             current=Units.Where(v=>!used.Contains(v.id)&&Valid(v,source.team,cfg,false)&&Vector2.Distance(v.position,from)<=F(cfg,"area")).OrderBy(v=>(v.position-from).sqrMagnitude).FirstOrDefault();
         }
     }
@@ -214,7 +247,7 @@ public sealed partial class HumanMatch {
         if(l.building=="h010") {
             var cfg=Abilities["A01K"];if(h.mana>=F(cfg,"mana")&&(!h.spellTimers.TryGetValue("A01K",out float wait)||wait<=0)) {
                 var targets=Units.Where(u=>Valid(u,h.team,Abilities["A016"],true)&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")&&Vector2.Distance(u.position,h.position)<=F(cfg,"range")).ToArray();
-                if(targets.Length>0){foreach(var u in targets)ApplyEffect(u,"A016");h.mana-=F(cfg,"mana");h.spellTimers["A01K"]=BuildingCooldown(h,F(cfg,"cd"));HolyCasts++;SpellsCast++;PulseAt(h.position,F(cfg,"range"),Color.yellow,"Святая сила");}
+                if(targets.Length>0){foreach(var u in targets)ApplyEffect(u,"A016");h.mana-=F(cfg,"mana");h.spellTimers["A01K"]=BuildingCooldown(h,F(cfg,"cd"));HolyCasts++;SpellsCast++;PulseAt(h.position,F(cfg,"range"),Color.yellow,"Святая сила",.95f,"human:holy");}
             }
         }
         h.cooldown=Mathf.Max(0,h.cooldown-dt);
@@ -234,7 +267,7 @@ public sealed partial class HumanMatch {
         if(!towerIndexed)target=Units.Where(u=>!SameSide(u.team,h.team)&&u.hp>0&&!CorruptedAirborne(u)&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&l.buildingWeapons.Any(w=>!HordeImmuneToWeapon(u,w)&&(Flying(u)?w.air:w.ground)&&(u.position-h.position).sqrMagnitude<=Mathf.Min(w.range,l.buildingAcquisitionRange)*Mathf.Min(w.range,l.buildingAcquisitionRange))).OrderBy(u=>(u.position-h.position).sqrMagnitude).FirstOrDefault();
         if(target==null)return;h.pendingWeapon=l.buildingWeapons.First(w=>!HordeImmuneToWeapon(target,w)&&(Flying(target)?w.air:w.ground)&&Vector2.Distance(target.position,h.position)<=w.range);h.cooldown=h.pendingWeapon.cooldown;h.strikeLeft=h.pendingWeapon.point;h.attackTarget=target.id;h.attackSerial++;h.attackPoseLeft=h.pendingWeapon.point+h.pendingWeapon.backswing+.2f;
     }
-    void AddFire(int team,Vector2 center,string id="A02K",int sourceId=0){var c=Abilities[id];Fires.Add(new Fire {id=nextId++,team=team,sourceId=sourceId,ability=id,center=center,nextFull=F(c,"interval",.25f),nextTail=F(c?["fields"],"ahdu",1.01f)+F(c?["fields"],"Hfs4",1)});ArtilleryFires++;PulseAt(center,F(c,"area",5),new Color(1,.3f,.02f),"Горючая смесь",F(c?["fields"],"adur",1.01f));}
+    void AddFire(int team,Vector2 center,string id="A02K",int sourceId=0){var c=Abilities[id];Fires.Add(new Fire {id=nextId++,team=team,sourceId=sourceId,ability=id,center=center,nextFull=F(c,"interval",.25f),nextTail=F(c?["fields"],"ahdu",1.01f)+F(c?["fields"],"Hfs4",1)});ArtilleryFires++;PulseAt(center,F(c,"area",5),new Color(1,.3f,.02f),"Горючая смесь",F(c?["fields"],"adur",1.01f),id=="A02K"?"human:fire":id=="A02J"?"orc:fire":null);}
     void FirePulse(Fire fire,float amount) {
         var cfg=Abilities[fire.ability];float radius=F(cfg,"area",5);
         using(var snapshot035_8=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_8)if(Valid(u,fire.team,cfg,false)&&Vector2.Distance(u.position,fire.center)<=radius)DamageUnit(u,amount,fire.team);
@@ -247,7 +280,7 @@ public sealed partial class HumanMatch {
         for(int team=0;team<OwnerCount;team++)if(TeamHuman[team]&&Aspects[team]==1) {
             reinforcement[team]-=step;if(reinforcement[team]>0)continue;reinforcement[team]=30;
             var producers=Huts.Where(h=>h.team==team&&h.paid&&!h.paused&&h.hp>0&&Lines[h.kind].Producer&&Lines[h.kind].slots==0).ToArray();
-            if(producers.Length>0&&ArmyCount(team)<ArmyLimit){var h=producers[Mathf.Min(producers.Length-1,(int)(Roll()*producers.Length))];Spawn(team,h.kind,h.position,false);AspectExtras++;PulseAt(h.position,3,Color.yellow,"Подкрепление");}
+            if(producers.Length>0&&ArmyCount(team)<ArmyLimit){var h=producers[Mathf.Min(producers.Length-1,(int)(Roll()*producers.Length))];Spawn(team,h.kind,h.position,false);AspectExtras++;PulseAt(h.position,3,Color.yellow,"Подкрепление",1.4f,"human:reinforce");}
         }
         TickNerubQueen(step);TickNatureForest(step);TickChaosAspects(step);TickCorruptedRot(step);
     }
@@ -256,6 +289,6 @@ public sealed partial class HumanMatch {
         BotDefend();
     }
     public bool BuyRescue(int team){if(!ChallengeShopAllowed(team)||!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||AvailableGold(team)<1000)return false;Gold[team]-=1000;RescueCharges[team]++;return true;}
-    public bool Rescue(int team,Vector2 p){if(!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||RescueCharges[team]<=0||RescueCooldown[team]>0||float.IsNaN(p.x)||float.IsNaN(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;RescueCharges[team]--;RescueCooldown[team]=60;if(SideOf(team)==0&&QuackDownpour){BeginQuackRescueBackfire(p);return true;}using(var snapshot035_10=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_10)if(u.hp>0&&!SameSide(u.team,team)&&!RescueImmune(u)&&Vector2.Distance(p,u.position)<=1000f/30)DamageUnit(u,u.maxHp+1,team,"chaos",true,true);PulseAt(p,1000f/30,Color.cyan,"Спасительный удар",1.267f,"wisp");return true;}
+    public bool Rescue(int team,Vector2 p){if(!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||RescueCharges[team]<=0||RescueCooldown[team]>0||float.IsNaN(p.x)||float.IsNaN(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;RescueCharges[team]--;RescueCooldown[team]=60;if(SideOf(team)==0&&QuackDownpour){BeginQuackRescueBackfire(p);return true;}using(var snapshot035_10=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_10)if(u.hp>0&&!SameSide(u.team,team)&&!RescueImmune(u)&&Vector2.Distance(p,u.position)<=1000f/30)DamageUnit(u,u.maxHp+1,team,"chaos",true,true);PulseAt(p,1000f/30,Color.cyan,"Спасительный удар",1.267f,TeamUltimate[team]?"ultimate:rescue":"wisp");return true;}
 }
 }

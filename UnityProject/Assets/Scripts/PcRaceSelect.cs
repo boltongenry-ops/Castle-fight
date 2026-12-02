@@ -62,8 +62,10 @@ public sealed partial class PcGame {
     }
     string AspectId(int race,int index)=>AspectField(race,index,"id");
     Texture2D AspectIcon(int race,int index) {
-        if(race==BlackHand.Race&&index>=0&&index<2)return BlackHandUi.Aspect(index);
         string id=AspectId(race,index);if(string.IsNullOrEmpty(id))return null;
+        var authored=AuthoredAspectArt.Icon(id);
+        if(authored)return authored;
+        if(race==BlackHand.Race&&index>=0&&index<2)return BlackHandUi.Aspect(index);
         if(race==13){
             var nerub=NerubIcon("Aspect-"+id);
             if(nerub)return nerub;

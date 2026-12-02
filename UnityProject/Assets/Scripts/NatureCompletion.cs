@@ -22,7 +22,7 @@ public sealed partial class HumanMatch {
     }
     public void NatureDispel(Unit unit) {
         unit.effects.RemoveAll(e=>((string)e.config?["kind"]=="buff"||(string)e.config?["kind"]=="regen")&&(bool?)e.config?["undispellable"]!=true);
-        NatureDispels++;PulseAt(unit.position,1.6f,Color.cyan,"Рассеивание");
+        NatureDispels++;PulseAt(unit.position,1.6f,Color.cyan,"Рассеивание",.7f,"nature:dispel",unit.id);
     }
     void NatureOnHit(Unit source,Unit target) {
         string raw=Lines[source.kind].unit;
@@ -45,7 +45,7 @@ public sealed partial class HumanMatch {
         if(unit.bearPhase==0) {
             if(unit.bearLeft>0){if(unit.stun<=0&&!Rooted(unit)&&!Disabled(unit)){var goal=BuilderWaypoint(unit.position,CastlePosition(unit.team));unit.direction=(goal-unit.position).normalized;unit.position=Vector2.MoveTowards(unit.position,goal,370f/30*dt);unit.pose="Walk";}return true;}
             unit.effects.Clear();unit.effects.Add(new Effect {id="Asla",group="Asla",left=10,lifetime=10,sourceTeam=unit.team,config=new JObject {["kind"]="debuff",["name"]="Лечебный сон",["disable"]=true,["undispellable"]=true}});
-            Grant(unit,Lines[unit.kind].unit=="n02B"?"A0C7":"A0C6");if(Lines[unit.kind].unit=="n02B")Grant(unit,"A0C8");unit.bearPhase=1;unit.bearLeft=Mathf.Max(0,10+unit.bearLeft);
+            Grant(unit,Lines[unit.kind].unit=="n02B"?"A0C7":"A0C6");if(Lines[unit.kind].unit=="n02B")Grant(unit,"A0C8");PulseAt(unit.position,2,Color.green,"",1.25f,"nature:sleep",unit.id);unit.bearPhase=1;unit.bearLeft=Mathf.Max(0,10+unit.bearLeft);
         }
         if(unit.bearLeft<=0){WakeNatureBear(unit);unit.bearPhase=-1;return false;}
         if(unit.bearPhase==1){unit.pose="Stand";return true;}return false;
@@ -55,16 +55,16 @@ public sealed partial class HumanMatch {
         using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var unit in snapshot035_1)if(unit!=source&&unit.hp>0&&!Flying(unit)&&((string)Lines[unit.kind].stats["unit_types"]??"").Contains("sapper")&&Vector2.Distance(unit.position,source.position)<=144f/30){float angle=(135+Roll()*99+180*unit.team)*Mathf.Deg2Rad;unit.position=unit.previous=source.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*((160+Roll()*58)/30);UnitMoved033(unit);PulseAt(unit.position,1,Color.green,"Перемещение");}
         var job=new NatureJob {kind="trees",team=source.team,source=source.id,id="A0BX",center=source.position,left=F(cfg,"delay",3)};
         for(int i=0;i<5;i++){float angle=i*Mathf.PI*2/5;var tree=NatureSummon(source.team,"YTct",source.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*4,0);if(tree!=null){tree.noBounty=true;job.trees.Add(tree.id);}}
-        natureJobs.Add(job);PulseAt(source.position,4,Color.green,"Пробуждение рощи",3);return true;
+        natureJobs.Add(job);PulseAt(source.position,4,Color.green,"Пробуждение рощи",3,"nature:grove");return true;
     }
     bool CastNatureTaunt(Unit source,string id) {
         var cfg=Abilities[id];var targets=Units.Where(u=>Valid(u,source.team,cfg,false)&&Vector2.Distance(u.position,source.position)<=F(cfg,"area")).Take((int?)cfg["count"]??10).ToArray();if(targets.Length==0)return false;
-        foreach(var u in targets)u.combatTarget=source.id;NatureTaunts++;PulseAt(source.position,F(cfg,"area"),Color.yellow,"Оскорбление");return true;
+        foreach(var u in targets)u.combatTarget=source.id;NatureTaunts++;PulseAt(source.position,F(cfg,"area"),Color.yellow,"Оскорбление",.78f,"nature:taunt",source.id);return true;
     }
     bool CastNatureEnts(Unit source) {
         var cfg=Abilities["A0BU"];if(!HasSpell(source,"A0BU"))return false;
         for(int i=0;i<((int?)cfg["count"]??2);i++)if(NatureSummon(source.team,(string)cfg["summon"],source.position+Vector2.up*(i==0?1:-1),F(cfg,"duration"))!=null)NatureEnts++;
-        source.castPause=Mathf.Max(source.castPause,1);PulseAt(source.position,3,Color.green,"Призыв энтов");return true;
+        source.castPause=Mathf.Max(source.castPause,1);PulseAt(source.position,3,Color.green,"Призыв энтов",1.15f,"nature:ent");return true;
     }
     void NatureAfterHeal(Unit source,Unit target,string id) {
         var cfg=Abilities[id];float armor=F(cfg,"permanent_armor");if(armor>0&&target.permanentHeals.Add(id)){target.armor+=armor;PulseAt(target.position,1,Color.yellow,"+"+armor+" брони");}
@@ -74,7 +74,7 @@ public sealed partial class HumanMatch {
         foreach(var id in Lines[hut.kind].abilities){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(kind!="nature_banish"&&kind!="nature_cyclone"&&kind!="nature_spirits")continue;
             if(hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;
             var targets=Units.Where(u=>NatureEligible(u,hut.team)).ToArray();if(kind!="nature_spirits"&&targets.Length==0)continue;
-            if(kind=="nature_banish") {var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];if(!NagaShieldBlock(target)&&Valid(target,hut.team,cfg,false)){ApplyEffect(target,(string)cfg["effect_id"],hut.team);NatureBanishes++;PulseAt(target.position,2,new Color(.5f,.8f,1),"Астрал",2);}}
+            if(kind=="nature_banish") {var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];if(!NagaShieldBlock(target)&&Valid(target,hut.team,cfg,false)){ApplyEffect(target,(string)cfg["effect_id"],hut.team);NatureBanishes++;PulseAt(target.position,2,new Color(.5f,.8f,1),"Астрал",.95f,"nature:astral",target.id);}}
             if(kind=="nature_cyclone") {var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];var actor=NatureSummon(hut.team,"n02E",target.position,0);if(actor!=null)NatureCyclones.Add(new NatureCyclone {actor=actor,origin=actor.position,destination=actor.position,left=F(cfg,"duration",7)});}
             if(kind=="nature_spirits"){natureJobs.Add(new NatureJob {kind="spirits",id=id,team=hut.team,left=0});TickNatureJobs(0);}
             hut.mana-=F(cfg,"mana");hut.spellTimers[id]=BuildingCooldown(hut,F(cfg,"cd"));hut.attackSerial++;hut.attackPoseLeft=.6f;SpellsCast++;
@@ -84,11 +84,11 @@ public sealed partial class HumanMatch {
         using(var snapshot035_2=SimulationBuffers035.Take(natureJobs))foreach(var job in snapshot035_2) {
             job.left-=dt;if(job.left>0)continue;
             if(job.kind=="spirits") {
-                var cfg=Abilities[job.id];while(job.left<=.00001f&&job.count<((int?)cfg["count"]??6)) {float x=(SideOf(job.team)==0?-1:1)*(2048+Roll()*(7680-2048))/30;var spirit=NatureSummon(job.team,(string)cfg["summon"],new Vector2(x,job.count%2==0?-64:64),F(cfg,"duration",42));if(spirit!=null){spirit.natureSpirit=true;spirit.noBounty=false;spirit.abilities.Remove("Awha");NatureSpirits++;}job.count++;job.left+=F(cfg,"delay",.3f);}if(job.count>=((int?)cfg["count"]??6))natureJobs.Remove(job);
+                var cfg=Abilities[job.id];while(job.left<=.00001f&&job.count<((int?)cfg["count"]??6)) {float x=(SideOf(job.team)==0?-1:1)*(2048+Roll()*(7680-2048))/30;var spirit=NatureSummon(job.team,(string)cfg["summon"],new Vector2(x,job.count%2==0?-64:64),F(cfg,"duration",42));if(spirit!=null){PulseAt(spirit.position,1.8f,Color.green,"",1.2f,"nature:spirit",spirit.id);spirit.natureSpirit=true;spirit.noBounty=false;spirit.abilities.Remove("Awha");NatureSpirits++;}job.count++;job.left+=F(cfg,"delay",.3f);}if(job.count>=((int?)cfg["count"]??6))natureJobs.Remove(job);
             } else {
                 natureJobs.Remove(job);var source=FindUnit(job.source);
                 if(job.kind=="keeper"){if(source!=null&&source.stun<=0&&!Disabled(source)&&Cast(source,"A0BU"))source.spellTimers["A0BU"]=SpellCooldown(source,"A0BU");}
-                else for(int i=0;i<job.trees.Count;i++){var tree=Units.FirstOrDefault(u=>u.id==job.trees[i]);if(tree==null)continue;if(tree.hp>0&&source!=null){float angle=i*Mathf.PI*2/5;if(NatureSummon(job.team,"e00D",job.center+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(112f/30),F(Abilities[job.id],"duration",20))!=null)NatureEnts++;}tree.hp=0;tree.deathProcessed=true;tree.deadAge=100;}
+                else for(int i=0;i<job.trees.Count;i++){var tree=Units.FirstOrDefault(u=>u.id==job.trees[i]);if(tree==null)continue;if(tree.hp>0&&source!=null){float angle=i*Mathf.PI*2/5;var ent=NatureSummon(job.team,"e00D",job.center+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(112f/30),F(Abilities[job.id],"duration",20));if(ent!=null){NatureEnts++;PulseAt(ent.position,1.9f,Color.green,"",1.05f,"nature:spirit",ent.id);}}tree.hp=0;tree.deathProcessed=true;tree.deadAge=100;}
             }
         }
         using(var snapshot035_3=SimulationBuffers035.Take(NatureCyclones))foreach(var cyclone in snapshot035_3) {

@@ -10,6 +10,7 @@ public sealed partial class HumanMatch {
     public sealed class Weapon {
         public JObject pattern;public string type,attack,targets,missile;public bool air,ground,structure,homing;
         public float damage,range,cooldown,point,backswing,speed,arc,full,half,quarter,halfFactor,quarterFactor;
+        internal RangedArt presentation;
         public Weapon Copy()=>(Weapon)MemberwiseClone();
         public static Weapon Read(JToken s) {var a=s["splash"];return new Weapon {
             pattern=s["pattern"] as JObject,type=(string)s["weapon_type"]??"normal",missile=(string)s["missile"]??"",attack=(string)s["attack_type"]??"normal",targets=(string)s["targets"]??"ground,air,structure",
@@ -55,15 +56,17 @@ public sealed partial class HumanMatch {
         public int id,team,kind,kills,attackSerial,combatTarget=-1,attackTarget=-1;public Vector2 position,previous,direction,exitWaypoint;public bool leaveCastleLane;
         internal Vector2 groundPassAxis;
         internal float groundPassSide,groundPassUntil;
+        internal float resistVisualUntil;
+        internal bool orcCritical,elfCritical;
         public float hp,maxHp,mana,maxMana,manaRegen,armor,spellResist,critChance,critMultiplier=1,evasion,stun,stasisLeft,cooldown,deadAge,pending,attackPoseLeft,strikeLeft=-1,castLeft=-1,castPause,shotDamage,shotStun,auraArmor,auraMana,auraDamage,warlockLeft;
         public float auraRegen,auraThorns,auraDamageTick;public float summonLeft,attackOverride=-1,cooldownOverride=-1,sirenFollowup=-1;public bool summoned,noBounty,noCorpse,seaSummon;public int warlockPhase=-1,spellTarget=-1;public string finalCastPose,pendingSpell,pose="Walk";public Weapon pendingWeapon;public bool onRoad,deathProcessed,healthGranted,skirmish;
         public readonly Dictionary<string,int> abilityLevels=new Dictionary<string,int>();public readonly HashSet<string> abilities=new HashSet<string>(),auraIds=new HashSet<string>();public readonly Dictionary<string,float> spellTimers=new Dictionary<string,float>();public readonly List<Effect> effects=new List<Effect>();
     }
     public sealed class Shot {
-        public int id,team,kind,target,line,sourceId,reflections,donorId;public string effectId,chaosSpell;public Effect stolenEffect;public Vector2 start,end;public float chaosDuration,chaosDps;public float age,duration,arc,damage,stun,startHeight=1.4f,endHeight=.8f;public bool nightSecondary,pepeAim,pepeWing;public int nightRemaining=-1;public int[] nightSeen;public JObject elementalConfig;public Unit elementalStormSource;public bool elementalStorm;public bool hit,incendiary,homing,spell,mechHeat;public Weapon weapon;
+        public int id,team,kind,target,line,sourceId,reflections,donorId;public string effectId,chaosSpell;public Effect stolenEffect;public Vector2 start,end;public float chaosDuration,chaosDps;public float age,duration,arc,damage,stun,startHeight=1.4f,endHeight=.8f;public bool nightSecondary,pepeAim,pepeWing;internal bool orcCritical,elfCritical;public int nightRemaining=-1;public int[] nightSeen;public JObject elementalConfig;public Unit elementalStormSource;public bool elementalStorm;public bool hit,incendiary,homing,spell,mechHeat;public Weapon weapon;
     }
     public sealed class Corpse {public Unit unit;public float left;}
-    public sealed class Pulse {public int id,visualUnitId=-1;public Vector2 position;public float age,duration,radius;public Color color;public string text,fx;}
+    public sealed class Pulse {public int id,visualUnitId=-1,visualSourceId=-1;public Vector2 position,visualSourcePosition;public float age,duration,radius,visualStartHeight,visualEndHeight;public Color color;public string text,fx;}
     public readonly Line[] Lines;public readonly int[] BaseKinds;public readonly int[] Aspects=new int[MaximumOwners];public readonly JArray AspectCatalog;public readonly bool IsOrc;public readonly bool[] TeamOrc=new bool[MaximumOwners],TeamNaga=new bool[MaximumOwners],TeamNature=new bool[MaximumOwners],TeamChaos=new bool[MaximumOwners],TeamNorthern=new bool[MaximumOwners],TeamMech=new bool[MaximumOwners],TeamHuman=new bool[MaximumOwners],TeamUndead=new bool[MaximumOwners],TeamCorrupted=new bool[MaximumOwners],TeamElemental=new bool[MaximumOwners],TeamNight=new bool[MaximumOwners],TeamElven=new bool[MaximumOwners];readonly JObject elementalBuildings;readonly HashSet<string>[] teamBuildings=new HashSet<string>[MaximumOwners],teamBaseBuildings=new HashSet<string>[MaximumOwners];readonly float[] reinforcement={30,30,30,30};double aspectAge;
     public readonly List<Hut> Huts=new List<Hut>();public readonly List<Unit> Units=new List<Unit>();public readonly List<Shot> Shots=new List<Shot>();public readonly List<Corpse> Corpses=new List<Corpse>();public readonly List<Pulse> Pulses=new List<Pulse>();
     public readonly float[] Gold=new float[MaximumOwners],CastleHp=new float[2];public readonly int[] Wood=new int[MaximumOwners],LegendaryLimit={1,1,1,1},TeamKills=new int[MaximumOwners],RescueCharges={1,1,1,1};public readonly float[] RescueCooldown=new float[MaximumOwners];
@@ -107,14 +110,14 @@ public sealed partial class HumanMatch {
         ConfigureNerubNets(Abilities);
         CastleRegen=F(catalog["castleStats"],"hp_regen",.5f);CastleArmor=F(catalog["castleStats"],"armor",5);CastleCollision=F(catalog["castleStats"],"collision",172f/30);CastleArmorType=(string)catalog["castleStats"]?["armor_type"]??"fortified";
         BuilderSpeed=Mathf.Clamp(F(catalog["builderStats"],"speed",18.333333f),F(catalog["builderStats"],"min_speed",5),F(catalog["builderStats"],"max_speed",13.333333f));BuilderWalkRate=BuilderSpeed*30/Mathf.Max(1,F(catalog["builderStats"],"walk_animation_speed",300));
-        Lines=((JArray)catalog["lines"]).Select(v=>{var s=(JObject)v["stats"];var b=(JObject)v["buildingStats"]??s;var w=((JArray)s["weapons"]??new JArray()).Select(Weapon.Read).ToArray();var first=w.FirstOrDefault();
+        Lines=((JArray)catalog["lines"]).Select(v=>{var s=(JObject)v["stats"];var b=(JObject)v["buildingStats"]??s;var w=RangedWeapons(s["weapons"],(string)v["unit"]);var first=w.FirstOrDefault();
             if((string)v["unit"]=="z000")RestoreZerglingWeapon(first);
             if((string)v["unit"]=="n02L"&&first!=null&&first.speed<=0)first.speed=28;
             return new Line {
             ultimateSlot=(int?)v["ultimateSlot"]??-1,building=(string)v["building"],unit=(string)v["unit"],name=(string)v["name"],unitName=(string)v["unitName"]=="z000"?"Зерглинг":(string)v["unitName"],hotkey=(string)v["hotkey"],category=(string)v["category"],basic=(bool?)v["base"]??true,
-            cost=(int)v["cost"],woodCost=(int?)v["woodCost"]??0,woodReward=(int?)v["woodReward"]??0,slots=(int?)v["slots"]??0,upgrades=Strings(v["upgrades"]),abilities=Strings(v["abilities"]),production=Strings(v["production"]),stats=s,buildingStats=b,weapons=w,buildingWeapons=((JArray)b["weapons"]??new JArray()).Select(Weapon.Read).ToArray(),
+            cost=(int)v["cost"],woodCost=(int?)v["woodCost"]??0,woodReward=(int?)v["woodReward"]??0,slots=(int?)v["slots"]??0,upgrades=Strings(v["upgrades"]),abilities=Strings(v["abilities"]),production=Strings(v["production"]),stats=s,buildingStats=b,weapons=w,buildingWeapons=RangedWeapons(b["weapons"],(string)v["building"]),
             acquisitionRange=AcquisitionRange((string)v["unit"],s,Mathf.Max(800f/30,F(s,"range")+1)),buildingAcquisitionRange=AcquisitionRange((string)v["building"],b,float.PositiveInfinity),
-            interval=F(v,"seconds"),buildSeconds=F(v,"buildSeconds",1.5f),incomeRate=F(v,"incomeRate"),hp=F(s,"hp"),damage=F(s,"damage"),range=F(s,"range"),cooldown=F(s,"cooldown",1),speed=F(s,"speed"),armor=F(s,"armor"),attack=(string)s["attack_type"],armorType=(string)s["armor_type"]??"normal",regen=F(s,"hp_regen"),flyHeight=F(s,"fly_height"),
+            interval=F(v,"seconds"),buildSeconds=F(v,"buildSeconds",1.5f),incomeRate=(string)v["building"]==TreasureBox?TreasureBoxIncomeRate:F(v,"incomeRate"),hp=F(s,"hp"),damage=F(s,"damage"),range=F(s,"range"),cooldown=F(s,"cooldown",1),speed=F(s,"speed"),armor=F(s,"armor"),attack=(string)s["attack_type"],armorType=(string)s["armor_type"]??"normal",regen=F(s,"hp_regen"),flyHeight=F(s,"fly_height"),
             damagePoint=first?.point??.3f,backswing=first?.backswing??.4f,walkRate=F(s,"speed")*30/Mathf.Max(1,F(s,"walk_animation_speed",270))/Mathf.Max(.01f,F(s,"model_scale",1)),weapon=first?.type??"normal",missileSpeed=first?.speed??30,arc=first?.arc??0,
             fullRadius=first?.full??0,halfRadius=first?.half??0,quarterRadius=first?.quarter??0,halfFactor=first?.halfFactor??.5f,quarterFactor=first?.quarterFactor??.2f};}).ToArray();
         BaseKinds=BaseBuildingKinds(0).OrderBy(i=>Lines[i].ultimateSlot<0?i:Lines[i].ultimateSlot).ToArray();
@@ -158,7 +161,24 @@ public sealed partial class HumanMatch {
     public float AvailableGold(int t)=>Mathf.Max(0,Gold[t]-ReservedGold(t));
     public int AvailableWood(int t)=>Mathf.Max(0,Wood[t]-ReservedWood(t));
     public int LegendaryUsed(int t)=>Huts.Where(h=>h.team==t).Sum(h=>Lines[h.kind].slots)+(NetworkReplica?NetworkReservedSlots[t]:0);
-    public float Income(int t)=>5+Huts.Where(h=>h.team==t&&h.paid&&h.hp>0).Sum(h=>h.income);
+    internal const string TreasureBox="h008";
+    internal const float TreasureBoxIncomeRate=.009f;
+    // Castle Fight JASS: Yf and Ca. The entries are cumulative, not compounded.
+    static readonly float[] TreasureBoxSteps={0,1,1.85f,2.57f,3.18f,3.70f,4.14f,4.52f,4.84f,5.11f};
+    internal static float TreasureBoxMultiplier(int count) {
+        float steps=count<TreasureBoxSteps.Length?TreasureBoxSteps[count]:TreasureBoxSteps[9]+(count-9)*.25f;
+        return 1+steps*.25f;
+    }
+    public float Income(int t) {
+        float baseIncome=5;
+        int boxes=0;
+        foreach(var hut in Huts) {
+            if(hut.team!=t||!hut.paid||hut.hp<=0)continue;
+            baseIncome+=hut.income;
+            if(Lines[hut.kind].building==TreasureBox)boxes++;
+        }
+        return baseIncome*TreasureBoxMultiplier(boxes);
+    }
     public float IncomeIn=>Mathf.Max(0,10-(float)incomeAge);
     public int ArmyCount(int t)=>ArmyCount035(t);
     public float Interval(Hut h)=>15+h.spent/20f;
@@ -311,7 +331,7 @@ public sealed partial class HumanMatch {
         builder.repairUnit=unitId;
         builder.repairing=true;
     }
-    public bool Blink(int team,Vector2 p){if(Finished||!ValidOwner(team)||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,"blinkout");if(!InsideBase(team,p))p=new Vector2(SideOf(team)==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,"blinkin");return true;}
+    public bool Blink(int team,Vector2 p){if(Finished||!ValidOwner(team)||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,TeamUltimate[team]?"ultimate:blink-out":"blinkout");if(!InsideBase(team,p))p=new Vector2(SideOf(team)==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,TeamUltimate[team]?"ultimate:blink-in":"blinkin");return true;}
     static Vector2 BuilderWaypoint(Vector2 from,Vector2 goal) {
         float nearest=float.MaxValue,wall=0;foreach(float x in new[]{-3520f/30,-2016f/30,2016f/30,3520f/30})if((from.x-x)*(goal.x-x)<0&&Mathf.Abs(from.x-x)<nearest){nearest=Mathf.Abs(from.x-x);wall=x;}
         if(nearest<float.MaxValue){if(Mathf.Abs(from.y)>1.5f)return new Vector2(from.x,0);return new Vector2(wall+Mathf.Sign(goal.x-from.x)*2,0);}return goal;
@@ -402,6 +422,6 @@ public sealed partial class HumanMatch {
     }
     public void Surrender(int team){if(!Finished&&ValidOwner(team))Winner=EnemySide(team);}
     public float Roll(){randomState^=randomState<<13;randomState^=randomState>>17;randomState^=randomState<<5;return (randomState&0xFFFFFF)/16777216f;}
-    public void PulseAt(Vector2 p,float radius,Color color,string text,float duration=.8f,string fx=null,int visualUnitId=-1){if(fx!=null)BattleAudio.For(this)?.Spell(fx,p);Pulses.Add(new Pulse {id=nextId++,position=p,radius=radius,color=color,text=text,duration=duration,fx=fx,visualUnitId=visualUnitId});}
+    public void PulseAt(Vector2 p,float radius,Color color,string text,float duration=.8f,string fx=null,int visualUnitId=-1,Unit visualSource=null){if(fx!=null)BattleAudio.For(this)?.Spell(fx=="human:blast"?"wisp":fx=="orc:steal"?"spellsteal":fx=="undead_turn"?"undead_raise":fx=="ultimate:rescue"?"wisp":fx=="ultimate:blink-in"?"blinkin":fx=="ultimate:blink-out"?"blinkout":fx,p);Pulses.Add(new Pulse {id=nextId++,position=p,radius=radius,color=color,text=text,duration=duration,fx=fx,visualUnitId=visualUnitId,visualSourceId=visualSource?.id??-1,visualSourcePosition=visualSource?.position??p});}
 }
 }

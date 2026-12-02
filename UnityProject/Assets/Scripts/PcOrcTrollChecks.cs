@@ -48,15 +48,18 @@ public sealed partial class PcGame {
                 string spell=raw=="h05E"?"A06I":"A0FB";int targets=raw=="h05E"?2:5;
                 Check(match.Cast(caster,spell,flyers[0].id)&&match.OrcNetShots==targets&&flyers.All(match.Flying),"nets launch at "+targets+" real Gryphon QA opponents without applying control early");
                 for(int i=0;i<4;i++)Tick(.05f);RenderMatch();builderSelected=false;selectedUnit=caster.id;controls.FocusWorld(World(new Vector2(-144,32)),58);
-                Check(projectiles.Values.Any(v=>v.NativeModel&&v.NativeModel.raw=="fx_proj_net_missile"),"in-flight net uses original Reforged projectile model");
+                Check(HasAuthoredHumanFx?HumanFx.orcNetFlights.Count>0:
+                      projectiles.Values.Any(v=>v.NativeModel&&v.NativeModel.raw=="fx_proj_net_missile"),
+                      "in-flight visuals appear for real net projectiles");
                 if(targets==5)yield return Shot(folder,"47-net-missiles");
                 for(int i=0;i<12;i++)Tick(.05f);match.DamageUnit(caster,100000,1,"chaos",true,true);RenderMatch();selectedUnit=flyers[0].id;
-                Check(match.OrcNetHits==targets&&flyers.Count(match.Rooted)==targets&&(netViews.Count+reforgedNets.Count)==targets,"net impact grounds exactly "+targets+" flyers and creates persistent visible cages");
-                Check(reforgedAirNets.Count==targets,"original Reforged air nets attach to every grounded target");
+                Check(match.OrcNetHits==targets&&flyers.Count(match.Rooted)==targets&&(HasAuthoredHumanFx?HumanFx.orcNets.Count:netViews.Count+reforgedNets.Count)==targets,"net impact grounds exactly "+targets+" flyers and creates persistent nets");
+                Check(HasAuthoredHumanFx?flyers.Where(match.Rooted).All(u=>HumanFx.orcNets.ContainsKey(u.id)):
+                      reforgedAirNets.Count==targets,"nets attach to every grounded target");
                 Check(!match.Flying(flyers[0])&&match.Height(flyers[0])==0&&flyers[0].hp==100000,"physical net can ground magic immunity without dealing damage");
                 yield return Shot(folder,targets==5?"48-net-grounded":"50-trapper-two-nets");
                 for(int i=0;i<330;i++)Tick(.05f);RenderMatch();
-                Check(flyers.All(match.Flying)&&netViews.Count==0&&reforgedNets.Count==0&&reforgedAirNets.Count==0,"expiration removes every net cage and restores airborne presentation");
+                Check(flyers.All(match.Flying)&&netViews.Count==0&&reforgedNets.Count==0&&reforgedAirNets.Count==0&&HumanFx.orcNets.Count==0,"expiration removes every net and restores airborne presentation");
                 if(targets==5)yield return Shot(folder,"49-net-flight-restored");
             }
         } finally {orcPack.hdUnits[index]=savedHd;}

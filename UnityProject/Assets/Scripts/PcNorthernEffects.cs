@@ -27,18 +27,18 @@ public sealed partial class PcGame {
             PlaceNorthernFx(wanted,"winter-cast","fx_b6599866d740",winterQueen.transform.position+Vector3.up*3.6f);
         int judgmentBudget=Application.isMobilePlatform?26:48;
         foreach(var unit in match.Units)if(unit.hp>0&&units.TryGetValue(unit.id,out var view)&&ShowUnitArt036(unit,view)) {
-            bool frozen=unit.effects.Any(e=>e.left>0&&(e.group=="northern_ice_chains"||e.group==HumanMatch.WinterChain||e.group==HumanMatch.WinterQueenFreeze));
+            bool frozen=!HasAuthoredHumanFx&&unit.effects.Any(HumanMatch.NorthernShackle);
             if(winterFinale&&judgmentBudget>0&&unit.effects.Any(e=>e.id==HumanMatch.WinterJudgment&&e.left>0)){
                 var p=Camera.main.WorldToViewportPoint(view.transform.position);
                 if(p.z>0&&p.x>=-.15f&&p.x<=1.15f&&p.y>=-.15f&&p.y<=1.15f){frozen=true;judgmentBudget--;}
             }
             if(frozen)PlaceNorthernFx(wanted,"ice-unit-"+unit.id,"fx_759aa9a57831",view.transform.position);
-            if(unit.effects.Any(e=>e.left>0&&(bool?)e.config?["frost_armor"]==true))PlaceNorthernFx(wanted,"armor-"+unit.id,"fx_96b9f2d40527",view.transform.position+Vector3.up*Mathf.Max(.7f,view.ClassicHeight*.55f));
+            if(!HasAuthoredHumanFx&&unit.effects.Any(e=>e.left>0&&(bool?)e.config?["frost_armor"]==true))PlaceNorthernFx(wanted,"armor-"+unit.id,"fx_96b9f2d40527",view.transform.position+Vector3.up*Mathf.Max(.7f,view.ClassicHeight*.55f));
         }
         foreach(var hut in match.Huts)if(CanInspectHut(hut)&&match.FrostDisabled(hut)>0)PlaceNorthernFx(wanted,"ice-hut-"+hut.id,"fx_759aa9a57831",World(hut.position));
         foreach(var freeze in match.NorthernFreezes)if(freeze.target==-1&&freeze.left>0&&FogVisible(HumanMatch.CastlePosition(1-freeze.team)))PlaceNorthernFx(wanted,"ice-castle-"+(1-freeze.team),"fx_759aa9a57831",World(HumanMatch.CastlePosition(1-freeze.team)));
         foreach(string id in northernAttachments.Keys.Where(id=>!wanted.Contains(id)).ToArray()){if(northernAttachments[id])Destroy(northernAttachments[id].gameObject);northernAttachments.Remove(id);}
-        foreach(var orb in match.NorthernOrbs) {
+        if(!HasAuthoredHumanFx)foreach(var orb in match.NorthernOrbs) {
             if(!northernOrbViews.TryGetValue(orb.id,out var body)||!body) {
                 var sphere=GameObject.CreatePrimitive(PrimitiveType.Sphere);sphere.name="Northern winter orb "+orb.id;sphere.transform.SetParent(visuals.transform);Destroy(sphere.GetComponent<Collider>());body=sphere.transform;body.localScale=Vector3.one*1.15f;
                 if(!northernOrbMaterial){northernOrbMaterial=new Material(impactMaterial);northernOrbMaterial.SetColor("_Color",new Color(.35f,.75f,1));}

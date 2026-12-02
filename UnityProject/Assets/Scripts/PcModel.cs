@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
@@ -123,6 +124,40 @@ public sealed class PcModel : MonoBehaviour {
         }
         return result;
     }
+    // Actor-relative axes in world units. Animation samples include the rider, wings, and tail.
+    internal void SampleNetPose(Mesh scratch,List<Vector3> vertices,List<int> indices,HashSet<int> visible,
+                                Renderer[] renderers,OrcNetFit sample,float floor) {
+        sample.Begin(floor-transform.position.y);
+        var toActor=Matrix4x4.TRS(transform.position,transform.rotation,Vector3.one).inverse;
+        foreach(var renderer in renderers) {
+            if(!renderer||!renderer.enabled||!renderer.gameObject.activeInHierarchy)continue;
+            if(renderer is SkinnedMeshRenderer skin&&skin.sharedMesh) {
+                skin.BakeMesh(scratch,godotHeight>0);
+                scratch.GetVertices(vertices);
+                var materials=skin.sharedMaterials;
+                visible.Clear();
+                for(int s=0;s<scratch.subMeshCount;s++) {
+                    if(s<materials.Length&&!NetBodyMaterial(materials[s]))continue;
+                    if(godotHeight>0&&appearance&&!appearance.SurfaceVisible(s))continue;
+                    scratch.GetTriangles(indices,s);
+                    foreach(int i in indices)visible.Add(i);
+                }
+                foreach(int i in visible)sample.Include(toActor.MultiplyPoint3x4(BoundsVertex(skin,vertices[i])));
+            } else if(renderer is MeshRenderer rigid&&NetBodyMaterial(rigid.sharedMaterial)
+                      &&rigid.TryGetComponent<MeshFilter>(out var filter)&&filter.sharedMesh) {
+                var meshBounds=filter.sharedMesh.bounds;
+                var toLocal=toActor*rigid.localToWorldMatrix;
+                for(int i=0;i<8;i++) {
+                    var offset=Vector3.Scale(meshBounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                    sample.Include(toLocal.MultiplyPoint3x4(meshBounds.center+offset));
+                }
+            }
+        }
+    }
+
+    static bool NetBodyMaterial(Material material)=>material&&
+        (!material.HasProperty("_DstBlend")||material.GetInt("_DstBlend")!=(int)UnityEngine.Rendering.BlendMode.One);
+
     Vector3 BoundsVertex(SkinnedMeshRenderer skin,Vector3 point){
         // The tadpole's baked vertices already include its imported scale.
         if(raw!="pU06"&&(appearanceKey=="pepe"||appearanceKey=="blackhand"||reforged&&godotHeight>0))

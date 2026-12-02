@@ -56,6 +56,10 @@ public sealed class ClassicProjectileModel:MonoBehaviour {
         animationPlayer.Play(clip.name);
         if(appearance)appearance.SetClip(clip.name);
     }
+    internal void FaceBillboards(Camera camera) {
+        viewingCamera=camera;
+        billboards?.Face(camera);
+    }
     void LateUpdate(){if(!viewingCamera)viewingCamera=Camera.main;billboards?.Face(viewingCamera);}
     public float Finish(){
         float tail=0;

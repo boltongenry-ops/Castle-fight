@@ -96,7 +96,6 @@ public sealed partial class PcGame {
             bool relativeHeight=(bool?)row["relative_height"]??false;
             int id=(int?)row["id"]??0;var p=row["p"] as JArray;if(id<=0||p==null||p.Count<3)continue;live.Add(id);
             HdModels.ShotPaths[id]=(string)row["path"];
-            if(!onlineProjectiles.TryGetValue(id,out var obj)||!obj){var prefab=ClassicOnlineMissile(row);if(prefab){obj=Instantiate(prefab,visuals.transform);}else{obj=GameObject.CreatePrimitive(PrimitiveType.Sphere);Destroy(obj.GetComponent<Collider>());obj.GetComponent<Renderer>().sharedMaterial=shellMaterial;obj.transform.localScale=Vector3.one*.35f;obj.transform.SetParent(visuals.transform);}obj.name="Сетевой снаряд "+id;onlineProjectiles[id]=obj;}
             float yaw=(float?)row["yaw"]??0,pitch=(float?)row["pitch"]??0;var forward=new Vector3((NetworkViewSide==1?-1:1)*Mathf.Sin(yaw)*Mathf.Cos(pitch),-Mathf.Sin(pitch),-Mathf.Cos(yaw)*Mathf.Cos(pitch));var rotation=Quaternion.LookRotation(forward);
             if(!projectileTracks.TryGetValue(id,out var track)){
                 track=new ProjectileTrack();projectileTracks[id]=track;
@@ -104,7 +103,24 @@ public sealed partial class PcGame {
                 BattleAudio.For(match)?.Missile((string)row["path"],3,false,new Vector2(soundPoint.x,-soundPoint.z));
                 if(row["origin"] is JArray origin&&origin.Count==3){track.born=Mathf.Min(stamp,(float?)row["born"]??stamp);track.motion.Push(NetworkProjectilePoint(origin,relativeHeight),rotation,track.born);}
             }
+            track.rosterArt=RangedArt.Find((string)row["roster_art"]);
+            if(track.rosterArt==null)
+                track.extraTexture=((string)row["orc_art"]) switch {
+                    "acid"=>RangedArt.ExtraTexture(null,kind:7),
+                    "steal"=>RangedArt.ExtraTexture(null,kind:6),
+                    "net"=>RangedArt.ExtraTexture(null,kind:5),
+                    _=>RangedArt.ExtraTexture((string)row["path"])
+                };
+            track.hitscan=(bool?)row["hitscan"]==true;
+            track.rosterCutoff=(float?)row["flight_cutoff"]??1;
             track.poisonArt=(string)row["poison_art"];
+            track.orcArt=(string)row["orc_art"];
+            track.elfArt=(string)row["elf_art"];
+            track.soulBolt=(bool?)row["soul_bolt"]==true;
+            track.orcTarget=(int?)row["orc_target"]??-1;
+            track.orcFlight=Mathf.Max(.05f,(float?)row["flight_duration"]??.1f);
+            if(track.Timed&&float.IsNegativeInfinity(track.born))
+                track.born=stamp;
             track.retire=float.PositiveInfinity;float sampleTime=stamp;
             if(row["impact_age"] is JValue impactAge && (impactAge.Type==JTokenType.Float || impactAge.Type==JTokenType.Integer)){
                 sampleTime=(float)row["born"]+(float)row["impact_age"];
@@ -115,8 +131,32 @@ public sealed partial class PcGame {
                     sampleTime=track.born+Mathf.Max(.06f,(float)row["impact_age"]);
                 }else sampleTime=Mathf.Max(sampleTime,track.motion.LastTime);
             }
+            if((track.Timed||track.extraTexture!=null)&&row["impact_age"] is JValue impact&&impact.Type!=JTokenType.Null)
+                track.orcImpact=sampleTime;
             track.motion.Push(NetworkProjectilePoint(p,relativeHeight),rotation,sampleTime);
-            var pose=track.motion.Sample(projectileRender);obj.transform.SetPositionAndRotation(pose.position,pose.rotation);obj.SetActive(projectileRender>=track.born);
+            bool enhanced=HasAuthoredHumanFx&&track.rosterArt!=null;
+            if(!onlineProjectiles.TryGetValue(id,out var obj)||!obj) {
+                if(enhanced&&track.checkedNative)continue;
+                track.checkedNative=true;
+                var prefab=enhanced?RosterNativePrefab(track.rosterArt,(string)row["path"],((int?)row["t"]??0)==networkSlot?0:1):ClassicOnlineMissile(row);
+                if(prefab) {
+                    obj=Instantiate(prefab,visuals.transform);
+                    if(enhanced)PolishProjectile(obj,track.rosterArt);
+                }
+                else {
+                    if(enhanced)continue;
+                    obj=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    Destroy(obj.GetComponent<Collider>());
+                    obj.GetComponent<Renderer>().sharedMaterial=shellMaterial;
+                    obj.transform.localScale=Vector3.one*.35f;
+                    obj.transform.SetParent(visuals.transform);
+                }
+                obj.name="Сетевой снаряд "+id;
+                onlineProjectiles[id]=obj;
+            }
+            var pose=track.motion.Sample(projectileRender);
+            obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
+            obj.SetActive(projectileRender>=track.born&&(!HasAuthoredHumanFx||!track.Authored));
             if(row["s"] is JArray scale&&scale.Count==3)obj.transform.localScale=new Vector3((float)scale[0],(float)scale[1],(float)scale[2]);
         }
         foreach(var pair in projectileTracks)if(!live.Contains(pair.Key)&&float.IsPositiveInfinity(pair.Value.retire)){

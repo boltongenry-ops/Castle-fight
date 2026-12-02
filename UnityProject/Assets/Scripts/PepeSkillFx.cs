@@ -267,8 +267,10 @@ public sealed partial class PcGame {
     void RenderPepeSkills(float alpha){
         visuals.TryGetComponent<PepeSkillFx>(out var batch);
         if(batch)batch.Begin();
+        bool textureEffects=HumanFx.batch&&HumanFx.batch.HasRaceSpells;
         foreach(var p in match.Pulses){
             if(p.fx==null)continue;
+            if(textureEffects&&Art036.rendered.Contains(p.id)&&RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None)continue;
             if(p.fx.StartsWith("seal:",System.StringComparison.Ordinal)){
                 if(ShowPulse036(p)&&DrawSealPulse(p))Art036.rendered.Add(p.id);
                 continue;
@@ -309,9 +311,10 @@ public sealed partial class PcGame {
             bool slowed=false, hastened=false, centaurArmor=false;
             float age=match.Elapsed+(fighter.id%19)*.037f;
             var feet=view.transform.position;
-            if(fighter.abilities.Contains("CT05"))DrawPepeWarcraftFx("drums",feet,age,.64f);
+            if(!textureEffects&&fighter.abilities.Contains("CT05"))DrawPepeWarcraftFx("drums",feet,age,.64f);
             foreach(var effect in fighter.effects){
                 if(effect.left<=0)continue;
+                if(textureEffects&&RemainingRaceSpellArt.ReplacesLegacyStatus(effect.id))continue;
                 if(effect.id?.StartsWith("CT",System.StringComparison.Ordinal)==true)DrawCentaurStatus(effect,feet,age);
                 centaurArmor|=effect.id is "CT09" or "CT13";
                 if(effect.id is "PVnm" or "PVn2")DrawPepeWarcraftFx("poison",EffectAnchor(fighter,view,4),age);

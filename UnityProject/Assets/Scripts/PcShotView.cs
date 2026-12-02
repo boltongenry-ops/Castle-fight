@@ -22,7 +22,7 @@ public sealed class PcShotView : MonoBehaviour {
     }
     Transform body,flash;LineRenderer streak;MaterialPropertyBlock block;PcModel nativeModel;GameObject nativePrefab,nativeObject;
     HumanMatch.Shot observed;float observedAge,previousDuration,currentDuration,previousHeight,currentHeight,visualBlend=1;
-    Vector2 previousEnd,currentEnd;bool hitObserved;Vector3? explicitLaunch;
+    Vector2 previousEnd,currentEnd;bool hitObserved;Vector3? explicitLaunch,explicitImpact;
     public PcModel NativeModel=>nativeModel;
     public GameObject NativeObject=>nativeObject;
     public bool VisualHit {get;private set;}
@@ -44,9 +44,11 @@ public sealed class PcShotView : MonoBehaviour {
     }
     Vector3 DrawPosition(HumanMatch.Shot s,float t,Func<Vector2,Vector3> world){
         var end=Vector2.Lerp(previousEnd,currentEnd,visualBlend);var start=explicitLaunch??(world(s.start)+Vector3.up*s.startHeight);
-        return Vector3.Lerp(start,world(end)+Vector3.up*Mathf.Lerp(previousHeight,currentHeight,visualBlend),t)+Vector3.up*(4*t*(1-t)*Vector2.Distance(s.start,end)*s.arc);
+        var impact=explicitImpact??(world(end)+Vector3.up*Mathf.Lerp(previousHeight,currentHeight,visualBlend));
+        return Vector3.Lerp(start,impact,t)+Vector3.up*(4*t*(1-t)*Vector2.Distance(s.start,end)*s.arc);
     }
-    public void Draw(HumanMatch.Shot s,Func<Vector2,Vector3> world,float behind,bool nativeFx=false,GameObject prefab=null,Func<HumanMatch.Shot,PcShotView,bool> drawHd=null,Vector3? launch=null) {
+    public void Draw(HumanMatch.Shot s,Func<Vector2,Vector3> world,float behind,bool nativeFx=false,GameObject prefab=null,Func<HumanMatch.Shot,PcShotView,bool> drawHd=null,Vector3? launch=null,Vector3? contact=null) {
+        explicitImpact=contact;
         if(observed!=s){explicitLaunch=launch;observed=s;observedAge=s.age;previousEnd=currentEnd=s.end;previousHeight=currentHeight=s.endHeight;previousDuration=currentDuration=s.duration;hitObserved=s.hit;VisualHit=false;}
         else if(observedAge!=s.age){
             observedAge=s.age;previousEnd=currentEnd;previousHeight=currentHeight;previousDuration=currentDuration;

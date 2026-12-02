@@ -34,8 +34,15 @@ public sealed partial class PcGame {
             }
         }
         match=previous;var lantern=ChaosHut(0,"h073",new Vector2(-148,35));vampire.position=new Vector2(-138,35);match.TickBuilding(lantern,.05f);match.TickBuilding(lantern,.05f);var fired=match.Shots.FirstOrDefault(s=>s.sourceId==lantern.id);
-        Check(fired!=null,"Lantern creates an authoritative ordinary weapon shot");RenderMatch();var shotView=projectiles[fired.id];var firedObject=shotView.NativeObject;Check(firedObject&&firedObject.GetComponent<ClassicProjectileModel>().key==(string)classicProjectileIndex["weapons"]?["h073_1"],"Actual Lantern flight uses the PriestMissile source model");
-        match.Huts.Remove(lantern);RenderMatch();Check(shotView.NativeObject==firedObject,"Selling a tower mid-flight does not switch its projectile to a generic sphere");
+        Check(fired!=null,"Lantern creates an authoritative ordinary weapon shot");
+        if(fired!=null) {
+            RenderMatch();
+            var style=match.RosterProjectile(fired);
+            Check(style?.key=="h073"&&(!HasAuthoredHumanFx||rosterFlights.ContainsKey(fired.id)),
+                "Actual Lantern flight uses dedicated Moon Lantern art when the shared renderer is active");
+            match.Huts.Remove(lantern);RenderMatch();
+            Check(match.RosterProjectile(fired)==style,"Selling a tower mid-flight does not switch its projectile art");
+        }
         match.Shots.Clear();RenderMatch();
         var source=JObject.Parse(ProjectileBillboardData.Json);var artRows=new JArray();var keys=((JObject)classicProjectileIndex["weapons"]).Properties().Select(p=>(string)p.Value).Distinct().ToArray();
         foreach(string key in keys){

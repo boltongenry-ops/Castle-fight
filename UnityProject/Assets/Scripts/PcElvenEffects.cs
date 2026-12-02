@@ -56,7 +56,7 @@ public sealed partial class PcGame {
 
             ElvenHexGeometry(view,RenderHexForm(wanted,u,view));
             foreach(string ability in u.abilities.Where(id=>NativePersistentArt(u,id)))ElvenBuff(wanted,"innate-"+u.id,view,u.team,ability);
-            foreach(string ability in u.effects.Where(e=>e.left>0).Select(e=>e.id).Concat(u.auraIds).Distinct())ElvenBuff(wanted,"status-"+u.id,view,u.team,ability);
+            foreach(string ability in u.effects.Where(e=>e.left>0).Select(e=>e.id).Concat(u.auraIds).Distinct())if(!HasAuthoredHumanFx||!AuthoredLightElfStatus(ability))ElvenBuff(wanted,"status-"+u.id,view,u.team,ability);
             if(selectedUnit==u.id&&match.TeamElven[u.team]&&match.Aspects[u.team]>=0){var aspect=(JObject)elvenArtAspects[match.Aspects[u.team]];PlaceElven(wanted,"aspect-"+u.id,(string)aspect["visual"]?["buff"]?["key"],u.team,view.transform.position);}
         }
         foreach(var h in match.Huts)if(huts.TryGetValue(h.id,out var view)){
@@ -64,7 +64,7 @@ public sealed partial class PcGame {
 
             int i=0;foreach(var row in elvenFxIndex["decorations"]?[match.Lines[h.kind].building] as JArray??new JArray()){string raw=(string)row[0];foreach(var art in elvenFxIndex["visuals"]?[raw]?["effect"] as JArray??new JArray()){var point=view.transform.TransformPoint(new Vector3((float)row[2]/30,0,-(float)row[3]/30));string id="decor-"+h.id+"-"+i++;PlaceElven(wanted,id,(string)art["key"],h.team,point);if(elvenAttachments.TryGetValue(id,out var effect)){effect.transform.rotation=view.transform.rotation*Quaternion.Euler(0,90-(float)row[1],0);var profile=elvenFxIndex["decorProfiles"]?[raw];effect.transform.localScale=Vector3.one*(row.Count()>4?(float)row[4]:HumanMatch.F(profile,"scale",1));var tint=(JArray)profile?["tint"];if(tint!=null)foreach(var renderer in effect.GetComponentsInChildren<SkinnedMeshRenderer>())for(int m=0;m<renderer.sharedMaterials.Length;m++){var block=new MaterialPropertyBlock();renderer.GetPropertyBlock(block,m);block.SetColor("_Tint",new Color((float)tint[0],(float)tint[1],(float)tint[2],(float)tint[3]));renderer.SetPropertyBlock(block,m);}}}}
         }
-        foreach(var pulse in match.Pulses){if(!ShowPulse036(pulse))continue;if(!(pulse.fx??"").StartsWith("elven:"))continue;var split=pulse.fx.Split(':');if(split.Length!=3)continue;int i=0;JArray art=elvenFxIndex["visuals"]?[split[1]]?[split[2]] as JArray??new JArray();foreach(var row in art){string id="pulse-"+pulse.id+"-"+i++;PlaceElven(wanted,id,(string)row["key"],0,World(pulse.position),elapsed:pulse.age);MarkPulse036(pulse.id,wanted,id);}}
+        foreach(var pulse in match.Pulses){if(HasAuthoredHumanFx&&HumanMatch.AuthoredElfPulse(pulse.fx)||!ShowPulse036(pulse))continue;if(!(pulse.fx??"").StartsWith("elven:"))continue;var split=pulse.fx.Split(':');if(split.Length!=3)continue;int i=0;JArray art=elvenFxIndex["visuals"]?[split[1]]?[split[2]] as JArray??new JArray();foreach(var row in art){string id="pulse-"+pulse.id+"-"+i++;PlaceElven(wanted,id,(string)row["key"],0,World(pulse.position),elapsed:pulse.age);MarkPulse036(pulse.id,wanted,id);}}
         foreach(string id in elvenAttachments.Keys.Where(id=>!wanted.Contains(id)).ToArray()){if(elvenAttachments[id])Destroy(elvenAttachments[id].gameObject);elvenAttachments.Remove(id);}
     }
     readonly Dictionary<Renderer,bool> elvenHexRenderers=new Dictionary<Renderer,bool>();
@@ -77,7 +77,7 @@ public sealed partial class PcGame {
     }
     void RenderElvenBeams(){
         var wanted=new HashSet<int>();
-        foreach(var shot in match.Shots.Where(s=>s.kind==4&&s.age<s.duration&&(s.weapon?.missile??"").StartsWith("elven_beam:"))){
+        foreach(var shot in match.Shots.Where(s=>!HasAuthoredHumanFx&&s.kind==4&&s.age<s.duration&&(s.weapon?.missile??"").StartsWith("elven_beam:"))){
             string code=shot.weapon.missile.Substring(11);var cfg=elvenFxIndex["lightning"]?[code];if(cfg==null)continue;
             if(!ShowBeam036(shot))continue;
             var saved=ContentResources.Load<Material>("ElvenFxMaterials/Lightning-"+code);if(!saved)continue;

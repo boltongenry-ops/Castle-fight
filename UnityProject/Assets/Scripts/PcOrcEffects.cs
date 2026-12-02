@@ -7,7 +7,7 @@ public sealed partial class PcGame {
     readonly Dictionary<int,Vector2> netSizes=new Dictionary<int,Vector2>();
     readonly Dictionary<int,PcModel> reforgedNets=new Dictionary<int,PcModel>(),reforgedAirNets=new Dictionary<int,PcModel>();GameObject reforgedNetPrefab,reforgedAirNetPrefab;
     void RenderOrcNets() {
-        var netted=match.Units.Where(u=>u.hp>0&&CanSeeUnit(u)&&!match.Hidden(u)&&u.effects.Any(IsEnsnareArt036)).ToArray();
+        var netted=match.Units.Where(u=>u.hp>0&&CanSeeUnit(u)&&!match.Hidden(u)&&u.effects.Any(e=>IsEnsnareArt036(e)&&(!HasAuthoredHumanFx||!IsOrcNetEffect(e.id)))).ToArray();
         if(HdParticleAssets040&&!reforgedNetPrefab)reforgedNetPrefab=HdFxModel040("net");if(HdParticleAssets040&&!reforgedAirNetPrefab)reforgedAirNetPrefab=HdFxModel040("net_air");
         foreach(var u in netted) {
             if(HdParticleAssets040&&reforgedNetPrefab){

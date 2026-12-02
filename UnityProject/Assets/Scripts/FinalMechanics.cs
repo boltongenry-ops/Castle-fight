@@ -25,6 +25,13 @@ public sealed partial class HumanMatch {
     bool Nerub(Unit u)=>FinalFighter(u)&&(Lines[u.kind].unit??"").StartsWith("nN0",StringComparison.Ordinal);
     bool UltimateMelee(Unit u)=>Lines[u.kind].weapons.Length>0?Lines[u.kind].weapons[0].type=="normal":Lines[u.kind].range<=3;
     bool UltimateEligible(Unit u)=>FinalFighter(u)&&Lines[u.kind].speed>0;
+    internal RaceSpellLook UltimateBattleArt(Unit unit) {
+        if(!TeamUltimate[unit.team]||Aspects[unit.team]<0||!UltimateEligible(unit))return RaceSpellLook.None;
+        bool melee=UltimateMelee(unit);
+        if(Aspects[unit.team]==0&&melee)return RaceSpellLook.BuilderWard;
+        if(Aspects[unit.team]==1&&!melee)return RaceSpellLook.Blink;
+        return RaceSpellLook.None;
+    }
     public float UltimateMod(Unit u,string stat){if(!TeamUltimate[u.team]||Aspects[u.team]<0||!UltimateEligible(u))return 0;bool melee=UltimateMelee(u);return Aspects[u.team]==0&&melee?(stat=="speed"?-.06f:0):Aspects[u.team]==1&&!melee?(stat=="damage"?.15f:stat=="haste"?.25f:0):0;}
     public void ApplyUltimate(Unit u){
         int choice=TeamUltimate[u.team]?Aspects[u.team]:-1;if(u.ultimateTeam==u.team&&u.ultimateChoice==choice)return;
@@ -63,7 +70,7 @@ public sealed partial class HumanMatch {
             var target=allies.Where(u=>u.hp<u.maxHp&&!u.effects.Any(e=>e.left>0&&e.group=="nerub_cocoon")).OrderBy(u=>Lines[u.kind].unit=="nN04"?1:0).ThenBy(u=>u.hp/u.maxHp).FirstOrDefault();if(target==null)return false;if(preview)return true;
             if((bool?)cfg["cleanse"]==true){var bad=target.effects.FirstOrDefault(e=>e.sourceTeam!=target.team&&(bool?)e.config?["undispellable"]!=true&&(F(e.config,"dps")>0||F(e.config,"slow")>0||F(e.config,"speed")<0));if(bad!=null)target.effects.Remove(bad);}
             ApplyEffectData(target,new JObject{["id"]=(string)cfg["id"],["name"]="Кокон исцеления",["kind"]="regen",["duration"]=3,["power"]=F(cfg,"power"),["armor"]=F(cfg,"armor"),["stack_group"]="nerub_cocoon",["stack_strength"]=F(cfg,"power")},side);
-            if(source!=null&&source.abilities.Contains("ANSH")){var extra=Units.Where(u=>u!=target&&FinalFighter(u)&&u.team==side&&Organic(u)&&Lines[u.kind].unit!="nN04"&&u.hp<u.maxHp&&Vector2.Distance(u.position,target.position)<=200f/30).OrderBy(u=>u.hp/u.maxHp).FirstOrDefault();if(extra!=null)Heal(extra,40);}
+            if(source!=null&&source.abilities.Contains("ANSH")){var extra=Units.Where(u=>u!=target&&FinalFighter(u)&&u.team==side&&Organic(u)&&Lines[u.kind].unit!="nN04"&&u.hp<u.maxHp&&Vector2.Distance(u.position,target.position)<=200f/30).OrderBy(u=>u.hp/u.maxHp).FirstOrDefault();if(extra!=null)Heal(extra,40,"nerub:nurse");}
             PulseAt(target.position,1,Color.green,"Кокон",3,"final:"+(string)cfg["id"]+":buff");
         }else if(kind=="nerub_command"){
             if(!RadiusUnits035(point,F(cfg,"range")).Any(u=>Vector2.Distance(u.position,point)<=F(cfg,"range")&&!SameSide(u.team,side)&&FinalFighter(u)))return false;var targets=allies.Where(u=>!u.effects.Any(e=>e.left>0&&e.id=="ANCF")).OrderBy(u=>Lines[u.kind].unit=="nN04"?1:0).ThenByDescending(u=>u.position.x*(side==0?1:-1)).Take(6).ToArray();if(targets.Length==0)return false;if(preview)return true;
@@ -81,7 +88,7 @@ public sealed partial class HumanMatch {
             }
             var center=targets[RadiusDensity035.Densest(targets,area,SimulationState035.Get(this).reference)];
             PulseAt(center.position,area,plague?new Color(.52f,1,.35f):new Color(.82f,1,.26f),
-                "",plague?2.5f:1.1f,"nerub-area");
+                "",plague?2.5f:1.1f,plague?"nerub:plague":"nerub-area");
             foreach(var u in targets.Where(u=>(u.position-center.position).sqrMagnitude<=area*area).Take((int)F(cfg,"count"))){
                 var status=(JObject)cfg.DeepClone();
                 status["kind"]="debuff";
@@ -209,11 +216,13 @@ public sealed partial class HumanMatch {
         }
         PandaCasts++;return true;
     }
-    int PandaBlast(Vector2 point,int side,JToken cfg,Unit source=null){var targets=Units.Where(u=>Valid(u,side,cfg,false)&&Vector2.Distance(point,u.position)<=F(cfg,"area",200f/30)).OrderBy(u=>(u.position-point).sqrMagnitude).Take((int)F(cfg,"count",3)).ToArray();int count=0;foreach(var u in targets){bool hazed=u.effects.Any(e=>e.id=="APPH"&&e.left>0);DamageUnit(u,F(cfg,"power"),side,"magic",true,false,source);if(u.hp<=0)continue;string kind=(string)cfg["kind"];if(kind=="panda_brew"||kind=="panda_keg"){ApplyEffectData(u,new JObject{["id"]="APPH",["name"]="Хмель",["kind"]="debuff",["duration"]=4,["haste"]=-.15f,["stack_group"]="pandaren_haze"},side);if((bool?)cfg["ignite"]==true&&hazed)ApplyEffectData(u,new JObject{["id"]="APPI",["name"]="Горящий хмель",["kind"]="debuff",["duration"]=4,["dps"]=6,["stack_group"]="pandaren_ignite"},side);}else if(kind=="panda_stomp")u.stun=Mathf.Max(u.stun,F(cfg,"stun"));else if(kind=="panda_gust")ApplyEffectData(u,new JObject{["id"]="APPW",["name"]="Порыв ветра",["kind"]="debuff",["duration"]=3,["slow"]=.25f,["stack_group"]="pandaren_gust"},side);count++;}PandaBlasts++;PulseAt(point,F(cfg,"area",200f/30),Color.yellow,"",1,"jade:"+(string)cfg["kind"]);return count;}
+    int PandaBlast(Vector2 point,int side,JToken cfg,Unit source=null){var targets=Units.Where(u=>Valid(u,side,cfg,false)&&Vector2.Distance(point,u.position)<=F(cfg,"area",200f/30)).OrderBy(u=>(u.position-point).sqrMagnitude).Take((int)F(cfg,"count",3)).ToArray();int count=0;foreach(var u in targets){bool hazed=u.effects.Any(e=>e.id=="APPH"&&e.left>0);DamageUnit(u,F(cfg,"power"),side,"magic",true,false,source);if(u.hp<=0)continue;string kind=(string)cfg["kind"];if(kind=="panda_brew"||kind=="panda_keg"){ApplyEffectData(u,new JObject{["id"]="APPH",["name"]="Хмель",["kind"]="debuff",["duration"]=4,["haste"]=-.15f,["stack_group"]="pandaren_haze"},side);if((bool?)cfg["ignite"]==true&&hazed)ApplyEffectData(u,new JObject{["id"]="APPI",["name"]="Горящий хмель",["kind"]="debuff",["duration"]=4,["dps"]=6,["stack_group"]="pandaren_ignite"},side);}else if(kind=="panda_stomp")u.stun=Mathf.Max(u.stun,F(cfg,"stun"));else if(kind=="panda_gust")ApplyEffectData(u,new JObject{["id"]="APPW",["name"]="Порыв ветра",["kind"]="debuff",["duration"]=3,["slow"]=.25f,["stack_group"]="pandaren_gust"},side);count++;}PandaBlasts++;
+        string effect=(string)cfg["kind"]=="panda_tower"?"jade:"+(string)cfg["id"]:"jade:"+(string)cfg["kind"];
+        PulseAt(point,F(cfg,"area",200f/30),Color.yellow,"",1,effect);return count;}
     bool ImpactFinalShot(Shot shot){if(!(shot.chaosSpell??"").StartsWith("panda_brew:",StringComparison.Ordinal))return false;PandaBlast(shot.end,shot.team,Abilities[shot.chaosSpell.Substring(11)],FindUnit(shot.sourceId));return true;}
     void PandaAfterWeapon(Unit source,Hut tower,Unit target){if(target==null||target.hp<=0||source!=null&&source.hp<=0||source==null&&(tower==null||tower.hp<=0))return;int side=source?.team??tower.team;if(target.team==side)return;string raw=source!=null?Lines[source.kind].unit:Lines[tower.kind].building;
         if(source!=null&&new[]{"nP01","nP02"}.Contains(raw)&&!Flying(target)){source.pandaHits=(source.pandaHits+1)%4;if(source.pandaHits==0){DamageUnit(target,raw=="nP01"?25:45,side,"normal",false,false,source);ApplyEffectData(source,new JObject{["id"]="APPB",["name"]="Кулачный азарт",["kind"]="buff",["duration"]=3,["haste"]=.15f},side);PulseAt(target.position,1.1f,Color.yellow,"",.35f,"jade:combo",target.id);PandaCombos++;}}
-        else if(new[]{"nP03","nP04","pT01","pT02"}.Contains(raw)){int last=source?.pandaFocus??tower.pandaFocus,hits=source?.pandaFocusHits??tower.pandaFocusHits;hits=last==target.id?hits+1:1;if(source!=null){source.pandaFocus=target.id;source.pandaFocusHits=hits;}else{tower.pandaFocus=target.id;tower.pandaFocusHits=hits;}if(hits%(source!=null?3:4)==0){if(source!=null)DamageUnit(target,Lines[source.kind].damage*.4f,side,Lines[source.kind].attack,false,false,source);else PandaBlast(target.position,side,new JObject{["id"]="APT1",["kind"]="panda_tower",["targets"]="ground,air,enemy",["power"]=raw=="pT01"?35:60,["count"]=3,["area"]=5});PandaFocusHits++;}}
+        else if(new[]{"nP03","nP04","pT01","pT02"}.Contains(raw)){int last=source?.pandaFocus??tower.pandaFocus,hits=source?.pandaFocusHits??tower.pandaFocusHits;hits=last==target.id?hits+1:1;if(source!=null){source.pandaFocus=target.id;source.pandaFocusHits=hits;}else{tower.pandaFocus=target.id;tower.pandaFocusHits=hits;}if(hits%(source!=null?3:4)==0){if(source!=null)DamageUnit(target,Lines[source.kind].damage*.4f,side,Lines[source.kind].attack,false,false,source);else PandaBlast(target.position,side,new JObject{["id"]=raw=="pT01"?"APT1":"APT2",["kind"]="panda_tower",["targets"]="ground,air,enemy",["power"]=raw=="pT01"?35:60,["count"]=3,["area"]=5});PandaFocusHits++;}}
         else if(source!=null&&new[]{"nP0B","nP0C"}.Contains(raw)&&Flying(target))DamageUnit(target,Lines[source.kind].damage*.75f,side,Lines[source.kind].attack,false,false,source);
         if(raw.StartsWith("nP0",StringComparison.Ordinal)&&TeamPandaren[side]&&Aspects[side]==1&&target.effects.Any(e=>e.id=="APPH"&&e.left>0)&&Elapsed>=target.pandaRevelryAfter){target.pandaRevelryAfter=Elapsed+2;PandaBlast(target.position,side,new JObject{["id"]="APKg",["kind"]="panda_revelry",["targets"]="ground,enemy",["power"]=12,["count"]=3,["area"]=5},source);}
     }

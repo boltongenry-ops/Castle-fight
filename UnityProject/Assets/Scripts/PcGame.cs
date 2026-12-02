@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.52.1";
+    string Version=>MobileContent.Active?Application.version:"0.52.2";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -241,7 +241,7 @@ public sealed partial class PcGame : MonoBehaviour {
         ClearWorkshopBattle();ClearCrimsonSeal();
         ClearOnlineProjectiles();
         aspectInfoOpen=false;skillCardUnit=-1;skillCardPage=0;
-        if(visuals){visuals.SetActive(false);Destroy(visuals);}units.Clear();huts.Clear();projectiles.Clear();match=null;chosen=-1;
+        if(visuals){visuals.SetActive(false);Destroy(visuals);}units.Clear();huts.Clear();projectiles.Clear();rosterFlights.Clear();match=null;chosen=-1;
         nativeFlames.Clear();
         if(preview)Destroy(preview);if(previewMaterial)Destroy(previewMaterial);preview=null;previewMaterial=null;
         Art036.casts.Clear();Art036.hutTeams.Clear();Art036.unitKinds.Clear();ClearHumanEffects();ClearNorthernViews();ClearMechViews();ClearUndeadViews();ClearCorruptedViews();ClearElementalViews();ClearNightViews();ClearElvenViews();ClearFinalViews();
@@ -524,8 +524,12 @@ public sealed partial class PcGame : MonoBehaviour {
         foreach(int id in units.Keys)if(!renderedEntityIds.Contains(id))expiredEntityViews.Add(id);
         foreach(int id in expiredEntityViews){if(match.CursedHorde)ForgetHordeView(units[id]);Destroy(units[id].gameObject);units.Remove(id);unitViewTeams.Remove(id);effectAnchors.Remove(id);art036.unitKinds.Remove(id);}
         UpdateSelectionRing();
+        Art036.rendered.Clear();
+        HdModels.CurrentEffects.Clear();
+        RenderAuthoredHumanFx(alpha);
         Func<HumanMatch.Shot,PcShotView,bool> drawHdShot=HdArt040?DrawHdShot040:null;
         foreach(var shot in match.Shots) {
+            if(HasAuthoredHumanFx&&(match.RosterProjectile(shot)!=null||shot.weapon?.missile==HumanLightningPath||shot.weapon?.missile==ElementalForkPath||HumanMatch.ElvenBeamPulse(shot.weapon?.missile)!=null||ReplaceOrcShot(shot)||match.IsSoulTowerShot(shot)||HumanMatch.ReplacesElfMissile(match.ElfProjectileStyle(shot))))continue;
             bool hasDemon=units.TryGetValue(shot.sourceId,out var shooter)&&shooter&&shooter.appearanceKey=="pepe";
             if(hasDemon&&shooter.raw=="n02K"&&shot.kind==1){
                 if(FogVisible(shot.end))DrawPepeWarcraftFx("cleave",World(shot.end)+Vector3.up*.8f,shot.age,1.12f);
@@ -541,12 +545,16 @@ public sealed partial class PcGame : MonoBehaviour {
                 }
                 else if(shooter&&shooter.raw==HumanMatch.NerubSiegeUnit&&shot.age<=.1f)
                     launch=NerubSiegeMuzzle(shooter);
+                else if(shot.age<=.1f&&HumanHammerPoint(shooter,out var hammer))
+                    launch=hammer;
+                else if(shot.reflections>0&&HumanShieldPoint(shooter,out var shield,out _))
+                    launch=shield;
             }
             var hd=HdArt040?HdGeometry040(ClassicWeaponKey(shot)??HdMissileKey040(shot.weapon?.missile),shot.team):null;
-            view.Draw(shot,World,(1-alpha)*.05f,options.hdTextures&&ReplaceMissile(shot),hd?hd:NativeMissilePrefab(shot),drawHdShot,launch);
+            Vector3? contact=null;
+            if(shot.kind==3&&shot.weapon?.attack=="pierce"&&units.TryGetValue(shot.target,out var guard)&&HumanShieldPoint(guard,out var hit,out _))contact=hit;
+            view.Draw(shot,World,(1-alpha)*.05f,options.hdTextures&&ReplaceMissile(shot),hd?hd:NativeMissilePrefab(shot),drawHdShot,launch,contact);
         }
-        Art036.rendered.Clear();
-        HdModels.CurrentEffects.Clear();
         RenderHdPulses040();
         RenderHdActorArt040();
         RenderWispBursts();

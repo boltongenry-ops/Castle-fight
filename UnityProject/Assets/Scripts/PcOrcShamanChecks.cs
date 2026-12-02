@@ -33,7 +33,7 @@ public sealed partial class PcGame {
         for(int i=0;i<12&&match.OrcStealHits==0;i++)Tick(.05f);RenderMatch();selectedUnit=recipient.id;
         Check(match.OrcStealHits==1&&donor.effects.Count==0&&recipient.effects.Any(e=>e.id=="A02M"&&e.left<17&&e.left>15)&&thief.mana==160,"spell steal transfers on actual missile impact and keeps the remaining duration");
         var beforeMove=EffectAnchor(recipient,units[recipient.id],4);recipient.position+=new Vector2(1,0);recipient.previous=recipient.position;RenderMatch();var afterMove=EffectAnchor(recipient,units[recipient.id],4);
-        Check(match.Pulses.Any(p=>p.fx=="spellsteal"&&p.visualUnitId==recipient.id)&&afterMove.y>units[recipient.id].transform.position.y&&Vector3.Distance(beforeMove,afterMove)>.5f,"spell steal impact follows the moving recipient overhead attachment");yield return Shot(folder,"57-spell-steal-impact");
+        Check(match.Pulses.Any(p=>p.fx=="orc:steal"&&p.visualUnitId==recipient.id)&&afterMove.y>units[recipient.id].transform.position.y&&Vector3.Distance(beforeMove,afterMove)>.5f,"spell steal impact follows the moving recipient overhead attachment");yield return Shot(folder,"57-spell-steal-impact");
         Debug.Log("CF_ORC_SHAMAN_PLAYER_PASS stages=2 innerFire=true spellSteal=true hd=true classic=true");
     }
 }

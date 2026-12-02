@@ -150,7 +150,10 @@ public sealed class PcServerReplica {
                 world.Pulses.Add(new HumanMatch.Pulse{
                     id=(int?)row["i"]??0,position=Point(row["p"]),radius=Number(row["r"]),
                     text=(string)row["txt"],fx=(string)row["fx"],age=Number(row["age"]),duration=Number(row["duration"]),
-                    visualUnitId=(int?)row["unit"]??-1,
+                    visualUnitId=(int?)row["unit"]??-1,visualSourceId=(int?)row["source"]??-1,
+                    visualSourcePosition=row["origin"] is JArray ? Point(row["origin"]) : Vector2.zero,
+                    visualStartHeight=row["origin"] is JArray origin?Number(origin[1]):0,
+                    visualEndHeight=row["p"] is JArray end?Number(end[1]):0,
                     color=new Color(Number(color[0]),Number(color[1]),Number(color[2]),Number(color[3],1))
                 });
             }

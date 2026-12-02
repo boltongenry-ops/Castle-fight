@@ -30,7 +30,7 @@ public sealed partial class PcGame {
         foreach(var h in match.Huts)if(h.hp>0&&huts.TryGetValue(h.id,out var view)&&mechFxIndex["decorations"]?[match.Lines[h.kind].building] is JArray parts) {
             int i=0;foreach(var part in parts){string key=(string)part["key"];MechAttach(wanted,"decor-"+h.id+"-"+match.Lines[h.kind].building+"-"+i++,key,h.team,view.transform,new Vector3((float)part["x"],0,-(float)part["z"]),90-(float)part["angle"],(float)part["scale"]);}
         }
-        foreach(var u in match.Units)if(u.hp>0&&u.abilities.Contains("A09L")&&units.TryGetValue(u.id,out var body))MechAttach(wanted,"shield-"+u.id,"fx_a6559e2d21a6",u.team,body.transform,Vector3.zero);
+        if(!HumanFx.batch||!HumanFx.batch.HasRaceSpells)foreach(var u in match.Units)if(u.hp>0&&u.abilities.Contains("A09L")&&units.TryGetValue(u.id,out var body))MechAttach(wanted,"shield-"+u.id,"fx_a6559e2d21a6",u.team,body.transform,Vector3.zero);
         foreach(string id in mechAttachments.Keys.Where(id=>!wanted.Contains(id)).ToArray()){if(mechAttachments[id])Destroy(mechAttachments[id].gameObject);mechAttachments.Remove(id);}
     }
     void ClearMechViews(){mechAttachments.Clear();}

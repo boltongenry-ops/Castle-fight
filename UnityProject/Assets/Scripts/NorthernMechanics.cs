@@ -31,7 +31,7 @@ public sealed partial class HumanMatch {
         if(!TeamNorthern[u.team]||Aspects[u.team]!=1||u.northernRageUsed||u.hp<=0||u.hp>=u.maxHp*.3f||Hidden(u)||(bool?)Lines[u.kind].stats["invulnerable"]==true||ElementalIllusion(u)||Lines[u.kind].unit=="YTct")return;
         u.northernRageUsed=true;NorthernRages++;
         ApplyEffectData(u,new JObject { ["id"]="aspect_north_rage",["name"]="Берсерк Севера",["kind"]="buff",["duration"]=8,["haste"]=.5f,["power"]=.25f,["speed"]=.25f,["undispellable"]=true },u.team);
-        PulseAt(u.position,2,new Color(1,.45f,.3f),"Берсерк Севера");
+        PulseAt(u.position,2,new Color(1,.45f,.3f),"Берсерк Севера",.85f,"north:rage",u.id);
     }
     void NorthernChill(Unit target,int team,JToken cfg,float duration=-1,float heroDuration=-1) {
         if(!Valid(target,team,cfg,false))return;
@@ -47,7 +47,7 @@ public sealed partial class HumanMatch {
     }
     bool NorthernOrbEffect(Unit source,Unit target,JToken cfg) {
         if((string)cfg?["stack_group"]!="northern_ice_chains")return false;
-        if(Valid(target,source.team,cfg,false)){ApplyEffectData(target,(JObject)cfg,source.team);NorthernRoots++;PulseAt(target.position,1.5f,Color.cyan,"Ледяные оковы");}return true;
+        if(Valid(target,source.team,cfg,false)){ApplyEffectData(target,(JObject)cfg,source.team);NorthernRoots++;PulseAt(target.position,1.5f,Color.cyan,"Ледяные оковы",.83f,"north:shackle",target.id);}return true;
     }
     void FreezeNorthernStructure(int target,int team,string id,float duration,float dps=0) {
         float left=FrostDuration(team,duration);
@@ -58,7 +58,7 @@ public sealed partial class HumanMatch {
     void NorthernStructureHit(Unit source,int target) {
         if(source==null||source.hp<=0||!source.abilities.Contains("A046")||Roll()>=F(Abilities["A046"],"chance"))return;
         var cfg=Abilities["A045"];FreezeNorthernStructure(target,source.team,"A045",F(cfg,"duration"),F(cfg,"dps"));NorthernRoots++;
-        PulseAt(TargetPosition(target,source.team),2,Color.cyan,"Королевские оковы");
+        PulseAt(TargetPosition(target,source.team),2,Color.cyan,"Королевские оковы",1.3f,"north:freeze");
     }
     Unit[] NorthernSpellTargets(Unit source,JToken cfg) {
         var mask=(JObject)cfg.DeepClone();mask["targets"]=(string)cfg["origin_fields"]?["atar"]??(string)cfg["targets"];
@@ -78,7 +78,7 @@ public sealed partial class HumanMatch {
                 ApplyEffectData(u,status,source.team);
             }
         }
-        PulseAt(center,F(child,"area"),new Color(.4f,.75f,1),kind=="north_nova"?"Ледяная звезда":kind=="north_howl"?"Леденящий крик":"Громовая поступь");NorthernBursts++;return true;
+        PulseAt(center,F(child,"area"),new Color(.4f,.75f,1),kind=="north_nova"?"Ледяная звезда":kind=="north_howl"?"Леденящий крик":"Громовая поступь",1.15f,"north:"+kind,kind=="north_nova"?target.id:source.id);NorthernBursts++;return true;
     }
     void TickNorthernBuilding(Hut h) {
         foreach(string id in Lines[h.kind].abilities)if((string)Abilities[id]?["kind"] is string kind&&new[]{"north_winter","north_frost_bolt","north_mushroom"}.Contains(kind)&&(!h.spellTimers.TryGetValue(id,out float left)||left<=0))h.spellTimers[id]=CastNorthernBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;
@@ -86,7 +86,7 @@ public sealed partial class HumanMatch {
     public bool CastNorthernBuilding(Hut source,string id,int suggested=-1) {
         var cfg=Abilities[id];if(source==null||!Huts.Contains(source)||!source.paid||source.hp<=0||source.paused||BuildingDisabled(source)>0||cfg==null||!Lines[source.kind].abilities.Contains(id)||source.mana<F(cfg,"mana")||source.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         string kind=(string)cfg["kind"];
-        if(kind=="north_winter")NorthernWinters.Add(new NorthernWinter {source=source.id,team=source.team,point=source.position});
+        if(kind=="north_winter"){NorthernWinters.Add(new NorthernWinter {source=source.id,team=source.team,point=source.position});PulseAt(source.position,5,Color.cyan,"",5.2f,"north:blizzard");}
         else if(kind=="north_frost_bolt") {
             var targets=Huts.Where(h=>h.paid&&h.hp>0&&!SameSide(h.team,source.team)&&!MechPowered(h)&&Lines[h.kind].building!="hcas"&&Lines[h.kind].building!="h06M").ToArray();if(targets.Length==0)return false;
             var target=targets.FirstOrDefault(h=>h.id==suggested||HutTarget(h)==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
@@ -111,21 +111,21 @@ public sealed partial class HumanMatch {
             using(var snapshot035_2=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_2)if(u.hp>0&&!SameSide(u.team,shot.team)&&!Hidden(u)&&(bool?)Lines[u.kind].stats["invulnerable"]!=true&&!Flying(u)&&(id=="A04L"&&Vector2.Distance(u.position,shot.end)<=radius))DamageUnit(u,F(cfg,"power"),shot.team,"chaos",false);
             using(var snapshot035_3=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_3)if(h.paid&&h.hp>0&&!SameSide(h.team,shot.team)&&(HutTarget(h)==shot.target||id=="A04L"&&Vector2.Distance(h.position,shot.end)<=radius)){DamageHut(h,F(cfg,"power"),"chaos",shot.team,sourceId:shot.sourceId);if(h.hp>0)FreezeNorthernStructure(HutTarget(h),shot.team,"Bfrz",F(cfg,"freeze"));}
             if(id=="A04L"&&Vector2.Distance(BattleCastlePosition(EnemySide(shot.team)),shot.end)<=radius)DamageCastle(EnemySide(shot.team),F(cfg,"power"),"chaos",sourceId:shot.sourceId);
-            PulseAt(shot.end,Mathf.Max(2,radius),Color.cyan,"Заморозка");return true;
+            PulseAt(shot.end,Mathf.Max(2,radius),Color.cyan,"Заморозка",1.12f,"north:freeze");return true;
         }
         var target=FindUnit(shot.target);
         if(target!=null&&Valid(target,shot.team,cfg,false)) {
             DamageUnit(target,F(cfg,"power"),shot.team);
             if(target.hp>0&&F(cfg,"stun")>0){target.stun=Mathf.Max(target.stun,F(cfg,ShortNorthernControl(target)?"hero_duration":"stun"));NorthernControls++;}
         } else if(id=="A080"&&target==null&&TargetAlive(shot.target)) {var hut=FindHut(shot.target);if(hut!=null)DamageHut(hut,F(cfg,"power"),"magic",shot.team,true,sourceId:shot.sourceId);else if(shot.target==-1)DamageCastle(EnemySide(shot.team),F(cfg,"power"),"magic",true,shot.sourceId);}
-        PulseAt(shot.end,1,Color.cyan,"Лёд");return true;
+        PulseAt(shot.end,1,Color.cyan,"Лёд",.67f,"north:shackle",target?.id??-1);return true;
     }
     void NorthernBarrage(Unit source,Weapon active) {
         foreach(string id in source.abilities) {
             var cfg=Abilities[id];if((bool?)cfg?["projectile_barrage"]!=true||id=="A03N"||id=="A03O")continue;
             var mask=(JObject)cfg.DeepClone();mask["physical_control"]=true;
             var targets=Units.Where(v=>v.id!=source.attackTarget&&Valid(v,source.team,mask,false)&&Vector2.Distance(v.position,source.position)<=F(cfg,"area")).OrderBy(v=>(v.position-source.position).sqrMagnitude).Take(Mathf.Max(0,((int?)cfg["count"]??1)-1)).ToArray();
-            foreach(var target in targets){var w=Weapon.Read(Lines[source.kind].stats["weapons"][0]);w.speed=F(cfg["fields"],"amsp")/30;w.homing=F(cfg["fields"],"amho",1)!=0;w.arc=F(cfg["fields"],"amac");float damage=active.damage*Mathf.Max(0,1+Stat(source,"damage"))*Mathf.Max(0,1+source.auraDamage+source.auraDamageNegative)*InventoryDamage(source);var shot=AddShot(source.team,source.kind,source.id,target.id,source.position,target.position,damage,w,0,3);shot.chaosSpell="north_barrage";NorthernBarrages++;}
+            foreach(var target in targets){var w=Weapon.Read(Lines[source.kind].stats["weapons"][0]);w.presentation=active.presentation;w.speed=F(cfg["fields"],"amsp")/30;w.homing=F(cfg["fields"],"amho",1)!=0;w.arc=F(cfg["fields"],"amac");float damage=active.damage*Mathf.Max(0,1+Stat(source,"damage"))*Mathf.Max(0,1+source.auraDamage+source.auraDamageNegative)*InventoryDamage(source);var shot=AddShot(source.team,source.kind,source.id,target.id,source.position,target.position,damage,w,0,3);shot.chaosSpell="north_barrage";NorthernBarrages++;}
         }
     }
     public NorthernOrb SpawnNorthernOrb(int team,Vector2 point,float nativeDegrees) {var orb=new NorthernOrb {id=nextId++,team=team,position=point,previous=point,heading=-nativeDegrees*Mathf.Deg2Rad};NorthernOrbs.Add(orb);return orb;}

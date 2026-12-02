@@ -4,11 +4,12 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class HumanMatch {
     public sealed class NagaWave {
-        public int team;
+        public int team,visualId;
         public Vector2 origin,direction;
         public float distance,previousDistance,age,spentDamage,turnAt;
         public readonly HashSet<int> struck=new HashSet<int>();
     }
+    int nagaWaveVisuals;
     public readonly List<NagaWave> ActiveNagaWaves=new List<NagaWave>();
     public int NagaQuakes {get;private set;}
     public int NagaControls {get;private set;}
@@ -21,12 +22,12 @@ public sealed partial class HumanMatch {
             int companion=unit.abilityLevels.TryGetValue("A09L",out int c)?c:1;
             if(shield==2){if(companion==2){unit.abilityLevels["A10A"]=1;Grant(unit,"A10B");unit.hp=unit.maxHp;}}
             else {unit.abilities.Remove("A09L");unit.abilities.Remove("A10A");unit.abilityLevels.Remove("A09L");unit.abilityLevels.Remove("A10A");}
-            PulseAt(unit.position,2,Color.cyan,"Щит",.8f,"shield");return true;
+            PulseAt(unit.position,2,Color.cyan,"Щит",.8f,"mech:ward",unit.id);return true;
         }
         if(Lines[unit.kind].unit=="n01T") {
             if(Roll()>=.6f)return false;int level=(unit.abilityLevels.TryGetValue("A09C",out int v)?v:1)+1;
             if(level<6)foreach(string id in new[]{"A09C","A09B","A00J"}){Grant(unit,id);unit.abilityLevels[id]=level;}
-            PulseAt(unit.position,2,Color.cyan,"Щит",.8f,"shield");return true;
+            PulseAt(unit.position,2,Color.cyan,"Щит",.8f,"naga:ward",unit.id);return true;
         }
         return unit.abilities.Contains("A070");
     }
@@ -35,7 +36,7 @@ public sealed partial class HumanMatch {
         if(raw=="h00G") {
             float radius=F(Abilities["A007"],"area",700f/30);
             foreach(var u in Units)if(u.team==h.team&&u.hp>0&&Vector2.Distance(u.position,h.position)<=radius)u.hp=Mathf.Min(u.maxHp,u.hp+7.5f*dt);
-            foreach(var target in Huts)if(target.team==h.team&&target.paid&&target.hp>0&&Vector2.Distance(target.position,h.position)<=radius)target.hp=Mathf.Min(target.maxHp,target.hp+2.5f*dt);
+            foreach(var target in Huts)if(target.team==h.team&&target.paid&&target.hp>0&&Vector2.Distance(target.position,h.position)<=radius)RestoreHutHealth(target,2.5f*dt);
             if(Vector2.Distance(BattleCastlePosition(h.team),h.position)<=radius)RestoreCastleHealth(h.team,2.5f*dt);
         }
         if(raw=="h00I") {
@@ -56,11 +57,11 @@ public sealed partial class HumanMatch {
                 bool blocked=NagaShieldBlock(target);
                 if(!blocked&&Valid(target,h.team,Abilities["A00N"],false)&&!IsNagaHero(target)&&F(Lines[target.kind].stats,"level",1)<=F(cfg,"level_limit",5)) {
                     PepeChangeTeam(target);target.team=h.team;ApplyUltimate(target);target.combatTarget=target.attackTarget=-1;target.strikeLeft=-1;target.castLeft=-1;target.pendingSpell=null;target.leaveCastleLane=false;target.onRoad=true;target.direction=SideOf(h.team)==0?Vector2.right:Vector2.left;NagaControls++;
-                    PulseAt(target.position,2,new Color(.4f,.8f,1),"Подчинение",3.3f,"naga_charm");
+                    PulseAt(target.position,2,new Color(.4f,.8f,1),"Подчинение",3.3f,"naga_charm",target.id);
                 }
             } else {
                 Vector2 delta=target.position-h.position;var direction=delta.sqrMagnitude<.001f?(SideOf(h.team)==0?Vector2.right:Vector2.left):delta.normalized;
-                ActiveNagaWaves.Add(new NagaWave {team=h.team,origin=h.position,direction=direction,
+                ActiveNagaWaves.Add(new NagaWave {visualId=-3100000-nagaWaveVisuals++,team=h.team,origin=h.position,direction=direction,
                     turnAt=AbyssTrialActive&&h.team==1?AbyssWaveEdge(h.position,direction):0});NagaWaves++;
             }
         }

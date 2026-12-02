@@ -51,7 +51,7 @@ public sealed partial class PcGame {
         var resonance=HdModels.Icon(ReforgedModelPack.IconAddress("Aspect-elemental_resonance"));
         Check(storm&&resonance&&storm!=resonance,"Elemental aspects use separate source icons");
         Check(Enumerable.Range(0,AspectCount(elemental)).All(index=>AspectIcon(elemental,index)&&AspectIcon(elemental,index)==
-            HdModels.Icon(ReforgedModelPack.IconAddress("Aspect-"+AspectId(elemental,index)))),"Aspect card resolves both HD icons");
+            (AuthoredAspectArt.Icon(AspectId(elemental,index))??HdModels.Icon(ReforgedModelPack.IconAddress("Aspect-"+AspectId(elemental,index))))),"Aspect card picks new art when present and falls back to HD");
         Check(AbilityArt("A06R")==HdModels.Icon(ReforgedModelPack.IconAddress("Ability-A06R"))&&AbilityArt("A06R"),"Ability card resolves the indexed HD icon");
 
         var paths=(JObject)HdModels.ArtEffects["missilePaths"];

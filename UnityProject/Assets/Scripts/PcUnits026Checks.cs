@@ -51,13 +51,19 @@ public sealed partial class PcGame {
         Check(volley.Length==5&&volley.Select(s=>s.target).Distinct().Count()==5,"Elven tower fires exactly five distinct missiles with more than five available victims");
         Check(volley.All(s=>s.target!=beyondSecondary.id&&s.target!=beyondPrimary.id&&s.target!=ally.id)&&volley.Any(s=>s.target==targets[3].id),"Barrage includes air, excludes allies and victims outside native secondary range");
         Check(match.Lines[tower.kind].buildingWeapons[0].range==22.5f&&HumanMatch.F(match.Abilities["A015"],"secondary_range")==20,"Native Elven primary range 675 and secondary range 600 are preserved");
-        RenderMatch();var originalViews=volley.ToDictionary(s=>s.id,s=>projectiles[s.id].NativeObject);
-        Check(originalViews.Values.All(v=>v&&v.GetComponent<ClassicProjectileModel>())&&originalViews.Values.Distinct().Count()==5,"All five flights have separate native rendered objects including billboard adapters");
-        Check(volley.Count(s=>s.nightSecondary&&originalViews[s.id].GetComponent<ClassicProjectileModel>().key=="fx_8619182774d6")==4,"Each of four secondary flights uses the source SpiritOfVengeance missile");
-        controls.FocusWorld(World(at+Vector2.right*9),43);for(int i=0;i<4;i++){CorruptedCall("TickShots",.05f);RenderMatch();yield return null;}
-        Check(volley.All(s=>Vector3.Distance(projectiles[s.id].NativeObject.transform.position,World(at))>1),"Every rendered missile advances away from its tower origin");
+        RenderMatch();
+        var original=volley.ToDictionary(s=>s.id,s=>match.RosterProjectile(s));
+        Check(original.Values.All(v=>v!=null&&v.key=="h014")&&volley.Count(s=>s.nightSecondary)==4,
+            "The primary and four secondary shots share the new tower-specific projectile");
+        Check(!HasAuthoredHumanFx||volley.All(s=>rosterFlights.ContainsKey(s.id)&&!projectiles.ContainsKey(s.id)),
+            "Five independent flights use the shared renderer when available");
+        controls.FocusWorld(World(at+Vector2.right*9),43);
+        for(int i=0;i<4;i++){CorruptedCall("TickShots",.05f);RenderMatch();yield return null;}
+        Check(volley.All(s=>Vector3.Distance(PcShotView.Position(s,s.age/s.duration,World),World(at))>1),
+            "Every trajectory advances away from the tower origin");
         yield return Shot(folder,"02-elven-five-flights");match.Huts.Remove(tower);RenderMatch();
-        Check(volley.All(s=>projectiles[s.id].NativeObject==originalViews[s.id]),"Selling the Elven tower retains all five original in-flight native objects");
+        Check(volley.All(s=>match.RosterProjectile(s)==original[s.id]),
+            "Selling the Elven tower retains the art on all five in-flight shots");
         var victims=volley.Select(s=>match.Units.First(u=>u.id==s.target)).ToArray();var hp=victims.Select(u=>u.hp).ToArray();for(int i=0;i<25;i++){CorruptedCall("TickShots",.05f);RenderMatch();yield return null;}
         Check(victims.Select((u,i)=>u.hp<hp[i]).All(v=>v),"All five selected victims receive damage on missile arrival after source sale");
         Check(beyondSecondary.hp==beyondSecondary.maxHp&&beyondPrimary.hp==beyondPrimary.maxHp&&ally.hp==ally.maxHp,"Unselected and allied actors receive no barrage damage");

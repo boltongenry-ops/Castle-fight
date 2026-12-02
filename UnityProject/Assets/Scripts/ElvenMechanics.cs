@@ -9,6 +9,43 @@ public sealed partial class HumanMatch {
     public sealed class ElvenJob {public string kind,ability;public Unit body;public int team,target,ticks,sourceId;public float left,power;public int roll=-1;}
     public readonly List<ElvenJob> ElvenJobs=new List<ElvenJob>();
     public int ElvenReturns,ElvenHeals,ElvenSolarHits,ElvenHexes,ElvenFireHits,ElvenBarrages;
+    internal static string ElvenBeamPulse(string path)=>path switch {
+        "elven_beam:HWPB" or "elven_beam:HWSB"=>"elven:healing_beam",
+        "elven_beam:CLPB" or "elven_beam:CLSB"=>"elven:lightning_beam",
+        "elven_beam:FAERIE"=>"night:faerie_beam",
+        _=>null
+    };
+
+    internal static bool AuthoredElfPulse(string key)=>key is "elven:healing_beam" or "elven:lightning_beam"
+        or "elven:A018:special" or "elven:A00Y:target" or "elven:A0A8:target"
+        or "elven:A000:target" or "elven:A010:target" or "elven:A08U:target" or "elven:spell_shield"
+        or "elven:elven_resurrect:effect" or "elven:elven_blood:trigger" or "elven:tower_impact"
+        or "night:moonshine_ready:effect" or "night:A08A:buff" or "night:A07A:buff" or "night:A07Q:buff"
+        or "night:night_grant_caster:effect" or "night:night_grant_target:effect"
+        or "night:starfall:zone" or "night:night_starfall_hit:effect"
+        or "night:night_vengeance:trigger" or "night:stealth_open" or "night:tower_impact"
+        or "night:faerie_beam" or "night:faerie_heal" or "night:soul_absorb" or "night:soul_revenge"
+        or "elven:critical" or "elven:arrow_stun" or "elven:evade" or "night:evade"
+        or "elven:mana_burn" or "night:mana_burn" or "elven:resistance" or "night:resistance";
+
+    internal static bool ReplacesElfMissile(string style)=>style is "solar" or "phoenix" or "light_ray" or "gold_arrow";
+
+    internal string ElfProjectileStyle(Shot shot) {
+        if(shot.kind!=3||shot.line<0||shot.line>=Lines.Length)return null;
+        switch(shot.weapon?.missile) {
+            case "elven:A000":return "light_ray";
+            case "elven:A010":return "phoenix";
+            case "elven:A08U":return "solar";
+            case "elven:A015":return "gold_arrow";
+            case "night:A03N":
+            case "night:A03O":return "moon_arrow";
+        }
+        var line=Lines[shot.line];
+        if(line.building=="h014")return "gold_arrow";
+        if(line.building=="h073"||line.unit is "e002" or "e004" or "e003")return "moon_arrow";
+        return null;
+    }
+
     public int ElvenGraceChance(int team)=>Mathf.Min(40,20*Huts.Count(h=>h.team==team&&h.paid&&h.hp>0&&Lines[h.kind].building=="h059"));
     void ElvenDied(Unit unit,int killerTeam){
         if(killerTeam<0||unit.noCorpse||unit.summoned||unit.summonLeft>0||ElementalIllusion(unit)||unit.abilities.Contains("A07G")||unit.abilities.Contains("A07H")||!((string)Lines[unit.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper"))return;
@@ -20,7 +57,7 @@ public sealed partial class HumanMatch {
             if(job.kind=="grace"){
                 var old=job.body;if(old==null||old.hp>0||!Units.Contains(old)||old.deadAge>=99||old.noCorpse)continue;
                 int roll=job.roll<0?(int)(Roll()*100):job.roll;if(roll>=ElvenGraceChance(old.team))continue;
-                var fresh=Spawn(old.team,old.kind,old.position);fresh.onRoad=true;fresh.leaveCastleLane=false;Corpses.RemoveAll(c=>c.unit==old);old.deadAge=100;Resurrections++;ElvenReturns++;PulseAt(fresh.position,1,Color.yellow,"Благодать",1.5f,"elven:elven_resurrect:effect");continue;
+                var fresh=Spawn(old.team,old.kind,old.position);fresh.onRoad=true;fresh.leaveCastleLane=false;Corpses.RemoveAll(c=>c.unit==old);old.deadAge=100;Resurrections++;ElvenReturns++;PulseAt(fresh.position,1,Color.yellow,"Благодать",1.5f,"elven:elven_resurrect:effect",fresh.id);continue;
             }
             int count=Mathf.Min(job.ticks,1+Mathf.FloorToInt(-job.left));
             for(int i=0;i<count;i++)if(job.target==-1){if(CastleHp[EnemySide(job.team)]>0)DamageCastle(EnemySide(job.team),job.power,"magic",true,job.sourceId);}else DamageHut(FindHut(job.target),job.power,"magic",job.team,true,sourceId:job.sourceId);
@@ -38,9 +75,9 @@ public sealed partial class HumanMatch {
         var targets=ElvenTargets(source.team,source.position,cfg);if(targets.Length==0)return false;
         string kind=(string)cfg["kind"];var chosen=targets.Contains(suggested)?suggested:kind=="elven_heal"?targets.OrderBy(u=>u.hp/u.maxHp).First():targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
         if(kind=="elven_heal"){
-            Heal(chosen,F(cfg["origin_fields"],"Hea1"));var wave=Abilities[(string)cfg["effect_id"]];var used=new HashSet<int>();var current=chosen;Vector2 from=source.position;float beamHeight=Height(source)+1;float amount=F(wave,"power");
+            Heal(chosen,F(cfg["origin_fields"],"Hea1"));var wave=Abilities[(string)cfg["effect_id"]];var used=new HashSet<int>();var current=chosen;var sender=source;Vector2 from=source.position;float amount=F(wave,"power");
             for(int i=0;i<(int)F(wave,"count",1)&&current!=null;i++){
-                used.Add(current.id);Heal(current,amount);ElvenBeam(source.team,from,current.position,i==0?"HWPB":"HWSB",beamHeight,Height(current)+1);beamHeight=Height(current)+1;PulseAt(current.position,1,Color.green,"",1,"elven:"+(string)wave["id"]+":target");from=current.position;amount*=1-F(wave,"falloff");
+                used.Add(current.id);Heal(current,amount);ElvenBeam(sender,current,i==0?"HWPB":"HWSB");sender=current;PulseAt(current.position,1,Color.green,"",1,"elven:"+(string)wave["id"]+":target",current.id);from=current.position;amount*=1-F(wave,"falloff");
                 current=Units.Where(u=>!used.Contains(u.id)&&Valid(u,source.team,wave,true)&&u.hp<u.maxHp&&Vector2.Distance(u.position,from)<=F(wave,"area")).OrderBy(u=>(u.position-from).sqrMagnitude).FirstOrDefault();
             }
             source.castPause=Mathf.Max(source.castPause,.8f);ElvenHeals++;return true;
@@ -57,7 +94,7 @@ public sealed partial class HumanMatch {
         else if((string)cfg?["kind"]=="elven_hex"){
             var targets=ElvenTargets(hut.team,hut.position,cfg);if(targets.Length==0)return false;var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
             if(!NagaShieldBlock(target)&&Valid(target,hut.team,Abilities["A018"],false)){
-                var status=(JObject)Abilities["A018"].DeepClone();status["move_override"]=Flying(target)?5f:50f/30;ApplyEffectData(target,status,hut.team);target.pendingSpell=null;target.castLeft=target.strikeLeft=-1;PulseAt(target.position,1,Color.magenta,"Сглаз",1,"elven:A018:special");
+                var status=(JObject)Abilities["A018"].DeepClone();status["move_override"]=Flying(target)?5f:50f/30;ApplyEffectData(target,status,hut.team);target.pendingSpell=null;target.castLeft=target.strikeLeft=-1;PulseAt(target.position,1,Color.magenta,"Сглаз",1,"elven:A018:special",target.id);
             }
             ElvenHexes++;
         }else return false;
@@ -84,17 +121,21 @@ public sealed partial class HumanMatch {
             if(shot.target==-1)DamageCastle(EnemySide(shot.team),shot.damage,"magic",true,shot.sourceId);else DamageHut(FindHut(shot.target),shot.damage,"magic",shot.team,true,sourceId:shot.sourceId);
             if(F(cfg,"dps")>0&&ElvenStructureAlive(shot.target,shot.team))ElvenJobs.Add(new ElvenJob{kind="burn",team=shot.team,target=shot.target,sourceId=shot.sourceId,ability=id,power=F(cfg,"dps"),ticks=(int)F(cfg,"duration"),left=1});
         }else return true;
-        ElvenFireHits++;PulseAt(shot.end,1,Color.yellow,"",1,"elven:"+id+":target");return true;
+        ElvenFireHits++;PulseAt(shot.end,1,Color.yellow,"",1,"elven:"+id+":target",target?.id??-1);return true;
     }
     void TickElvenPassive(Unit source){if(Silenced(source))return;foreach(string id in source.abilities.Where(id=>id=="A010"))if(HasSpell(source,id))source.spellTimers[id]=ElvenAutoFire(source.id,source.kind,source.team,source.position,Abilities[id])?SpellCooldown(source,id):.25f;}
-    void ElvenBeam(int team,Vector2 from,Vector2 to,string native,float fromHeight=1,float toHeight=1){var shot=AddShot(team,0,-1,-1,from,to,0,new Weapon{type="instant",attack="magic",missile="elven_beam:"+native},0,4);shot.duration=2;shot.hit=true;shot.startHeight=fromHeight;shot.endHeight=toHeight;}
+    void ElvenBeam(Unit from,Unit to,string native) {
+        var shot=AddShot(from.team,from.kind,from.id,to.id,from.position,to.position,0,
+            new Weapon{type="instant",attack="magic",missile="elven_beam:"+native},0,4);
+        shot.duration=2;shot.hit=true;shot.startHeight=Height(from)+1;shot.endHeight=Height(to)+1;
+    }
     public float ElvenWeaponFactor(int team,bool critical)=>TeamElven[team]&&Aspects[team]==1?.92f*(critical?1.25f:1):1;
-    void ElvenBlood(Unit source,Unit target,float dealt,string attack){if(source!=null&&NightFighter(source,source.team)&&!SameSide(source.team,target.team)&&TeamElven[source.team]&&Aspects[source.team]==0&&dealt>0&&attack=="magic"&&target.mana>0){target.mana=Mathf.Max(0,target.mana-15);PulseAt(target.position,1,Color.red,"−15 маны",.7f,"elven:elven_blood:trigger");}}
+    void ElvenBlood(Unit source,Unit target,float dealt,string attack){if(source!=null&&NightFighter(source,source.team)&&!SameSide(source.team,target.team)&&TeamElven[source.team]&&Aspects[source.team]==0&&dealt>0&&attack=="magic"&&target.mana>0){target.mana=Mathf.Max(0,target.mana-15);PulseAt(target.position,1,Color.red,"−15 маны",.7f,"elven:elven_blood:trigger",target.id);}}
     public bool ElvenReveals(Unit target,int team)=>target.effects.Any(e=>e.left>0&&(string)e.config?["code"]=="Afae"&&(bool?)e.config?["reveals"]==true&&e.sourceTeam==team);
     bool ElvenSpellShield(Unit target){
         if(target.spellTimers.TryGetValue("spell_shield",out float wait)&&wait>0)return false;
         foreach(string id in target.abilities)if((string)Abilities[id]?["kind"]=="shield"){
-            target.spellTimers["spell_shield"]=F(Abilities[id],"cd");PulseAt(target.position,1.5f,Color.cyan,"Магический щит");return true;
+            target.spellTimers["spell_shield"]=F(Abilities[id],"cd");PulseAt(target.position,1.5f,Color.cyan,"Магический щит",.78f,"elven:spell_shield",target.id);return true;
         }
         return false;
     }

@@ -83,11 +83,72 @@ namespace CastleFight {
                 ["night_sight"]=new JArray(match.NightZones.Where(z=>HumanMatch.SameSide(z.team,viewer)&&z.age<8).Select(z=>new JObject{["team"]=cooperative?0:viewer,["p"]=Point(z.point)})),
                 ["projectiles"]=new JArray(match.Shots.Where(s=>!s.hit||s.age-s.duration<=.26f).Select(s=>Projectile(match,s,visible)).Where(p=>p!=null&&visible(new Vector2((float)p["p"][0],(float)p["p"][2]))))
             };
-            snapshot["pulses"]=new JArray(match.Pulses.Where(p=>(cooperative||p.fx?.StartsWith("nerub-",StringComparison.Ordinal)==true)&&visible(p.position)).Take(160).Select(p=>new JObject{
+            var pulses=match.Pulses.Where(p=>(cooperative||p.fx?.StartsWith("nerub-",StringComparison.Ordinal)==true
+                ||p.fx?.StartsWith("human:",StringComparison.Ordinal)==true
+                ||p.fx?.StartsWith("orc:",StringComparison.Ordinal)==true||HumanMatch.AuthoredUndeadPulse(p.fx)||HumanMatch.AuthoredElfPulse(p.fx)||HumanMatch.NorthernNaturePulse(p.fx)||HumanMatch.ElementalCorruptedPulse(p.fx)||RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None||p.fx is "heal_direct" or "resurrect" or "resurrect_caster")
+                &&visible(p.position)).Select(p=>new JObject{
                 ["i"]=p.id,["p"]=Point(p.position),["r"]=p.radius,["fx"]=p.fx,["txt"]=p.text,
                 ["age"]=p.age,["duration"]=p.duration,["unit"]=p.visualUnitId,
+                ["source"]=p.visualSourceId>0&&visible(p.visualSourcePosition)?p.visualSourceId:-1,
+                ["origin"]=p.visualSourceId>0&&visible(p.visualSourcePosition)?Point(p.visualSourcePosition):null,
                 ["color"]=new JArray(p.color.r,p.color.g,p.color.b,p.color.a)
-            }));
+            });
+            var thunder=match.Shots.Where(s=>s.weapon?.missile=="human:hammer-chain"&&visible(s.start)&&visible(s.end))
+                .Select(s=>new JObject {
+                    ["i"]=s.id,["p"]=Point(s.end,s.endHeight),["origin"]=Point(s.start,s.startHeight),
+                    ["fx"]="human:hammer-chain",["age"]=s.age,["duration"]=s.duration,
+                    ["unit"]=s.target,["color"]=new JArray(.36,.8,1,1)
+                });
+            var waveConfig=match.Abilities["A05M"];
+            var undeadWaves=match.UndeadWaves.Select(wave=>new {wave,head=wave.origin+wave.direction*wave.distance})
+                .Where(entry=>visible(entry.head)).Select(entry=>new JObject {
+                    ["i"]=entry.wave.id,["p"]=Point(entry.head),["origin"]=Point(entry.head-entry.wave.direction),
+                    ["r"]=Mathf.Lerp(HumanMatch.F(waveConfig,"start_width"),HumanMatch.F(waveConfig,"end_width"),
+                                    entry.wave.distance/Mathf.Max(.01f,HumanMatch.F(waveConfig,"wave_length"))),
+                    ["age"]=0,["duration"]=.25f,["fx"]="undead_wave",["color"]=new JArray(.57,.40,.71,1)
+                });
+            var elfBeams=match.Shots.Where(s=>HumanMatch.ElvenBeamPulse(s.weapon?.missile)!=null&&
+                visible(s.start)&&visible(s.end)&&BeamActorVisible(s.sourceId)&&BeamActorVisible(s.target))
+                .Select(s=>new JObject {
+                    ["i"]=s.id,["p"]=Point(s.end,s.endHeight),["origin"]=Point(s.start,s.startHeight),
+                    ["fx"]=HumanMatch.ElvenBeamPulse(s.weapon.missile),["age"]=s.age,["duration"]=s.duration,
+                    ["unit"]=s.target,["color"]=new JArray(.57,.84,.83,1)
+                });
+            float starfallRadius=HumanMatch.F(match.Abilities["A07T"],"area");
+            var starfall=match.NightZones.Where(zone=>visible(zone.point)).Select(zone=>new JObject {
+                ["i"]=zone.id,["p"]=Point(zone.point),["r"]=starfallRadius,["fx"]="night:starfall:zone",
+                ["age"]=zone.age,["duration"]=11,["color"]=new JArray(.58,.68,1,1)
+            });
+            float orbHeight=HumanMatch.F(match.Abilities["A04I"],"orbFlyHeight",10);
+            var winterOrbs=match.NorthernOrbs.Where(orb=>visible(orb.position)).Select(orb=>new JObject {
+                ["i"]=orb.id,["p"]=Point(orb.position,orbHeight),["r"]=1,["fx"]="north:orb",
+                ["age"]=0,["duration"]=.25f,["color"]=new JArray(.4,.79,1,1)
+            });
+            var elementalForks=match.Shots.Where(s=>s.weapon?.missile=="elemental_fork"&&visible(s.start)&&visible(s.end))
+                .Select(s=>new JObject {
+                    ["i"]=s.id,["p"]=Point(s.end,s.endHeight),["origin"]=Point(s.start,s.startHeight),
+                    ["fx"]="elemental:fork:beam",["age"]=s.age,["duration"]=s.duration,["color"]=new JArray(.57,.76,1,1)
+                });
+            var corruptedWaves=match.CorruptedWaves.Select(w=>new {wave=w,head=w.origin+w.direction*w.distance})
+                .Where(e=>visible(e.head)).Select(e=>new JObject {
+                    ["i"]=e.wave.id,["p"]=Point(e.head),["origin"]=Point(e.head-e.wave.direction),
+                    ["r"]=HumanMatch.F(match.Abilities["A04X"],"start_width"),
+                    ["fx"]="corrupted:wave:flight",["age"]=0,["duration"]=.25f,["color"]=new JArray(.58,.34,.72,1)
+                });
+            var nagaWaves=match.ActiveNagaWaves.Where(w=>w.visualId<0).Select(w=>{
+                Vector2 point=w.origin+w.direction*w.distance;
+                if(!visible(point))return null;
+                var previous=point-w.direction*3;
+                bool showHeading=visible(previous);
+                return new JObject{["i"]=w.visualId,["p"]=Point(point),["origin"]=showHeading?Point(previous):null,
+                    ["source"]=showHeading?0:-1,["age"]=0,["duration"]=.25f,["fx"]="naga-wave-front",["color"]=new JArray(.42,1,1,1)};
+            }).Where(w=>w!=null);
+            snapshot["pulses"]=new JArray(thunder.Concat(elfBeams).Concat(elementalForks).Concat(undeadWaves).Concat(nagaWaves)
+                .Concat(corruptedWaves).Concat(starfall).Concat(winterOrbs).Concat(pulses).Take(160));
+            bool BeamActorVisible(int id) {
+                var actor=match.VisualUnit036(id);
+                return actor==null||!match.Hidden(actor)&&match.NightCanDetect(viewer,actor);
+            }
             return snapshot;
         }
 
@@ -100,12 +161,30 @@ namespace CastleFight {
         }
 
         static JObject Projectile(HumanMatch match,HumanMatch.Shot shot,Func<Vector2,bool> visible){
-            if(shot.duration<=0||shot.weapon==null||shot.kind==1)return null;
-            float t=Mathf.Clamp01(shot.age/shot.duration);
+            var rosterArt=match.RosterProjectile(shot);
+            if(shot.duration<=0||shot.weapon==null||shot.kind==1&&rosterArt==null||shot.weapon.missile=="human:hammer-chain"||
+                HumanMatch.ElvenBeamPulse(shot.weapon.missile)!=null)return null;
+            float t=shot.kind==1?1:Mathf.Clamp01(shot.age/shot.duration);
             Vector2 p=Vector2.Lerp(shot.start,shot.end,t);
-            float height=Mathf.Lerp(shot.startHeight,shot.endHeight,t)+4*shot.arc*t*(1-t);
+            var orcArt=HumanMatch.OrcProjectileArt(shot);
+            var elfArt=match.ElfProjectileStyle(shot);
+            bool authoredArc=rosterArt!=null||orcArt!=null||elfArt!=null||match.IsSoulTowerShot(shot);
+            float arc=authoredArc?shot.arc*Vector2.Distance(shot.start,shot.end):shot.arc;
+            float height=Mathf.Lerp(shot.startHeight,shot.endHeight,t)+4*arc*t*(1-t);
             var row=new JObject{["id"]=shot.id,["path"]=shot.weapon.missile,
                 ["p"]=Point(p,height),["origin"]=visible(shot.start)?Point(shot.start,shot.startHeight):null,["relative_height"]=true,["t"]=HumanMatch.SideOf(shot.team),["impact_age"]=shot.hit?(float?)shot.duration:null,["yaw"]=Yaw(shot.end-shot.start),["born"]=match.Elapsed-shot.age};
+            if(rosterArt!=null) {
+                row["roster_art"]=rosterArt.key;
+                row["flight_duration"]=shot.duration;
+                if(shot.kind==1)row["hitscan"]=true;
+                if(shot.chaosSpell=="hand-stone")row["flight_cutoff"]=.72f;
+            } else if(orcArt!=null) {
+                row["orc_art"]=orcArt;
+                row["flight_duration"]=shot.duration;
+                if(visible(shot.end))row["orc_target"]=shot.target;
+            }
+            if(rosterArt==null&&match.IsSoulTowerShot(shot))row["soul_bolt"]=true;
+            if(rosterArt==null&&elfArt!=null)row["elf_art"]=elfArt;
             var poison=match.NerubProjectileArt(shot);
             if(poison!=null)row["poison_art"]=poison;
             return row;

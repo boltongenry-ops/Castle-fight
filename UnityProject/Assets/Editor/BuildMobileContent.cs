@@ -63,13 +63,29 @@ public static class BuildMobileContent {
     static void RebuildPlayerCore(string version,int code){
         if(!File.Exists(Output+"/manifest.json"))throw new Exception("Build downloadable content first");
         string previous=PlayerSettings.bundleVersion;
+        const string battleVfx="Assets/Resources/AuthoredBattleVfx";
+        const string embeddedRoot="Assets/AndroidEmbeddedBattleVfx/Resources";
+        const string embeddedBattleVfx=embeddedRoot+"/AuthoredBattleVfx";
+        bool embedBattleVfx=AssetDatabase.IsValidFolder(battleVfx);
+        bool movedBattleVfx=false;
         try{
+            if(embedBattleVfx){
+                Directory.CreateDirectory(embeddedRoot);
+                AssetDatabase.Refresh();
+                Move(battleVfx,embeddedBattleVfx);
+                movedBattleVfx=true;
+            }
             Move("Assets/Resources",Source);Move("Assets/StreamingAssets",Streaming);
             PlayerSettings.bundleVersion=version;PlayerSettings.Android.bundleVersionCode=Math.Max(code,PlayerSettings.Android.bundleVersionCode);
             var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/MobileBootstrap/Startup.unity"},target=BuildTarget.Android,locationPathName="Builds/MapAndroid/CastleFight-Android-OnlineAssets.apk",assetBundleManifestPath=File.Exists(Output+"/ContentAndroid021.manifest")?Output+"/ContentAndroid021.manifest":null,options=BuildOptions.CompressWithLz4|(Environment.GetEnvironmentVariable("CF_ANDROID_CLEAN_BURST")=="1"?BuildOptions.CleanBuildCache:BuildOptions.None)});
             if(result.summary.result!=BuildResult.Succeeded)throw new Exception("Small Android rebuild failed: "+result.summary.result);
             Debug.Log("CF_ANDROID_CONTENT_PLAYER_PASS apkBytes="+result.summary.totalSize);
-        }finally{PlayerSettings.bundleVersion=previous;Restore();AssetDatabase.SaveAssets();}
+        }finally{
+            PlayerSettings.bundleVersion=previous;
+            Restore();
+            if(movedBattleVfx)Move(embeddedBattleVfx,battleVfx);
+            AssetDatabase.SaveAssets();
+        }
     }
     public static void Build(){
         if(AssetDatabase.IsValidFolder(Source)||AssetDatabase.IsValidFolder(Streaming))throw new Exception("A previous interrupted build needs BuildMobileContent.Restore first");

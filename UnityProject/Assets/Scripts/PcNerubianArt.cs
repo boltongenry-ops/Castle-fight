@@ -72,6 +72,7 @@ public sealed partial class PcGame {
         }
     }
     void PaintNerubArt(ref PepeSkillFx batch,float alpha){
+        bool textureEffects=HumanFx.batch&&HumanFx.batch.HasRaceSpells;
         bool visible(PcModel model)=>model&&model.isActiveAndEnabled&&
             ViewportNerubFx(model.transform.position+Vector3.up*.9f);
         int left=Application.isMobilePlatform?32:80;
@@ -94,6 +95,7 @@ public sealed partial class PcGame {
             int flags=0;
             foreach(var effect in unit.effects){
                 if(effect.left<=0)continue;
+                if(textureEffects&&RemainingRaceSpellArt.ReplacesLegacyStatus(effect.id))continue;
                 flags|=effect.id switch{
                     HumanMatch.NerubParalysis=>1,HumanMatch.NerubSlowAttacks=>2,HumanMatch.NerubLongVenom=>4,
                     "AUN4" or "AUN5"=>8,HumanMatch.NerubAmbushArmor=>16,_=>0
@@ -108,7 +110,7 @@ public sealed partial class PcGame {
                 left--;
             }
         }
-        foreach(var hut in match.Huts){
+        if(!textureEffects)foreach(var hut in match.Huts){
             if(left<=0)break;
             if(hut.nerubCorrosionUntil<=match.Elapsed||hut.hp<=0||!FogVisible(hut.position))continue;
             var point=World(hut.position);

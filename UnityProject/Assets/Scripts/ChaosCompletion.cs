@@ -30,7 +30,7 @@ public sealed partial class HumanMatch {
         var shot=AddShot(u.team,u.kind,u.id,target.id,u.position,target.position,0,w,0,3);shot.chaosSpell="twins_blast";TwinBlasts++;return true;
     }
     void ImpactChaosBlast(Shot shot) {
-        var clap=Abilities["A0FS"];PulseAt(shot.end,F(clap,"area"),new Color(.4f,.6f,1),"Опустошение маны");
+        var clap=Abilities["A0FS"];PulseAt(shot.end,F(clap,"area"),new Color(.4f,.6f,1),"Опустошение маны",.8f,"chaos:mana-burn");
         foreach(var u in Units.ToArray())if(u.hp>0&&Vector2.Distance(u.position,shot.end)<=F(clap,"area")) {
             if(Valid(u,shot.team,clap,false)){DamageUnit(u,F(clap,"power"),shot.team);if(u.hp>0){ApplyEffect(u,"A0FS",shot.team);var slow=u.effects.LastOrDefault(e=>e.id=="A0FS");if(slow!=null)slow.power=0;}}
             if(!NatureEligible(u,shot.team)||Flying(u))continue;float drain=Mathf.Min(100,u.mana);u.mana-=drain;if(drain>0){DamageUnit(u,drain,shot.team,"chaos");PulseAt(u.position,1,Color.cyan,"−"+Mathf.RoundToInt(drain)+" маны");}
@@ -44,7 +44,7 @@ public sealed partial class HumanMatch {
         if(Hidden(victim)||(bool?)stats["invulnerable"]==true||Lines[victim.kind].unit=="YTct"||Lines[victim.kind].unit=="n02E"||victim.summoned||victim.summonLeft>0||victim.noBounty||victim.spellBorn||(bool?)stats["illusion"]==true)return;
         int team=EnemySide(victim.team);if(!TeamChaos[team]||Aspects[team]!=1)return;
         var recipient=Units.Where(u=>ChaosFighter(u)&&u.team==team&&Vector2.Distance(u.position,victim.position)<=600f/30).OrderBy(u=>(u.position-victim.position).sqrMagnitude).FirstOrDefault();if(recipient==null)return;
-        ChaosSealBonus(recipient);recipient.chaosSeal=Mathf.Min(10,recipient.chaosSeal+1);ChaosSeals++;PulseAt(recipient.position,1.5f,new Color(1,.6f,.1f),"Печать · "+recipient.chaosSeal);
+        ChaosSealBonus(recipient);recipient.chaosSeal=Mathf.Min(10,recipient.chaosSeal+1);ChaosSeals++;PulseAt(recipient.position,1.5f,new Color(1,.6f,.1f),"Печать · "+recipient.chaosSeal,.8f,"chaos:seal",recipient.id);
     }
 }
 }

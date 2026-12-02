@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 namespace CastleFight {
 public sealed partial class PcGame {
     AssetBundle classicProjectileBundle;JObject classicProjectileIndex;readonly Dictionary<string,GameObject> classicProjectilePrefabs=new Dictionary<string,GameObject>();
@@ -21,6 +22,72 @@ public sealed partial class PcGame {
         if(result)classicProjectilePrefabs[id]=result;return result;
     }
     GameObject ClassicWeaponMissile(HumanMatch.Shot shot)=>ClassicProjectile(ClassicWeaponKey(shot),shot.team);
+
+    readonly Dictionary<(Material,int),Material> projectileSurfaces=new Dictionary<(Material,int),Material>();
+    readonly MaterialPropertyBlock projectileGlowBlock=new MaterialPropertyBlock();
+
+    void PolishProjectile(GameObject instance,RangedArt art) {
+        if(art==null)return;
+        if(HumanFx.projectileEnergy&&art.shape is MissileShape.FrostBreath or MissileShape.Ember)
+            SoftenProjectileGlow(instance,art.shape==MissileShape.FrostBreath?.45f:.62f);
+        var shader=HumanFx.projectileSurface;
+        if(!shader||!shader.isSupported||!HumanFx.projectileMaterials||!art.ForgedBody)return;
+        int tile=art.SurfaceTile;
+        foreach(var renderer in instance.GetComponentsInChildren<Renderer>()) {
+            if(!(renderer is MeshRenderer)&&!(renderer is SkinnedMeshRenderer))continue;
+            var materials=renderer.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<materials.Length;i++) {
+                var source=materials[i];
+                if(!source||source.shader.name!="CastleFight/NativeUnit")continue;
+                int blend=(int)source.GetFloat("_DstBlend");
+                if(blend!=(int)BlendMode.Zero&&blend!=(int)BlendMode.OneMinusSrcAlpha)continue;
+                if(blend!=0&&art.shape is not (MissileShape.Hammer or MissileShape.Shell))continue;
+                var key=(source,tile);
+                if(!projectileSurfaces.TryGetValue(key,out var polished)) {
+                    polished=new Material(source) {shader=shader,name=source.name+" (polished)",renderQueue=source.renderQueue};
+                    polished.SetTexture("_ProjectileMaterials",HumanFx.projectileMaterials);
+                    polished.SetFloat("_SurfaceTile",tile);
+                    projectileSurfaces.Add(key,polished);
+                }
+                materials[i]=polished;
+                changed=true;
+            }
+            if(changed)renderer.sharedMaterials=materials;
+        }
+    }
+
+    void SoftenProjectileGlow(GameObject instance,float strength) {
+        foreach(var renderer in instance.GetComponentsInChildren<Renderer>()) {
+            if(renderer is ParticleSystemRenderer) {
+                var source=renderer.sharedMaterial;
+                if(!source||!source.HasProperty("_TintColor"))continue;
+                var color=source.GetColor("_TintColor");
+                color.a*=strength;
+                renderer.GetPropertyBlock(projectileGlowBlock);
+                projectileGlowBlock.SetColor("_TintColor",color);
+                renderer.SetPropertyBlock(projectileGlowBlock);
+                continue;
+            }
+            var materials=renderer.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<materials.Length;i++) {
+                var source=materials[i];
+                if(!source||source.shader.name!="CastleFight/NativeUnit"||source.GetFloat("_DstBlend")!=(float)BlendMode.One)continue;
+                var key=(source,-Mathf.RoundToInt(strength*100));
+                if(!projectileSurfaces.TryGetValue(key,out var softened)) {
+                    softened=new Material(source) {name=source.name+" (soft glow)"};
+                    var tint=source.GetColor("_Tint");
+                    tint.a*=strength;
+                    softened.SetColor("_Tint",tint);
+                    projectileSurfaces.Add(key,softened);
+                }
+                materials[i]=softened;
+                changed=true;
+            }
+            if(changed)renderer.sharedMaterials=materials;
+        }
+    }
     string ClassicWeaponKey(HumanMatch.Shot shot){
         if(classicProjectileIndex==null||shot.weapon==null||shot.line<0||shot.line>=match.Lines.Length||!string.IsNullOrEmpty(shot.chaosSpell))return null;
         string missile=shot.weapon.missile??"";
@@ -38,6 +105,42 @@ public sealed partial class PcGame {
         bool authored=raw!=null&&(raw.StartsWith("cU",StringComparison.Ordinal)||raw.StartsWith("nP",StringComparison.Ordinal)||raw.StartsWith("nN",StringComparison.Ordinal)||raw.StartsWith("pU",StringComparison.Ordinal)||raw.StartsWith("bU",StringComparison.Ordinal));
         return authored?configured??key:key??configured;
     }
+    GameObject RosterNativePrefab(RangedArt art,string path,int team) {
+        if(art==null||art.JadeTowerFire&&HumanFx.batch&&HumanFx.batch.HasRaceSpells)return null;
+        // These effects use the existing handcrafted art and ammunition colors.
+        if(art.key is "hand-raven" or "hand-raven-arrow" or "hand-shard" or "hand-pierce" or "bU12" or "bU13" or "bU14")
+            return null;
+        team=HumanMatch.SideOf(team);
+        if(path?.StartsWith("elemental:",StringComparison.Ordinal)==true) {
+            LoadElementalArt();
+            string visual=(string)elementalFxIndex["visuals"]?[path.Substring(10)]?["missile"]?[0]?["key"];
+            return HdGeometry040(visual,team)??ElementalFx(visual,team);
+        }
+        if(path?.StartsWith("corrupted:",StringComparison.Ordinal)==true) {
+            LoadCorruptedArt();
+            string visual=(string)corruptedFxIndex["visuals"]?[path.Substring(10)]?["missile"]?[0]?["key"];
+            return HdGeometry040(visual,team)??CorruptedFx(visual,team);
+        }
+        if(path=="centaur:axe")return ContentResources.Load<GameObject>("CentaurFx/cAxe-"+team);
+        if(path=="elven:A015")path=(string)match.Abilities["A015"]?["fields"]?["amat"];
+        var raw=art.key;
+        int split=raw.IndexOf('.');
+        int slot=1;
+        if(split>=0&&int.TryParse(raw.Substring(split+1),out int parsed)){
+            slot=parsed+1;
+            raw=raw.Substring(0,split);
+        }
+        var original=ProjectilePath(path);
+        string configured=(string)classicProjectileIndex?["paths"]?[original];
+        string indexed=(string)classicProjectileIndex?["weapons"]?[raw+"_"+slot];
+        bool revised=raw.StartsWith("cU",StringComparison.Ordinal)||raw.StartsWith("nP",StringComparison.Ordinal)
+            ||raw.StartsWith("nN",StringComparison.Ordinal)||raw.StartsWith("pU",StringComparison.Ordinal)
+            ||raw.StartsWith("bU",StringComparison.Ordinal);
+        string key=revised?configured??indexed:indexed??configured;
+        var hd=HdGeometry040(key??HdMissileKey040(path),team);
+        return hd?hd:ClassicProjectile(key,team);
+    }
+
     GameObject ClassicOnlineMissile(JObject row){
         string path=(string)row["path"]??"";string key=(string)classicProjectileIndex?["paths"]?[ProjectilePath(path)];
         if(key==null&&path.StartsWith("native:",StringComparison.Ordinal))key=path.Substring(7);

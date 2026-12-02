@@ -45,7 +45,7 @@ public sealed partial class HumanMatch {
         if(!recipient.effects.Any(e=>e.group==moved.group&&e.strength>moved.strength)) {
             recipient.effects.RemoveAll(e=>e.id==moved.id||e.group==moved.group);recipient.effects.Add(moved);
         }
-        OrcStealHits++;PulseAt(recipient.position,2,new Color(.55f,.4f,1),"Похищение магии",.8f,"spellsteal",recipient.id);
+        OrcStealHits++;PulseAt(recipient.position,2,new Color(.55f,.4f,1),"Похищение магии",.8f,"orc:steal",recipient.id,donor);
     }
 }
 }

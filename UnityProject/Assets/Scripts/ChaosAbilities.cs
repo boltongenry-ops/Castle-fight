@@ -19,7 +19,7 @@ public sealed partial class HumanMatch {
     bool CastChaosRoar(Unit source) {
         if(!ChaosRoarReady(source))return false;var cfg=Abilities["A03R"];
         foreach(var ally in Units)if(Valid(ally,source.team,cfg,true)&&Vector2.Distance(source.position,ally.position)<=F(cfg,"area"))ApplyEffect(ally,"A03R",source.team);
-        ChaosRoars++;PulseAt(source.position,F(cfg,"area"),new Color(1,.2f,.05f),"Боевой рёв");return true;
+        ChaosRoars++;PulseAt(source.position,F(cfg,"area"),new Color(1,.2f,.05f),"Боевой рёв",.8f,"chaos:roar",source.id);return true;
     }
 }
 }

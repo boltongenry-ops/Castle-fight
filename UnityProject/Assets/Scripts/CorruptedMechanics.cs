@@ -32,9 +32,10 @@ public sealed partial class HumanMatch {
     public bool CastCorruptedBuilding(Hut source,string id,int suggested=-1) {
         var cfg=Abilities[id];if(source==null||!Huts.Contains(source)||!source.paid||source.paused||source.hp<=0||BuildingDisabled(source)>0||cfg==null||!Lines[source.kind].abilities.Contains(id)||source.mana<F(cfg,"mana")||source.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         var targets=CorruptedTargets(source.team,source.position,cfg);if(targets.Length==0)return false;var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
-        if((string)cfg["kind"]=="corrupted_pain"){PulseAt(target.position,2,new Color(.7f,.15f,.8f),"Касание боли",.8f,"corrupted:A057:target");if(!NagaShieldBlock(target))DamageUnit(target,200,source.team);}
+        if((string)cfg["kind"]=="corrupted_pain"){PulseAt(target.position,2,new Color(.7f,.15f,.8f),"Касание боли",.8f,"corrupted:A057:target",target.id);if(!NagaShieldBlock(target))DamageUnit(target,200,source.team);}
         else if((string)cfg["kind"]=="corrupted_tentacles"){
-            for(int i=0;i<6;i++){float angle=i*60*Mathf.Deg2Rad;var tentacle=NatureSummon(source.team,"n01C",target.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*64/30,9);tentacle.direction=new Vector2(Mathf.Cos(-angle),Mathf.Sin(-angle));tentacle.pose="Birth";tentacle.castPause=.3f;}CorruptedPrisons++;
+            for(int i=0;i<6;i++){float angle=i*60*Mathf.Deg2Rad;var tentacle=NatureSummon(source.team,"n01C",target.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*64/30,9);tentacle.direction=new Vector2(Mathf.Cos(-angle),Mathf.Sin(-angle));tentacle.pose="Birth";tentacle.castPause=.3f;}
+            PulseAt(target.position,64f/30,new Color(.57f,.23f,.58f),"",1.20f,"corrupted:prison:effect");CorruptedPrisons++;
         }else return false;
         source.mana-=F(cfg,"mana");source.spellTimers[id]=BuildingCooldown(source,F(cfg,"cd"));source.attackSerial++;source.attackPoseLeft=.5f;SpellsCast++;return true;
     }
@@ -46,10 +47,10 @@ public sealed partial class HumanMatch {
         copy.type="msplash";copy.missile="corrupted:"+id;copy.speed=F(f,"amsp")/30;copy.homing=true;copy.arc=0;copy.full=F(f,"fak4")/30;copy.half=F(f,"fak5")/30;copy.quarter=F(f,"aare")/30;copy.halfFactor=F(f,"fak2");copy.quarterFactor=F(f,"fak3");copy.structure=false;weapon=copy;source.shotDamage+=F(f,"fak1");CorruptedEnhanced++;
     }
     bool CorruptedOrb(Unit source,Unit target,JToken child) {
-        string id=(string)child?["id"];if(id=="A04Q"||id=="A055"||id=="A0AB"){if(Valid(target,source.team,child,false)){ApplyEffect(target,id,source.team);PulseAt(target.position,1,Color.magenta,"",.5f,"corrupted:"+id+":caster");}return true;}
+        string id=(string)child?["id"];if(id=="A04Q"||id=="A055"||id=="A0AB"){if(Valid(target,source.team,child,false)){ApplyEffect(target,id,source.team);PulseAt(target.position,1,Color.magenta,"",.5f,"corrupted:"+id+":caster",target.id,source);}return true;}
         if(id=="A04O"){
             if(Valid(target,source.team,child,false)&&!IsNagaHero(target)&&F(Lines[target.kind].stats,"level",1)<=F(child,"level_limit",10)&&!target.abilities.Contains("A070")&&!target.abilities.Contains("A06V")){
-                PepeChangeTeam(target);target.team=source.team;target.combatTarget=target.attackTarget=-1;target.strikeLeft=target.castLeft=-1;target.pendingSpell=null;target.leaveCastleLane=false;target.onRoad=true;target.direction=SideOf(source.team)==0?Vector2.right:Vector2.left;ChaosSealBonus(target);CorruptedCharms++;PulseAt(target.position,2,Color.magenta,"Подчинение",1.2f,"corrupted:A04O:target");
+                PepeChangeTeam(target);target.team=source.team;target.combatTarget=target.attackTarget=-1;target.strikeLeft=target.castLeft=-1;target.pendingSpell=null;target.leaveCastleLane=false;target.onRoad=true;target.direction=SideOf(source.team)==0?Vector2.right:Vector2.left;ChaosSealBonus(target);CorruptedCharms++;PulseAt(target.position,2,Color.magenta,"Подчинение",1.2f,"corrupted:A04O:target",target.id,source);
             }return true;
         }
         if(id=="A04X"){if(Valid(target,source.team,child,false))LaunchCorruptedWave(source,target.position);return true;}return false;
@@ -72,7 +73,7 @@ public sealed partial class HumanMatch {
     void CorruptedBlast(int team,Vector2 point,JToken cfg,bool incinerate) {
         float full=F(cfg,"area"),outer=F(cfg,"half_area",full);using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_1)if(u.hp>0&&!SameSide(u.team,team)&&!Invulnerable(u)&&!Hidden(u)&&!CorruptedAirborne(u)&&u.spellResist<1&&Lines[u.kind].unit!="YTct"&&(incinerate||Valid(u,team,cfg,false))){float d=Vector2.Distance(point,u.position);if(d<=outer)DamageUnit(u,F(cfg,incinerate?d<=full?"blast":"half_blast":d<=full?"power":"half_power"),team);}
         if(!incinerate&&((string)cfg["targets"]??"").Contains("structure")){using(var snapshot035_2=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_2)if(!SameSide(h.team,team)&&h.paid&&h.hp>0){float d=Vector2.Distance(h.position,point);if(d<=outer)DamageHut(h,F(cfg,d<=full?"power":"half_power"),"magic",team,true);}float gap=Vector2.Distance(point,BattleCastlePosition(EnemySide(team)));if(gap<=outer)DamageCastle(EnemySide(team),F(cfg,gap<=full?"power":"half_power"),"magic",true);}
-        PulseAt(point,outer,new Color(.6f,.2f,1),"",.8f,"corrupted:incinerate_blast:effect");
+        PulseAt(point,outer,new Color(.6f,.2f,1),"",.8f,incinerate?"corrupted:incinerate_blast:effect":"corrupted:death_blast:effect");
     }
     bool CorruptedTouches(Vector2 offset,Vector2 direction,float previous,float distance,float radius,float width){float along=Vector2.Dot(offset,direction);return along>=Mathf.Max(0,previous-radius)&&along<=distance+radius&&(offset-direction*along).magnitude<=width+radius;}
     void AdvanceCorruptedFlight(CorruptedFlight flight,float dt){flight.age+=dt;var u=flight.unit;var f=Abilities["A0AF"]["fields"];foreach(var e in u.effects.Where(e=>(bool?)e.config?["impale_airborne"]==true))e.left=3600;if(flight.age<F(f,"Uim4"))return;u.effects.RemoveAll(e=>(bool?)e.config?["impale_airborne"]==true);CorruptedFlights.Remove(flight);if(u.hp<=0)return;DamageUnit(u,F(f,"Uim3"),flight.team,"magic",true,false,Units.FirstOrDefault(v=>v.id==flight.source));if(u.hp>0){var cfg=(JObject)Abilities["A0AF"].DeepClone();cfg["power"]=0;cfg["disable"]=true;ApplyEffectData(u,cfg,flight.team);}}
@@ -92,10 +93,11 @@ public sealed partial class HumanMatch {
             Vector2 castle=new Vector2(BattleCastlePosition(EnemySide(wave.team)).x,0);if(!wave.struck.Contains(-1)&&CorruptedTouches(castle-wave.origin,wave.direction,previous,wave.distance,0,F(cfg,"start_width"))){wave.struck.Add(-1);DamageCastle(EnemySide(wave.team),F(cfg,"power"),"magic",true,wave.sourceId);}if(wave.distance>=F(cfg,"wave_length"))CorruptedWaves.Remove(wave);
         }
         using(var snapshot035_9=SimulationBuffers035.Take(CorruptedJobs))foreach(var job in snapshot035_9)if((job.left-=dt)<=0){CorruptedJobs.Remove(job);if(job.kind=="incinerate"){if(job.body!=null)job.body.deadAge=100;CorruptedBlast(job.team,job.point,job.config,true);}else if(job.kind=="parasite"){
-            var u=NatureSummon(job.team,"n01I",job.point,25);u.corruptedThrall=true;u.noBounty=true;u.abilities.Clear();u.abilityLevels.Clear();u.effects.Clear();u.armor=0;u.maxHp=u.hp=180;u.attackOverride=12;u.cooldownOverride=1;u.critChance=u.evasion=u.spellResist=0;CorruptedParasites++;
+            var u=NatureSummon(job.team,"n01I",job.point,25);u.corruptedThrall=true;u.noBounty=true;u.abilities.Clear();u.abilityLevels.Clear();u.effects.Clear();u.armor=0;u.maxHp=u.hp=180;u.attackOverride=12;u.cooldownOverride=1;u.critChance=u.evasion=u.spellResist=0;
+            PulseAt(u.position,2,new Color(.70f,.40f,.84f),"",.94f,"corrupted:parasite:trigger",u.id);CorruptedParasites++;
         }}
     }
-    void TickCorruptedRot(float step){for(int side=0;side<OwnerCount;side++)if(TeamCorrupted[side]&&Aspects[side]==0){var sources=Units.Where(u=>u.team==side&&CorruptedFighter(u)).ToArray();using(var snapshot035_10=SimulationBuffers035.Take(Units))foreach(var enemy in snapshot035_10)if(!SameSide(enemy.team,side)&&CorruptedFighter(enemy)&&enemy.spellResist<1&&sources.Any(u=>Vector2.Distance(u.position,enemy.position)<=200f/30)){DamageUnit(enemy,8*step,side);PulseAt(enemy.position,1,new Color(.4f,.7f,.2f),"",.4f,"corrupted:rot:effect");}}}
+    void TickCorruptedRot(float step){for(int side=0;side<OwnerCount;side++)if(TeamCorrupted[side]&&Aspects[side]==0){var sources=Units.Where(u=>u.team==side&&CorruptedFighter(u)).ToArray();using(var snapshot035_10=SimulationBuffers035.Take(Units))foreach(var enemy in snapshot035_10)if(!SameSide(enemy.team,side)&&CorruptedFighter(enemy)&&enemy.spellResist<1&&sources.Any(u=>Vector2.Distance(u.position,enemy.position)<=200f/30)){DamageUnit(enemy,8*step,side);PulseAt(enemy.position,1,new Color(.4f,.7f,.2f),"",.4f,"corrupted:rot:effect",enemy.id);}}}
     void CorruptedAuras(){foreach(var h in Huts)if(h.paid&&h.hp>0)foreach(var id in Lines[h.kind].abilities){var p=Abilities[id]?["profile"];if((string)p?["kind"]!="aura"||F(p["effects"],"armor")>=0)continue;foreach(var u in Units)if(u.hp>0&&!SameSide(u.team,h.team)&&!Invulnerable(u)&&!Hidden(u)&&!CorruptedAirborne(u)&&u.spellResist<1&&Lines[u.kind].unit!="YTct"&&Vector2.Distance(h.position,u.position)<=F(p,"radius")){u.auraArmorNegative=Mathf.Min(u.auraArmorNegative,F(p["effects"],"armor"));u.auraIds.Add(id);}}}
 }
 }

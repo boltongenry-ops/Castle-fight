@@ -16,6 +16,11 @@ public sealed partial class HumanMatch {
     static readonly HashSet<string> UndeadSkeletons=new HashSet<string>{"u002","n00D","u00A","n00C","u00B","n01L","u003","n01M"};
     static readonly string[] UndeadPlagueAuraIds={"A01L","A05P","A05T"};
     internal static bool IsUndeadPlagueAura(string id)=>Array.IndexOf(UndeadPlagueAuraIds,id)>=0;
+    internal static bool AuthoredUndeadPulse(string key)=>key is "undead_raise" or "undead_turn" or "undead_soul"
+        or "undead_drain" or "undead_decay" or "undead_cloud" or "undead_execute" or "undead_execute_block"
+        or "undead_wave" or "undead_tower" or "undead_stomp" or "undead_frost";
+    internal bool IsSoulTowerShot(Shot shot)=>shot.kind==3&&shot.line>=0&&shot.line<Lines.Length&&Lines[shot.line].building=="h01O";
+
     static void NameUndeadPlagueAuras(JObject abilities){
         foreach(var id in UndeadPlagueAuraIds){
             if(!(abilities[id] is JObject aura)||!(aura["profile"] is JObject profile))continue;
@@ -74,7 +79,7 @@ public sealed partial class HumanMatch {
     public bool CastUndeadBuilding(Hut h,string id,int suggested=-1) {
         var cfg=Abilities[id];if(h==null||h.hp<=0||!h.paid||h.paused||!Huts.Contains(h)||BuildingDisabled(h)>0||cfg==null||!Lines[h.kind].abilities.Contains(id)||h.mana<F(cfg,"mana")||h.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         string kind=(string)cfg["kind"];if(kind=="undead_raise_building"){if(!RaiseUndead(h.team,h.position,cfg,true))return false;}
-        else if(kind=="undead_execute"){var targets=Units.Where(u=>UndeadExecuteTarget(u,h.team)).ToArray();if(targets.Length==0)return false;var victim=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];if(!NagaShieldBlock(victim))DamageUnit(victim,50000,h.team,"normal",true,false,null,false,true);UndeadExecutions++;PulseAt(victim.position,2,new Color(.7f,1,.3f),"Внезапная смерть",1,"undead_execute");}
+        else if(kind=="undead_execute"){var targets=Units.Where(u=>UndeadExecuteTarget(u,h.team)).ToArray();if(targets.Length==0)return false;var victim=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];bool blocked=NagaShieldBlock(victim);if(!blocked)DamageUnit(victim,50000,h.team,"normal",true,false,null,false,true);UndeadExecutions++;PulseAt(victim.position,2,new Color(.7f,1,.3f),blocked?"Поглощено":"Внезапная смерть",1,blocked?"undead_execute_block":"undead_execute",victim.id);}
         else return false;
         h.mana-=F(cfg,"mana");h.spellTimers[id]=BuildingCooldown(h,F(cfg,"cd"));h.attackPoseLeft=1;h.attackSerial++;SpellsCast++;return true;
     }
@@ -82,12 +87,12 @@ public sealed partial class HumanMatch {
         if(killer==null||killer.hp<=0||killer.team==victim.team||ElementalIllusion(killer)||ElementalIllusion(victim))return false;
         string raw=Lines[killer.kind].unit=="h01U"?"h01V":Lines[killer.kind].unit=="h05H"?"h01U":null,types=((string)Lines[victim.kind].stats["unit_types"]??"").ToLowerInvariant();
         if(raw==null||!types.Contains("sapper")||types.Contains("undead")||types.Contains("mechanical")||victim.abilities.Contains("A08H"))return false;
-        victim.noCorpse=true;victim.deadAge=100;UndeadBirths.Add(new UndeadBirth{team=killer.team,raw=raw,point=victim.position});UndeadConversions++;PulseAt(victim.position,2,Color.green,"Обращение",1,"undead_raise");return true;
+        victim.noCorpse=true;victim.deadAge=100;UndeadBirths.Add(new UndeadBirth{team=killer.team,raw=raw,point=victim.position});UndeadConversions++;PulseAt(victim.position,2,Color.green,"Обращение",1,"undead_turn",victim.id,killer);return true;
     }
     public void UndeadAfterDamage(Unit source,Unit victim,float actual,float previous,int roll=-1) {
         if(source==null||source.hp<=0||Lines[source.kind].unit!="u00D"||!source.abilities.Contains("A03Q")||ElementalIllusion(source)||victim==null||victim.hp<=0)return;
         int n=roll<0?(int)(Roll()*100):roll;bool mechanical=!Organic(victim);
-        if(n<15&&!victim.abilities.Contains("A070")&&!mechanical){Heal(source,previous*.5f);DamageUnit(victim,10000,source.team,"chaos",true,false,source,true,true);PulseAt(victim.position,2,Color.green,"Похищение жизни",1,"undead_soul");}
+        if(n<15&&!victim.abilities.Contains("A070")&&!mechanical){Heal(source,previous*.5f);DamageUnit(victim,10000,source.team,"chaos",true,false,source,true,true);PulseAt(victim.position,2,Color.green,"Похищение жизни",1,"undead_soul",victim.id,source);}
         else if(n<25)UndeadDecay(source.team,victim.position);
     }
     public void UndeadStructureHit(Unit source,int target,int roll=-1) {if(source==null||source.hp<=0||Lines[source.kind].unit!="u00D"||!source.abilities.Contains("A03Q")||ElementalIllusion(source))return;int n=roll<0?(int)(Roll()*100):roll;var h=FindHut(target);if(target!=-1&&h==null)return;bool mechanical=target==-1||h==null||((string)Lines[h.kind].buildingStats["unit_types"]??"").ToLowerInvariant().Contains("mechanical");if(n<15&&!mechanical&&!Lines[h.kind].abilities.Contains("A070")){Heal(source,h.hp*.5f);DamageHut(h,10000,"chaos",source.team,true,true,source.id);}else if(n<25)UndeadDecay(source.team,target==-1?new Vector2(BattleCastlePosition(EnemySide(source.team)).x,0):TargetPosition(target,source.team));}
@@ -104,7 +109,7 @@ public sealed partial class HumanMatch {
     }
     void UndeadWeaponHit(Unit source,Unit target,float dealt,Weapon weapon) {
         if(dealt<=0||source==null||source.hp<=0||target==null)return;
-        if(weapon.type=="normal"&&target.spellResist<1&&Organic(source)&&source.auraVampiric>0)Heal(source,dealt*source.auraVampiric);
+        if(weapon.type=="normal"&&target.spellResist<1&&Organic(source)&&source.auraVampiric>0)Heal(source,dealt*source.auraVampiric,"undead_drain",target);
         if(TeamUndead[source.team]&&Aspects[source.team]==1&&!SameSide(source.team,target.team)&&MechFighter(source)&&target.hp>0&&target.spellResist<1)ApplyEffectData(target,new JObject{["id"]="aspect_plague_"+source.team,["name"]="Чума",["kind"]="debuff",["duration"]=8,["dps"]=6,["damage_type"]="magic",["aspect_plague"]=true,["aspect_hops"]=0},source.team);
     }
     void UndeadBuildingAuras(){foreach(var h in Huts)if(h.paid&&h.hp>0)foreach(var id in Lines[h.kind].abilities){var profile=Abilities[id]?["profile"];if((string)profile?["kind"]!="aura"||F(profile["effects"],"damage_tick")<=0)continue;foreach(var u in Units)if(u.hp>0&&!SameSide(u.team,h.team)&&!Invulnerable(u)&&Organic(u)&&u.spellResist<1&&Lines[u.kind].unit!="YTct"&&Vector2.Distance(u.position,h.position)<=F(profile,"radius")){u.auraDamageTick=Mathf.Max(u.auraDamageTick,F(profile["effects"],"damage_tick"));u.auraIds.Add(id);}}}

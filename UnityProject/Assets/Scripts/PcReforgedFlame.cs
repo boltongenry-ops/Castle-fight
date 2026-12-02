@@ -9,7 +9,7 @@ public sealed partial class PcGame {
         if(match==null)return;
         if(!HdParticleAssets040){foreach(var p in nativeFlames.Values)if(p)Destroy(p.gameObject);nativeFlames.Clear();return;}
         if(!flameMaterial){var shader=HdFlameShader040();var tex=HdFxTexture040("flame_clouds");if(!shader||!tex){Debug.LogError("CF_NATIVE_FLAME_MISSING");return;}flameMaterial=new Material(shader);flameMaterial.mainTexture=tex;Debug.Log("CF_NATIVE_FLAME_READY");}
-        foreach(var fire in match.Fires){if(!nativeFlames.TryGetValue(fire.id,out var ps)){
+        foreach(var fire in match.Fires){if(HasAuthoredHumanFx&&(fire.ability=="A02K"||fire.ability=="A02J"))continue;if(!nativeFlames.TryGetValue(fire.id,out var ps)){
             var go=new GameObject("Reforged FlameStrike PRE2");go.transform.SetParent(visuals.transform);ps=go.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var main=ps.main;main.loop=true;main.playOnAwake=false;main.startLifetime=1.2f;main.startSpeed=new ParticleSystem.MinMaxCurve(2f,3.33f);main.startSize=1;main.maxParticles=64;main.simulationSpace=ParticleSystemSimulationSpace.World;
             var emission=ps.emission;emission.rateOverTime=40;var shape=ps.shape;shape.enabled=true;shape.shapeType=ParticleSystemShapeType.Cone;shape.angle=10;shape.radius=.42f;shape.rotation=new Vector3(-90,0,0);

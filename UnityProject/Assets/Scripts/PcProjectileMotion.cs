@@ -3,7 +3,18 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
-    sealed class ProjectileTrack {public readonly ProjectileMotion motion=new ProjectileMotion();public float born=float.NegativeInfinity,retire=float.PositiveInfinity;public string poisonArt;}
+    sealed class ProjectileTrack {
+        public readonly ProjectileMotion motion=new ProjectileMotion();
+        public float born=float.NegativeInfinity,retire=float.PositiveInfinity;
+        public string poisonArt,orcArt,elfArt;
+        public float orcFlight=.1f,orcImpact=float.PositiveInfinity;
+        public int orcTarget=-1;
+        public float rosterCutoff=1;
+        public bool soulBolt,hitscan,checkedNative;
+        public RangedArt rosterArt,extraTexture;
+        internal bool Authored=>soulBolt||orcArt!=null&&orcArt!="fire"||HumanMatch.ReplacesElfMissile(elfArt);
+        internal bool Timed=>rosterArt!=null||orcArt!=null||elfArt!=null||soulBolt;
+    }
     readonly Dictionary<int,ProjectileTrack> projectileTracks=new Dictionary<int,ProjectileTrack>();
     readonly List<int> retiredProjectiles=new List<int>();
     float projectileLatest,projectileRender,projectileSince;bool projectileClock;
@@ -26,17 +37,29 @@ public sealed partial class PcGame {
         projectileRender=Mathf.Min(projectileLatest,projectileRender+delta*Mathf.Clamp(1+(desired-projectileRender)*2,.8f,1.2f));
         // No per-frame LINQ/list allocation for the live projectiles.
         retiredProjectiles.Clear();
-        foreach(var pair in projectileTracks)if(onlineProjectiles.TryGetValue(pair.Key,out var obj)&&obj){
-            var track=pair.Value;var pose=track.motion.Sample(Mathf.Min(projectileRender,track.retire));obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
+        foreach(var pair in projectileTracks) {
+            var track=pair.Value;
+            if(projectileRender>=track.retire)retiredProjectiles.Add(pair.Key);
+            if(!onlineProjectiles.TryGetValue(pair.Key,out var obj)||!obj)continue;
+            var pose=track.motion.Sample(Mathf.Min(projectileRender,track.retire));obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
             bool visible=projectileRender>=track.born&&(!onlineMatch||!onlineFog||FogVisible(new Vector2(pose.position.x,-pose.position.z)));
+            if(track.rosterArt!=null&&HasAuthoredHumanFx) {
+                if(visible&&!track.hitscan&&projectileRender>=track.orcImpact) {
+                    var classic=obj.GetComponent<ClassicProjectileModel>();
+                    if(classic==null)visible=false;
+                    else classic.Play(true);
+                }
+                if(track.rosterCutoff<1&&projectileRender<track.orcImpact&&projectileRender-track.born>=track.orcFlight*track.rosterCutoff)
+                    visible=false;
+            }
+            bool authored=HasAuthoredHumanFx&&track.Authored;
             bool hd=false;
-            if(visible&&HdArt040&&HdModels.ShotPaths.TryGetValue(pair.Key,out var path)){
+            if(visible&&!authored&&HdArt040&&HdModels.ShotPaths.TryGetValue(pair.Key,out var path)){
                 var layers=HdLayers040(HdMissileKey040(path));
                 float elapsed=float.IsNegativeInfinity(track.born)?projectileRender:projectileRender-track.born;
                 hd=DrawHdLayers040(layers,pose.position,elapsed,angle:HdShotAngle040(pose.position,pose.rotation*Vector3.forward),flight:true);
             }
-            obj.SetActive(visible&&!hd);
-            if(projectileRender>=track.retire)retiredProjectiles.Add(pair.Key);
+            obj.SetActive(visible&&!hd&&!authored);
         }
         foreach(int id in retiredProjectiles){
             if(onlineProjectiles.TryGetValue(id,out var obj)&&obj){var classic=obj.GetComponent<ClassicProjectileModel>();if(classic&&obj.activeSelf)Destroy(obj,classic.Finish());else Destroy(obj);}

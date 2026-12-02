@@ -164,7 +164,7 @@ public sealed partial class PcGame {
         var catalog=HdModels.ArtEffects;
         if(catalog==null)return;
         foreach(var pulse in match.Pulses){
-            if(!ShowPulse036(pulse))continue;
+            if(Art036.rendered.Contains(pulse.id)||!ShowPulse036(pulse))continue;
             string name=PulseFx(pulse);
             if(name==null)continue;
             var point=World(pulse.position);

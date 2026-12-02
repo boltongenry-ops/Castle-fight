@@ -142,6 +142,8 @@ public sealed partial class PcGame {
         float speed=HumanMatch.F(stats,"speed");if(speed>0)text.Append("\nСкорость: ").Append((speed*30).ToString("F0"));
         var weapons=guideUnit?actor.weapons:line.buildingWeapons;foreach(var weapon in weapons)text.Append("\n\n").Append(AttackLabel(weapon.attack)).Append(" атака: ").Append(weapon.damage.ToString("F1")).Append("\nИнтервал: ").Append(weapon.cooldown.ToString("F2")).Append(" с · дальность: ").Append((weapon.range*30).ToString("F0"));
         text.Append("\n\n").Append(line.basic?"Постройка: ":"Улучшение: ").Append(line.cost).Append(" золота");if(line.woodCost>0)text.Append(" · ").Append(line.woodCost).Append(" дерева");
+        if(line.building==HumanMatch.TreasureBox)
+            text.Append("\nСундук приносит 3,15 золота за 10 с. Первый увеличивает общий доход на 25%, два — на 46,25%, три — на 64,25%. Дальше прибавка за сундук уменьшается до 6,25 процентного пункта.");
         if(line.slots>0)text.Append("\nЗанимает легендарное место");if(line.woodReward>0)text.Append("\nПри покупке: +").Append(line.woodReward).Append(" дерева");
         if(GuideUnitKinds(guideEntry).Length>0){var hut=new HumanMatch.Hut{kind=guideEntry,team=0,spent=GuideInvestment(guideEntry)};text.Append("\nВыпускает: ").Append(string.Join(" / ",GuideUnitKinds(guideEntry).Select(k=>guideAuthority.Lines[k].unitName))).Append("\nЦикл при полном вложении: ").Append(guideAuthority.Interval(hut).ToString("F1")).Append(" с");}
         var abilities=guideUnit?HumanMatch.Strings(stats["abilities"]):line.abilities;
