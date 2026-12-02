@@ -37,7 +37,7 @@ public sealed partial class PcGame {
     };
 
     bool ActiveProtocolTrial=>ActiveChallengeFamily==HumanMatch.ProtocolTrial;
-    bool CurrentMythic=>match!=null&&(match.EternalWinter||match.FuneralChoir||match.CursedHorde||match.LastProtocol||match.AbyssTrialActive||match.QuackActive);
+    bool CurrentMythic=>match!=null&&HumanMatch.IsEpochalTrial((string)match.ChallengeRules?["id"]);
 
     void DrawProtocolPainting(Rect area){
         if(!protocolPainting)protocolPainting=LoadProtocolPainting();
