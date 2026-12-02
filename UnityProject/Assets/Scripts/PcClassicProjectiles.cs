@@ -32,7 +32,11 @@ public sealed partial class PcGame {
         var line=match.Lines[shot.line];if(raw==null)raw=shot.sourceId<0||string.IsNullOrEmpty(line.unit)||line.buildingWeapons.Contains(shot.weapon)||match.Huts.Any(h=>h.id==shot.sourceId)?line.building:line.unit;
         var list=raw==line.building?line.buildingWeapons:line.weapons;int slot=list==null?-1:Array.IndexOf(list,shot.weapon);
         string key=(string)classicProjectileIndex["weapons"]?[raw+"_"+(slot>=0?slot+1:1)];
-        return key??(string)classicProjectileIndex["paths"]?[ProjectilePath(shot.weapon.missile)];
+        string configured=(string)classicProjectileIndex["paths"]?[ProjectilePath(shot.weapon.missile)];
+        // The immutable native index predates authored races' projectile changes.
+        // A current explicit art path takes precedence for those races.
+        bool authored=raw!=null&&(raw.StartsWith("cU",StringComparison.Ordinal)||raw.StartsWith("nP",StringComparison.Ordinal)||raw.StartsWith("nN",StringComparison.Ordinal)||raw.StartsWith("pU",StringComparison.Ordinal)||raw.StartsWith("bU",StringComparison.Ordinal));
+        return authored?configured??key:key??configured;
     }
     GameObject ClassicOnlineMissile(JObject row){
         string path=(string)row["path"]??"";string key=(string)classicProjectileIndex?["paths"]?[ProjectilePath(path)];

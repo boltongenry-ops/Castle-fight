@@ -34,8 +34,8 @@ public sealed partial class HumanMatch {
     // Classify remains independently so the change does not alter targeting or live-unit abilities.
     static bool? AuthoredCorpseRule(Line line){
         string raw=line.unit??"";
-        if(raw.StartsWith("cU",StringComparison.Ordinal)||raw.StartsWith("pU",StringComparison.Ordinal))
-            return line.category=="producer";
+        if(raw.StartsWith("cU",StringComparison.Ordinal))return line.Producer;
+        if(raw.StartsWith("pU",StringComparison.Ordinal))return line.category=="producer";
         if(raw.StartsWith("nP",StringComparison.Ordinal)||raw.StartsWith("nN",StringComparison.Ordinal))
             return line.category=="producer"&&raw!="nN04";
         if(raw.StartsWith("bU",StringComparison.Ordinal))return raw is not ("bU11" or "bU12" or "bU13" or "bU14");

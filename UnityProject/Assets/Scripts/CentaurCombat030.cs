@@ -7,7 +7,7 @@ public sealed partial class HumanMatch {
     sealed class CentaurHits {public int team,hits;}
     readonly Dictionary<int,CentaurHits> centaurCombatHits=new Dictionary<int,CentaurHits>();
     public int CentaurThrusts,CentaurBreaks,CentaurNeedles,CentaurRallies,CentaurStomps;
-    bool CentaurVisible(Unit observer,Unit target)=>target!=null&&target.hp>0&&target.team!=observer.team&&!Invulnerable(target)&&!Hidden(target)&&!CorruptedAirborne(target)&&NightCanDetect(observer.team,target)&&(VisionTest==null||VisionTest(observer.team,target.position))&&(observer.team!=1||BotSeesUnit(target));
+    bool CentaurVisible(Unit observer,Unit target)=>target!=null&&target.hp>0&&!SameSide(target.team,observer.team)&&!Invulnerable(target)&&!Hidden(target)&&!CorruptedAirborne(target)&&NightCanDetect(observer.team,target)&&(VisionTest==null||VisionTest(observer.team,target.position))&&(observer.team!=1||BotSeesUnit(target));
     bool CentaurCanCast(Unit unit)=>unit.hp>0&&!Invulnerable(unit)&&!Hidden(unit)&&!Disabled(unit)&&!Silenced(unit)&&unit.stun<=0&&unit.castLeft<0&&unit.castPause<=0&&unit.strikeLeft<0;
     static bool CentaurReady(Unit unit,string id)=>!unit.spellTimers.TryGetValue(id,out float left)||left<=0;
     internal static float CentaurThrustBonus(string raw)=>raw=="cU11"?.70f:.50f;
@@ -22,7 +22,7 @@ public sealed partial class HumanMatch {
         return remaining;
     }
     void CentaurCombatHit(Unit source,Unit target,float dealt){
-        if(Finished||NetworkReplica||source==null||target==null||source.hp<=0||dealt<=0||target.team==source.team)return;
+        if(Finished||NetworkReplica||source==null||target==null||source.hp<=0||dealt<=0||SameSide(target.team,source.team))return;
         bool thrust=source.abilities.Contains("CT18"),crack=source.abilities.Contains("CT20");if(!thrust&&!crack)return;
         if(!centaurCombatHits.TryGetValue(source.id,out var state)||state.team!=source.team)centaurCombatHits[source.id]=state=new CentaurHits{team=source.team};
         int hits=++state.hits;
@@ -50,8 +50,8 @@ public sealed partial class HumanMatch {
             if(unit.abilities.Contains("CT24")&&unit.mana>=30&&CentaurReady(unit,"CT24")){
                 bool senior=Lines[unit.kind].unit=="cU16";
                 float range=senior?F(Abilities["CT24"],"senior_range",15):15;
-                var allies=Units.Where(v=>v.team==unit.team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&Lines[v.kind].unit!="YTct"&&(v.position-unit.position).sqrMagnitude<=range*range).OrderBy(v=>v.hp/v.maxHp).ThenBy(v=>v.id).Take(4).ToArray();
-                if(allies.Length>0){unit.mana-=30;unit.spellTimers["CT24"]=8;unit.castPause=.4f;float heal=senior?70:35;foreach(var ally in allies){ally.hp=Mathf.Min(ally.maxHp,ally.hp+heal);PulseAt(ally.position,1,Color.green,"Перекличка",.65f,"steppe:heal",ally.id);}CentaurRallies++;}
+                var allies=Units.Where(v=>SameSide(v.team,unit.team)&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&Lines[v.kind].unit!="YTct"&&(v.position-unit.position).sqrMagnitude<=range*range).OrderBy(v=>v.hp/v.maxHp).ThenBy(v=>v.id).Take(4).ToArray();
+                if(allies.Length>0){unit.mana-=30;unit.spellTimers["CT24"]=8;unit.castPause=.4f;float heal=senior?70:35;foreach(var ally in allies){Heal(ally,heal,"steppe:heal");}CentaurRallies++;}
             }
             // Do not spend the .4s cast pause before a charged melee opening:
             // that pause would reset the stride and suppress the Khan's cry.

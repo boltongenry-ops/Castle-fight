@@ -4,6 +4,56 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 namespace CastleFight {
 public sealed partial class PcGame {
+    static readonly string[] centaurSkillArt={"CT01","CT02","CT04","CT05","CT06","CT07","CT09","CT10","CT15","CT16","CT17","CT18","CT19","CT23","CT24","CT26"};
+    static readonly string[] pandaSkillArt={"APSt","APB1","APB2","APA1","APH1","APH2","APM1","APM2","APS1","APS2","APGd","APW1","APW2","APL1","APGo","APKg"};
+    readonly Dictionary<string,UnityEngine.Texture2D[]> authoredSkillAtlases=new Dictionary<string,UnityEngine.Texture2D[]>();
+    JObject nativeSkillArt;
+    JObject NativeSkillArt(){
+        if(nativeSkillArt!=null)return nativeSkillArt;
+        var asset=UnityEngine.Resources.Load<UnityEngine.TextAsset>("AuthoredAbilityIcons/catalog");
+        string text=asset?asset.text:null;
+        if(asset)UnityEngine.Resources.UnloadAsset(asset);
+        if(text==null&&!UnityEngine.Application.isMobilePlatform){
+            string path=MobileContent.Media("Frontend/AuthoredAbilityIcons/catalog.json");
+            if(System.IO.File.Exists(path))text=System.IO.File.ReadAllText(path);
+        }
+        return text==null?null:nativeSkillArt=JObject.Parse(text);
+    }
+    UnityEngine.Texture2D AuthoredSkillIcon(string id){
+        string alias=id switch{"APh1" or "APPH"=>"APH1","APh2" or "APPI"=>"APH2","APPS"=>"APL1","APPD"=>"APSt","APPB"=>"APB1","APPW"=>"APW1","APPo"=>"APM2",_=>id};
+        int index=System.Array.IndexOf(centaurSkillArt,alias);string atlas="centaur";
+        if(index<0){index=System.Array.IndexOf(pandaSkillArt,alias);atlas="pandaren";}
+        if(index<0){
+            var catalog=NativeSkillArt();var entry=catalog?["skills"]?[alias];
+            if(entry==null){
+                var config=match?.Abilities[id]??guideAuthority?.Abilities[id];
+                string path=(string)config?["icon"];
+                if(!string.IsNullOrEmpty(path))entry=catalog?["icons"]?[System.IO.Path.GetFileNameWithoutExtension(path.Replace('\\','/'))];
+            }
+            if(entry==null)return null;
+            atlas=(string)entry["atlas"];index=(int)entry["tile"];
+        }
+        if(!authoredSkillAtlases.TryGetValue(atlas,out var icons)){
+            var asset=UnityEngine.Resources.Load<UnityEngine.TextAsset>("AuthoredAbilityIcons/"+atlas);
+            byte[] data=asset?asset.bytes:null;
+            if(asset)UnityEngine.Resources.UnloadAsset(asset);
+            if(data==null&&!UnityEngine.Application.isMobilePlatform){
+                string path=MobileContent.Media("Frontend/AuthoredAbilityIcons/"+atlas+".jpg");
+                if(System.IO.File.Exists(path))data=System.IO.File.ReadAllBytes(path);
+            }
+            if(data==null)return null;
+            var texture=new UnityEngine.Texture2D(2,2,UnityEngine.TextureFormat.RGB24,false);
+            int columns=atlas.StartsWith("classic-",System.StringComparison.Ordinal)?6:4,rows=4;
+            if(!UnityEngine.ImageConversion.LoadImage(texture,data)||texture.width%columns!=0||texture.height%rows!=0||texture.width/columns!=texture.height/rows){UnityEngine.Object.Destroy(texture);return null;}
+            icons=new UnityEngine.Texture2D[columns*rows];int size=texture.width/columns;
+            for(int i=0;i<icons.Length;i++){
+                var icon=new UnityEngine.Texture2D(size,size,UnityEngine.TextureFormat.RGB24,false){name=atlas+"-ability-"+i,wrapMode=UnityEngine.TextureWrapMode.Clamp};
+                icon.SetPixels(texture.GetPixels(i%columns*size,(rows-1-i/columns)*size,size,size));icon.Apply(false,true);icons[i]=icon;
+            }
+            UnityEngine.Object.Destroy(texture);authoredSkillAtlases[atlas]=icons;
+        }
+        return icons[index];
+    }
     static bool ContextAbilityVisible(string raw,string id,JToken cfg){
         if((string)cfg?["kind"]=="pending"||(string)cfg?["kind"]=="native_helper")return false;
         if(id=="A07K")return raw=="h01U"||raw=="h05H"||raw=="e00A"||raw=="e00B";
@@ -14,6 +64,12 @@ public sealed partial class PcGame {
         return true;
     }
     string ContextSkillTip(string raw,string id,JToken cfg){
+        if(id=="A020")return "Отравленные стрелы\nПопадание отравляет живую цель на 4 с: 5 урона в секунду, −25% скорости движения и атаки. Повторное попадание обновляет срок.";
+        if(id=="A0BN")return "Оглушающий удар\n25% вероятности при попадании нанести 45 дополнительного урона и оглушить на 2 с; устойчивую цель — на 1 с.";
+        if(id=="CT05")return "Ритм похода\nСоюзники в радиусе 450 атакуют на "+(raw=="cU16"?"15":"10")+"% быстрее. Натиск кентавров под ритмом заряжается за 2 секунды. Одинаковые ритмы не складываются; действует сильнейший.";
+        if(id=="CT19")return "Стойкость каравана\nКаждый удар оружия наносит на "+(raw=="cU12"?"12":"7")+" меньше урона после учёта брони. Не усиливает слабые удары и не уменьшает заклинания или периодический урон.";
+        if(id=="CT23")return "Песчаные иглы\nЗа 25 маны наносит "+(raw=="cU15"?"120":"60")+" магического урона наземным врагам в радиусе 150 от видимой цели. Дальность 540, перезарядка 8 с. Магически невосприимчивые защищены.";
+        if(id=="CT24")return "Перекличка обоза\nЗа 30 маны восстанавливает по "+(raw=="cU16"?"70":"35")+" HP четырём наиболее раненым союзным бойцам в радиусе "+(raw=="cU16"?"540":"450")+". Учитывает снижение получаемого лечения. Перезарядка 8 с; без раненых ману не тратит.";
         if(id=="CT18"&&(raw is "cU01" or "cU11")){
             string total=SkillNumber((1+HumanMatch.CentaurThrustBonus(raw))*100);
             return Clean((string)cfg["name"])+"\nКаждое четвёртое успешное попадание по бойцу наносит "+total+

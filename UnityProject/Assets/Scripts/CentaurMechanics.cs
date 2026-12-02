@@ -24,7 +24,7 @@ public sealed partial class HumanMatch {
     public float CentaurChargeProgress(Unit u)=>u!=null&&centaurStrides.TryGetValue(u.id,out var s)&&s.team==u.team&&Elapsed>=s.after?Mathf.Clamp01(s.running/(u.auraIds.Contains("CT05")?2:3)):0;
     void ObserveCentaurStride(Unit u,Vector2 before,float dt){
         if(!u.abilities.Contains("CT01")||u.hp<=0)return;
-        if(!centaurStrides.TryGetValue(u.id,out var s)||s.team!=u.team)centaurStrides[u.id]=s=new CentaurStride{team=u.team,point=before};
+        if(!centaurStrides.TryGetValue(u.id,out var s)||!SameSide(s.team,u.team))centaurStrides[u.id]=s=new CentaurStride{team=u.team,point=before};
         bool controlled=u.stun>0||Disabled(u)||Rooted(u)||u.castPause>0||u.castLeft>=0;
         float traveled=Vector2.Distance(before,u.position);
         if(controlled){s.running=0;s.quiet=0;}
@@ -35,7 +35,7 @@ public sealed partial class HumanMatch {
     void CentaurOpening(Unit u){
         if(!centaurStrides.TryGetValue(u.id,out var stride)||stride.team!=u.team)return;
         if(CentaurChargeProgress(u)<1){
-            var reserve=u.effects.Find(effect=>effect.id==CentaurReserve&&effect.left>0&&effect.sourceTeam==u.team);
+            var reserve=u.effects.Find(effect=>effect.id==CentaurReserve&&effect.left>0&&SameSide(effect.sourceTeam,u.team));
             if(reserve==null||stride.after<=0||Elapsed<stride.after)return;
             u.effects.Remove(reserve);
         }
@@ -43,11 +43,11 @@ public sealed partial class HumanMatch {
         u.shotDamage*=IsCentaur(u.team)&&Aspects[u.team]==0?1.6f:1.4f;CentaurCharges++;
         PulseAt(u.position,1.8f,new Color(.95f,.75f,.3f),"Натиск",.45f,"steppe:charge");
         if(u.abilities.Contains("CT02"))ApplyEffect(u,"CT13",u.team);
-        if(u.abilities.Contains("CT07"))foreach(var ally in Units.Where(v=>v.hp>0&&v.team==u.team&&!Invulnerable(v)&&!Hidden(v)&&Vector2.Distance(v.position,u.position)<=15).OrderBy(v=>(v.position-u.position).sqrMagnitude).Take(8))ApplyEffect(ally,"CT10",u.team);
+        if(u.abilities.Contains("CT07"))foreach(var ally in Units.Where(v=>v.hp>0&&SameSide(v.team,u.team)&&!Invulnerable(v)&&!Hidden(v)&&Vector2.Distance(v.position,u.position)<=15).OrderBy(v=>(v.position-u.position).sqrMagnitude).Take(8))ApplyEffect(ally,"CT10",u.team);
     }
     void CentaurAfterWeapon(Unit source,Unit target,float dealt){
         CentaurCombatHit(source,target,dealt);
-        if(source==null||target==null||dealt<=0||source.hp<=0||target.hp<=0||!Flying(target)||target.spellResist>=1||Invulnerable(target)||!NightCanDetect(source.team,target))return;
+        if(source==null||target==null||SameSide(source.team,target.team)||dealt<=0||source.hp<=0||target.hp<=0||!Flying(target)||target.spellResist>=1||Invulnerable(target)||!NightCanDetect(source.team,target))return;
         bool senior=source.abilities.Contains(CentaurSeniorHarpoon);
         string skill=senior?CentaurSeniorHarpoon:"CT03";
         if(!source.abilities.Contains(skill)||!CentaurReady(source,skill))return;
@@ -58,28 +58,30 @@ public sealed partial class HumanMatch {
     }
     float CentaurMissChance(Unit source,Weapon weapon)=>weapon.type=="normal"?Mathf.Clamp01(source.effects.Where(e=>e.left>0&&e.id!="CT11").Sum(e=>F(e.config,"miss"))):MissChance(source);
     void TickCentaur(float dt){
-        if(Finished||NetworkReplica||!centaurTeam[0]&&!centaurTeam[1])return;
+        if(Finished||NetworkReplica||!Enumerable.Range(0,OwnerCount).Any(IsCentaur))return;
         foreach(var cloud in CentaurClouds)cloud.left-=dt;CentaurClouds.RemoveAll(v=>v.left<=0);
         foreach(var sand in CentaurSands)sand.left-=dt;CentaurSands.RemoveAll(s=>s.left<=0);
         centaurTick-=dt;centaurHealing-=dt;if(centaurTick>0)return;centaurTick=.25f;
         foreach(var h in Huts.Where(h=>h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].abilities.Contains("CT15")).ToArray()){
             if(h.spellTimers.TryGetValue("CT15",out float after)&&after>0||h.mana<45)continue;
-            var victim=Units.Where(u=>u.team!=h.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&((bool?)Abilities["CT15"]?["global"]==true||Vector2.Distance(u.position,h.position)<=30)).OrderBy(u=>(u.position-h.position).sqrMagnitude).FirstOrDefault();
-            if(victim==null)continue;h.mana-=45;h.spellTimers["CT15"]=12;
             bool deep=Lines[h.kind].building=="c01B";
+            var victim=Units.Where(u=>!SameSide(u.team,h.team)&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&((bool?)Abilities["CT15"]?["global"]==true||Vector2.Distance(u.position,h.position)<=30))
+                .OrderBy(u=>CentaurSands.Any(s=>SameSide(s.team,h.team)&&s.left>1&&s.rank>=(deep?2:1)&&(s.point-u.position).sqrMagnitude<=36)?1:0)
+                .ThenBy(u=>(u.position-h.position).sqrMagnitude).ThenBy(u=>u.id).FirstOrDefault();
+            if(victim==null)continue;h.mana-=45;h.spellTimers["CT15"]=12;
             CentaurSands.Add(new CentaurSand{team=h.team,rank=deep?2:1,point=victim.position});if(CentaurSands.Count>64)CentaurSands.RemoveAt(0);CentaurSandCasts++;
             PulseAt(victim.position,6,new Color(.68f,.48f,.19f),deep?"Глубокие пески":"Зыбучие пески",6,deep?"steppe:deep-sand":"steppe:quicksand");
         }
-        var sandBurns=new HashSet<int>();
-        foreach(var sand in CentaurSands.Where(s=>s.rank==2))foreach(var victim in Units.Where(u=>u.team!=sand.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&Vector2.Distance(sand.point,u.position)<=6).OrderBy(u=>(u.position-sand.point).sqrMagnitude).Take((int)F(Abilities["CT15"],"legendary_count",8)))sandBurns.Add(victim.id);
+        var sandBurns=new Dictionary<int,int>();
+        foreach(var sand in CentaurSands.Where(s=>s.rank==2))foreach(var victim in Units.Where(u=>!SameSide(u.team,sand.team)&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&Vector2.Distance(sand.point,u.position)<=6).OrderBy(u=>(u.position-sand.point).sqrMagnitude).Take((int)F(Abilities["CT15"],"legendary_count",8)))sandBurns.TryAdd(victim.id,sand.team);
         foreach(var u in Units.Where(u=>u.hp>0&&!Invulnerable(u)&&!Hidden(u)).ToArray()){
-            if(IsCentaur(u.team)&&Aspects[u.team]==1&&(Lines[u.kind].unit??"").StartsWith("cU")&&!centaurProtected.Contains(u.id)&&Units.Any(v=>v.team!=u.team&&v.hp>0&&!Hidden(v)&&NightCanDetect(u.team,v)&&Vector2.Distance(v.position,u.position)<=10)){
+            if(IsCentaur(u.team)&&Aspects[u.team]==1&&(Lines[u.kind].unit??"").StartsWith("cU")&&!centaurProtected.Contains(u.id)&&Units.Any(v=>CentaurVisible(u,v)&&(v.position-u.position).sqrMagnitude<=100)){
                 centaurProtected.Add(u.id);ApplyEffect(u,"CT09",u.team);
             }
             if(Flying(u)||u.spellResist>=1)continue;
-            int rank=CentaurSands.Where(s=>s.team!=u.team&&Vector2.Distance(s.point,u.position)<=6).Select(s=>s.rank).DefaultIfEmpty(0).Max();
+            int rank=CentaurSands.Where(s=>!SameSide(s.team,u.team)&&Vector2.Distance(s.point,u.position)<=6).Select(s=>s.rank).DefaultIfEmpty(0).Max();
             if(rank>0)ApplyEffect(u,rank==2?"CT17":"CT16",EnemySide(u.team));
-            if(sandBurns.Contains(u.id))DamageUnit(u,F(Abilities["CT15"],"legendary_dps",24)*.25f,EnemySide(u.team),"magic",true);
+            if(sandBurns.TryGetValue(u.id,out int sandOwner))DamageUnit(u,F(Abilities["CT15"],"legendary_dps",24)*.25f,sandOwner,"magic",true);
         }
         centaurProtected.RemoveWhere(id=>!Units.Any(u=>u.id==id&&u.hp>0));
         foreach(int id in centaurStrides.Keys.Where(id=>!Units.Any(v=>v.id==id&&v.hp>0)).ToArray())centaurStrides.Remove(id);
@@ -91,9 +93,9 @@ public sealed partial class HumanMatch {
             CentaurClouds.Add(new CentaurCloud{team=witch.team,point=target.position});if(CentaurClouds.Count>32)CentaurClouds.RemoveAt(0);CentaurCasts++;PulseAt(target.position,6,new Color(.78f,.62f,.32f),"Песчаная завеса",5,"steppe:veil");
         }
         foreach(var u in Units)if(u.hp>0&&u.spellResist<1&&!Invulnerable(u)&&Lines[u.kind].weapons.Any(w=>w.type!="normal")&&CentaurClouds.Any(c=>!SameSide(c.team,u.team)&&Vector2.Distance(c.point,u.position)<=6))ApplyEffect(u,"CT11",EnemySide(u.team));
-        if(centaurHealing<=0){centaurHealing=2;for(int team=0;team<OwnerCount;team++)if(IsCentaur(team)){
+        if(centaurHealing<=0){centaurHealing=2;var healed=new HashSet<int>();for(int team=0;team<OwnerCount;team++)if(IsCentaur(team)){
             var supplies=Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].building=="c009").ToArray();
-            foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&((bool?)Abilities["CT06"]?["global"]==true||InsideBase(team,v.position))).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;PulseAt(u.position,1,Color.green,"",.6f,"steppe:heal",u.id);}
+            foreach(var u in Units.Where(v=>SameSide(v.team,team)&&!healed.Contains(v.id)&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&((bool?)Abilities["CT06"]?["global"]==true||InsideBase(team,v.position))).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){healed.Add(u.id);Heal(u,8,"steppe:heal");CentaurHeals++;}
             if(F(Abilities["CT06"],"reserve_duration")>0)foreach(var wagon in supplies)RestockCentaurCharge(wagon);
         }}
     }
@@ -101,7 +103,7 @@ public sealed partial class HumanMatch {
     void RestockCentaurCharge(Hut wagon){
         const string ability="CT06";
         if(wagon.spellTimers.TryGetValue(ability,out float wait)&&wait>0)return;
-        var riders=Units.Where(u=>u.team==wagon.team&&u.hp>0&&!u.summoned&&u.abilities.Contains("CT01")&&
+        var riders=Units.Where(u=>SameSide(u.team,wagon.team)&&u.hp>0&&!u.summoned&&u.abilities.Contains("CT01")&&
             !u.effects.Any(effect=>effect.id==CentaurReserve&&effect.left>0)&&
             ((bool?)Abilities[ability]?["global"]==true||(u.position-wagon.position).sqrMagnitude<=24*24)).OrderBy(u=>(u.position-wagon.position).sqrMagnitude).Take(3).ToArray();
         if(riders.Length==0)return;

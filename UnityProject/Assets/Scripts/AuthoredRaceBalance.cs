@@ -8,7 +8,7 @@ namespace CastleFight {
 internal static class AuthoredRaceBalance {
     static readonly Dictionary<string,int> Gold=new Dictionary<string,int>{
         ["c001"]=125,["c004"]=225,["c014"]=230,["c005"]=255,["c015"]=300,["c006"]=280,["c016"]=320,
-        ["c007"]=475,["c012"]=225,["c009"]=300,["c00B"]=350,["c01B"]=360,["c00A"]=470,
+        ["c007"]=475,["c008"]=150,["c012"]=225,["c009"]=300,["c00B"]=350,["c01B"]=360,["c00A"]=470,
         ["pH01"]=205,["pS01"]=270,["pW01"]=280,["pL01"]=315,["pG01"]=300,
         ["pB06"]=100,["pB31"]=125,["pB32"]=145,["pB04"]=270,["pB05"]=215,["pB12"]=145,["pB13"]=375,["pB09"]=585,
         ["bH00"]=115,["bH01"]=150,["bH02"]=385,["bH03"]=165,["bH05"]=145,["bH07"]=240,["bH08"]=210,["bH09"]=260,["bH11"]=245,["bH15"]=270,["bH16"]=275,["bH17"]=600
@@ -68,6 +68,7 @@ internal static class AuthoredRaceBalance {
 
     static JObject ApplyBuildingReach(JObject catalog){
         var abilities=catalog["abilities"];
+        ApplyAuthoredMissileArt(catalog);
         void Describe(string id,string text){
             if(abilities?[id] is JObject skill){skill["global"]=true;skill["description"]=text;}
         }
@@ -94,6 +95,21 @@ internal static class AuthoredRaceBalance {
             if(abilities["BHJu"] is JObject wound)wound["description"]=$"Получаемое лечение снижено на 50% на {F(judgment,"duration",6)} с.";
         }
         return catalog;
+    }
+    static void ApplyAuthoredMissileArt(JObject catalog){
+        foreach(var row in catalog["lines"]){
+            string path=(string)row["unit"] switch{
+                "cU05" or "cU15" or "pU05" or "pU18" or "nN09" or "nN0A"=>@"Abilities\Weapons\WitchDoctorMissile\WitchDoctorMissile.mdl",
+                "cU06" or "cU16"=>@"Abilities\Weapons\FarseerMissile\FarseerMissile.mdl",
+                "nP05" or "nP06" or "nP0F"=>@"Abilities\Spells\Other\AcidBomb\BottleMissile.mdl",
+                "nN07" or "nN08"=>@"Abilities\Weapons\PoisonArrow\PoisonArrowMissile.mdl",
+                "nN0E"=>@"Abilities\Weapons\ChimaeraAcidMissile\ChimaeraAcidMissile.mdl",
+                _=>null
+            };
+            if(path==null)continue;
+            foreach(var weapon in row["stats"]["weapons"]??new JArray())
+                if((string)weapon["weapon_type"]!="normal")weapon["missile"]=path;
+        }
     }
     static float F(JToken value,string name,float fallback=0)=>HumanMatch.F(value,name,fallback);
 
@@ -125,8 +141,10 @@ internal static class AuthoredRaceBalance {
                 stats["damage"]=stats["weapons"][0]["damage"]=raw=="cU06"?44:88;
             }
             if((string)row["building"]=="c018"){
-                var stats=row["buildingStats"];
-                stats["range"]=stats["weapons"][0]["range"]=26;
+                foreach(var stats in new[]{row["stats"],row["buildingStats"]}){
+                    stats["range"]=26;
+                    foreach(var weapon in stats["weapons"])weapon["range"]=26;
+                }
             }
         }
 
@@ -221,7 +239,7 @@ internal static class AuthoredRaceBalance {
     internal static JObject Apply(JObject original,bool revisePepe=true,bool pepeOnly=false){
         bool pepe=revisePepe&&original["abilities"]?["PWet"]!=null;
         if(pepeOnly&&!pepe)return ApplyBuildingReach((JObject)original.DeepClone());
-        if(!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return original;
+        if(!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return ApplyBuildingReach((JObject)original.DeepClone());
         var catalog=(JObject)original.DeepClone();
         var lines=((JArray)catalog["lines"]).OfType<JObject>().ToArray();
         bool Revised(string id)=>!pepeOnly||id.StartsWith("pB",StringComparison.Ordinal);
