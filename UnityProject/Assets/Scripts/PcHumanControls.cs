@@ -235,6 +235,22 @@ public sealed partial class PcGame {
         DrawCrimsonSealCommand();
     }
     string BuildingSummary(string raw){
+        int kind=match.Kind(raw);
+        var row=kind>=0?match.Lines[kind]:null;
+        var config=row!=null&&row.abilities.Length>0?match.Abilities[row.abilities[0]]:null;
+        if((bool?)config?["global"]==true){
+            switch(raw){
+            case "c009": return HumanMatch.F(config,"reserve_duration")>0?"Обоз · лечение и запас натиска по всей карте":"Обоз · лечение бойцов по всей карте";
+            case "c00B": case "c01B": return "Тотем · поле песков по всей карте";
+            case "pK01": return "Легендарная бочка · залп по группе по всей карте";
+            case "pG01": return HumanMatch.F(config,"purify_debt")>0?"Гонг · очищение отложенного урона по всей карте":"Гонг · ускорение атаки по всей карте";
+            case "bH15": return HumanMatch.F(config,"reserve_duration")>0?"Набат · подкрепление у переднего края":"Набат · урон и ослабление по всей карте";
+            case "bH16": return "Лазарет · лечение трёх бойцов по всей карте";
+            case "bH17": return "Последний суд · "+SkillNumber(HumanMatch.F(config,"power",100))+" урона · до "+SkillNumber(HumanMatch.F(config,"count",5))+" целей по всей карте";
+            case "pB08": return "Кувшинка · замедление по всей карте";
+            case "pB09": return "Колокол · щиты по всей карте";
+            }
+        }
         if(raw is "pB07" or "pB16"){
             var line=match.Lines[match.Kind(raw)];
             var skill=match.Abilities[line.abilities[0]];

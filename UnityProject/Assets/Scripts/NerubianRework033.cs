@@ -13,6 +13,7 @@ public sealed partial class HumanMatch {
     internal const float NerubQueenHealth=1.5f,NerubQueenLifetime=1.25f,NerubToxinDamage=1.25f,NerubToxinRadius=200f/30;
     internal const string NerubSiegeBuilding="hNX1";
     internal const string NerubSiegeUnit="nN0E";
+    internal const float NerubDigestionSeconds=10;
     internal const string NerubDevourBuilding="hNX2", NerubDevourUnit="nN0F", NerubDevour="ANDE";
     internal const string NerubLongVenom="ANVL", NerubParalysis="ANVQ", NerubSlowAttacks="ANVS", NerubCorrosion="ANVC";
     internal const string NerubAmbushArmor="NAmr";
@@ -182,12 +183,16 @@ public sealed partial class HumanMatch {
             Weapon(devour,84,100f/30);
             guard["upgrades"]=new JArray("hNV3",NerubDevourBuilding);
             ((JObject)catalog["abilities"])[NerubDevour]=new JObject{
-                ["id"]=NerubDevour,["kind"]="marker",["name"]="Поглощение",["duration"]=5,["card_description"]=true,
-                ["description"]="Раз в 24 с заглатывает одного обычного наземного бойца с меньшим базовым максимальным здоровьем. Цель погибает через 5 с. Если жук убит, пленник выходит с прежним здоровьем."
+                ["id"]=NerubDevour,["kind"]="marker",["name"]="Поглощение",["duration"]=NerubDigestionSeconds,["card_description"]=true,
+                ["description"]="Раз в 24 с заглатывает одного обычного наземного бойца с меньшим базовым максимальным здоровьем. Переваривание длится 10 с; затем цель погибает. Если жук убит, пленник выходит с прежним здоровьем."
             };
             lines.Add(devour);
         }
-        if(catalog["abilities"]?[NerubDevour] is JObject swallow)swallow["card_description"]=true;
+        if(catalog["abilities"]?[NerubDevour] is JObject swallow){
+            swallow["card_description"]=true;
+            swallow["duration"]=NerubDigestionSeconds;
+            swallow["description"]=$"Раз в 24 с заглатывает одного обычного наземного бойца с меньшим базовым максимальным здоровьем. Переваривание длится {NerubDigestionSeconds} с; затем цель погибает. Если жук убит, пленник выходит с прежним здоровьем.";
+        }
         if(catalog["abilities"]?[NerubCorrosion] is JObject corrosion)corrosion["card_description"]=true;
         return catalog;
     }
@@ -209,7 +214,7 @@ public sealed partial class HumanMatch {
         target.strikeLeft=target.castLeft=-1;
         target.pendingSpell=null;
         target.combatTarget=-1;
-        nerubMeals.Add(new NerubMeal{carrier=source,victim=target,until=Elapsed+5});
+        nerubMeals.Add(new NerubMeal{carrier=source,victim=target,until=Elapsed+NerubDigestionSeconds});
         PulseAt(source.position,1.3f,new Color(.78f,.58f,.34f),"Поглощение",.8f,"nerub-devour",source.id);
     }
     void ResolveNerubDevours(){

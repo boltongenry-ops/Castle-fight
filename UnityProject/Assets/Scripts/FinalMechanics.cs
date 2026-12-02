@@ -183,8 +183,8 @@ public sealed partial class HumanMatch {
         string kind=(string)cfg["kind"];bool ally=kind=="panda_heal"||kind=="panda_fountain"||kind=="panda_gong";var targets=FinalTargets(side,point,cfg,ally,building!=null);
         if(kind=="panda_gong"&&F(cfg,"purify_debt")>0){
             float radius=F(cfg,"range"),cap=F(cfg,"purify_debt");
-            var treated=targets.Where(u=>PandaStagger(u)>.01f&&(u.position-point).sqrMagnitude<=radius*radius)
-                .OrderBy(u=>(u.position-point).sqrMagnitude).Take((int)F(cfg,"count")).ToArray();
+            var treated=targets.Where(u=>PandaStagger(u)>.01f&&((bool?)cfg["global"]==true||(u.position-point).sqrMagnitude<=radius*radius))
+                .OrderByDescending(PandaStagger).ThenBy(u=>u.id).Take((int)F(cfg,"count")).ToArray();
             if(treated.Length==0)return false;
             if(preview)return true;
             foreach(var unit in treated){

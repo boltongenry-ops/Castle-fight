@@ -73,10 +73,11 @@ public sealed partial class HumanMatch {
             DamageUnit(victim,victim.hp,owner.team,"normal",false,true,owner);
             PulseAt(victim.position,1.75f,Color.red,"Казнь",.70f,"blackhand:execute");
         }else if(id=="bU02"&&ReadyHand(owner,"BH02")){
-            owner.spellTimers["BH02"]=8;
+            var config=Abilities["BH02"];
+            owner.spellTimers["BH02"]=F(config,"cd",8);
             Vector2 forward=(victim.position-owner.position).normalized;
-            foreach(var v in PepeInRange(owner.position,5).Where(v=>HandTarget(v,owner.team)&&!Flying(v)&&Vector2.Dot(forward,v.position-owner.position)>=0).OrderBy(v=>v==victim?0:1).Take(3).ToArray())
-                DamageUnit(v,65,owner.team,"normal",false,false,owner);
+            foreach(var v in PepeInRange(owner.position,5).Where(v=>HandTarget(v,owner.team)&&!Flying(v)&&Vector2.Dot(forward,v.position-owner.position)>=0).OrderBy(v=>v==victim?0:1).Take((int)F(config,"count",3)).ToArray())
+                DamageUnit(v,F(config,"power",65),owner.team,"normal",false,false,owner);
             PulseAt(victim.position,2.4f,iron,"Удар щитом",.55f,"blackhand:bash");
         }
     }
@@ -153,10 +154,14 @@ public sealed partial class HumanMatch {
             return;
         }
         int guard=Kind("bH00"),pike=Kind("bH05");
-        bool threatened=PepeInRange(hut.position,F(config,"range")).Count(u=>HandTarget(u,team)&&!Flying(u)&&PepeVisible(u,team))>=2;
+        bool global=(bool?)config["global"]==true;
+        var front=global?Units.Where(u=>SameSide(u.team,team)&&FinalFighter(u)&&!Flying(u)&&
+            (u.attackPoseLeft>0||u.combatTarget>0)).OrderByDescending(u=>u.position.x*(SideOf(team)==0?1:-1)).ThenBy(u=>u.id).FirstOrDefault():null;
+        Vector2 rally=front?.position??hut.position;
+        bool threatened=PepeInRange(rally,F(config,"range")).Count(u=>HandTarget(u,team)&&!Flying(u)&&PepeVisible(u,team))>=2;
         if(!threatened||guard<0||pike<0||ArmyCount(team)+3>ArmyLimit){hut.spellTimers[skill]=.75f;return;}
         for(int i=-1;i<=1;i++){
-            Vector2 point=hut.position+new Vector2(SideOf(team)==0?3:-3,i*2.2f);
+            Vector2 point=rally+new Vector2(SideOf(team)==0?-2:2,i*2.2f);
             var fighter=Spawn(team,i==0?guard:pike,point);
             fighter.summoned=fighter.noBounty=fighter.noCorpse=true;
             fighter.summonLeft=F(config,"reserve_duration");
@@ -175,7 +180,7 @@ public sealed partial class HumanMatch {
         if(hut.spellTimers.TryGetValue(skill,out float left)&&left>0)return;
         int team=hut.team;
         if(id=="bH16"){
-            var allies=PepeInRange(hut.position,40).Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp)
+            var allies=Units.Where(v=>SameSide(v.team,team)&&FinalFighter(v)&&v.hp<v.maxHp)
                 .OrderBy(v=>v.hp/v.maxHp).ThenBy(v=>v.id).Take(3).ToArray();
             foreach(var ally in allies)Heal(ally,75,"blackhand:heal");
             hut.spellTimers[skill]=allies.Length>0?5:.5f;
@@ -194,14 +199,17 @@ public sealed partial class HumanMatch {
             hut.spellTimers[skill]=targets.Length>0?14:1;
             return;
         }
-        var enemies=PepeInRange(hut.position,24).Where(v=>HandTarget(v,team)).ToArray();
-        if(enemies.Length==0)return;
-        var center=enemies.OrderByDescending(c=>enemies.Count(v=>(c.position-v.position).sqrMagnitude<=36)).ThenBy(c=>c.id).First();
-        foreach(var v in enemies.Where(v=>(center.position-v.position).sqrMagnitude<=36).OrderBy(v=>(center.position-v.position).sqrMagnitude).Take(5)){
-            DamageUnit(v,100,team);
-            if(v.hp>0)HandEffect(v,team,"BHJu",6);
+        var judgment=Abilities[skill];
+        float radius=F(judgment,"area",6);
+        var enemies=Units.Where(v=>HandTarget(v,team)&&v.spellResist<1).ToArray();
+        if(enemies.Length==0){hut.spellTimers[skill]=.5f;return;}
+        var eligible=new HashSet<int>(enemies.Select(v=>v.id));
+        var center=enemies.OrderByDescending(c=>RadiusUnits035(c.position,radius).Count(v=>eligible.Contains(v.id)&&(v.position-c.position).sqrMagnitude<=radius*radius)).ThenBy(c=>c.id).First();
+        foreach(var v in enemies.Where(v=>(center.position-v.position).sqrMagnitude<=radius*radius).OrderBy(v=>(center.position-v.position).sqrMagnitude).Take((int)F(judgment,"count",5))){
+            DamageUnit(v,F(judgment,"power",100),team);
+            if(v.hp>0)HandEffect(v,team,"BHJu",(int)F(judgment,"duration",6));
         }
-        PulseAt(center.position,6,iron,"Последний суд",6,"blackhand:judgment");hut.spellTimers[skill]=30;
+        PulseAt(center.position,radius,iron,"Последний суд",F(judgment,"duration",6),"blackhand:judgment");hut.spellTimers[skill]=F(judgment,"cd",30);
     }
     static bool IsHandStone(string id)=>id=="bU11"||id=="bU12"||id=="bU13"||id=="bU14";
     bool BlackHandImpact(Shot shot) {

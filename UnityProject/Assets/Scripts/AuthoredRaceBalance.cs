@@ -11,10 +11,10 @@ internal static class AuthoredRaceBalance {
         ["c007"]=475,["c012"]=225,["c009"]=300,["c00B"]=350,["c01B"]=360,["c00A"]=470,
         ["pH01"]=205,["pS01"]=270,["pW01"]=280,["pL01"]=315,["pG01"]=300,
         ["pB06"]=100,["pB31"]=125,["pB32"]=145,["pB04"]=270,["pB05"]=215,["pB12"]=145,["pB13"]=375,["pB09"]=585,
-        ["bH00"]=115,["bH01"]=150,["bH02"]=335,["bH03"]=165,["bH05"]=145,["bH07"]=220,["bH09"]=260,["bH11"]=245,["bH15"]=270
+        ["bH00"]=115,["bH01"]=150,["bH02"]=385,["bH03"]=165,["bH05"]=145,["bH07"]=240,["bH08"]=210,["bH09"]=260,["bH11"]=245,["bH15"]=270,["bH16"]=275,["bH17"]=600
     };
     static readonly Dictionary<string,int> Wood=new Dictionary<string,int>{
-        ["c00A"]=250,["c009"]=420,["c00B"]=450,["c01B"]=1000,["pG01"]=420,["pB09"]=1050,["bH15"]=375
+        ["c00A"]=250,["c009"]=420,["c00B"]=450,["c01B"]=1000,["pG01"]=420,["pB09"]=1050,["bH15"]=375,["bH16"]=450,["bH17"]=1200
     };
     static readonly (string building,int hp,int impact,float cooldown,int fragment,int finale,string description)[] HandSiege={
         ("bH11",320,74,3.5f,14,0,"Обычные осколки наносят по 14 осадного урона в зоне попадания."),
@@ -40,6 +40,62 @@ internal static class AuthoredRaceBalance {
                 "По наземным бойцам в радиусе 180 проходят три удара: при попадании, через 1 и через 2 с. "+profile.description;
         }
     }
+
+    static void ApplyHandRoster(JObject[] rows,JObject abilities){
+        foreach(var row in rows){
+            string raw=(string)row["unit"];
+            if(raw=="bU02"){
+                var stats=row["stats"];stats["hp"]=1450;stats["armor"]=11;
+                stats["damage"]=stats["weapons"][0]["damage"]=130;
+                stats["abilities"]=new JArray("BH01","BH02","BHBz","A0AH");
+            }else if(raw=="bU08"){
+                var stats=row["stats"];stats["hp"]=950;stats["armor"]=9;
+                stats["damage"]=stats["weapons"][0]["damage"]=95;
+            }else if(raw is "bU09" or "bU10"){
+                row["stats"]["range"]=20;
+                foreach(var weapon in row["stats"]["weapons"])weapon["range"]=20;
+            }
+        }
+        if(abilities["BH02"] is JObject bash){
+            bash["cd"]=7;bash["power"]=90;bash["count"]=4;
+            bash["description"]="Раз в 7 с удар щитом наносит 90 физического урона максимум четырём наземным врагам перед маршалом в радиусе 150. Сохраняет блок ветерана, Берсерк и 70% сопротивления магии.";
+        }
+        if(abilities["BH17"] is JObject judgment){
+            judgment["cd"]=24;judgment["power"]=180;judgment["count"]=8;
+            judgment["area"]=8;judgment["duration"]=8;
+        }
+    }
+
+    static JObject ApplyBuildingReach(JObject catalog){
+        var abilities=catalog["abilities"];
+        void Describe(string id,string text){
+            if(abilities?[id] is JObject skill){skill["global"]=true;skill["description"]=text;}
+        }
+        Describe("CT06","Каждые 2 с лечит до пяти раненых союзных бойцов по всей карте на 8 HP. Несколько обозов не лечат одного бойца в один такт. Здания и замок не лечит."+
+            (F(abilities?["CT06"],"reserve_duration")>0?" Раз в 16 с даёт запасной натиск трём всадникам по всей карте на 48 с. Натиск расходуется после первого обычного и его 6-секундной перезарядки.":""));
+        Describe("CT15","За 45 маны создаёт пески под видимым наземным врагом по всей карте. Радиус поля 180, длительность 6 с: движение −25%, атака −10%. Легендарный тотем замедляет движение на 40% и наносит 24 магического урона/с до восьми врагам. Поля не складываются; летающие и магически невосприимчивые защищены. Перезарядка 12 с.");
+        if(abilities?["APGo"] is JObject gong){
+            Describe("APGo",F(gong,"purify_debt")>0?
+                "За 20 маны снимает до 75 ед. отложенного урона у пяти пандаренов с наибольшим отложенным уроном по всей карте. Без подходящей цели не расходует ману. Перезарядка 8 с.":
+                "За 20 маны ускоряет атаки до шести союзных бойцов у переднего края по всей карте на 20% на 5 с. Радиус группы 450. Эффекты гонгов не складываются. Восстанавливает 1 ману/с.");
+        }
+        if(abilities?["APPo"] is JObject fountain)fountain["global"]=true;
+        if(abilities?["APKg"] is JObject keg){
+            keg["global"]=true;
+            if(!((string)keg["description"]??"").Contains("по всей карте"))
+                keg["description"]="Выбирает цель по всей карте. "+(string)keg["description"];
+        }
+        Describe("BH16","Раз в 5 с восстанавливает по 75 HP трём наиболее раненым союзным бойцам по всей карте. Строителей, здания и замок не лечит.");
+        if(abilities?["BH15"] is JObject knell)knell["global"]=true;
+        if(abilities?["BH15"] is JObject reserve&&F(reserve,"reserve_duration")>0)
+            Describe("BH15","Находит бой союзной пехоты по всей карте: рядом с ней вызывает щитоносца и двух пикинёров на 14 с, если поблизости хотя бы два наземных врага. Без пехоты защищает сам набат. Перезарядка 26 с общая для всех набатов одного игрока.");
+        if(abilities?["BH17"] is JObject judgment){
+            Describe("BH17",$"По всей карте выбирает плотную группу видимых врагов. Раз в {F(judgment,"cd",30)} с наносит до {F(judgment,"count",5)} бойцам по {F(judgment,"power",100)} магического урона в радиусе {F(judgment,"area",6)*30}. Снижает получаемое лечение вдвое на {F(judgment,"duration",6)} с. Не действует на магически невосприимчивых.");
+            if(abilities["BHJu"] is JObject wound)wound["description"]=$"Получаемое лечение снижено на 50% на {F(judgment,"duration",6)} с.";
+        }
+        return catalog;
+    }
+    static float F(JToken value,string name,float fallback=0)=>HumanMatch.F(value,name,fallback);
 
     static void ApplyCentaurRevision(JObject[] rows,JObject abilities){
         if(abilities["CT03"]==null)return;
@@ -164,7 +220,7 @@ internal static class AuthoredRaceBalance {
 
     internal static JObject Apply(JObject original,bool revisePepe=true,bool pepeOnly=false){
         bool pepe=revisePepe&&original["abilities"]?["PWet"]!=null;
-        if(pepeOnly&&!pepe)return original;
+        if(pepeOnly&&!pepe)return ApplyBuildingReach((JObject)original.DeepClone());
         if(!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return original;
         var catalog=(JObject)original.DeepClone();
         var lines=((JArray)catalog["lines"]).OfType<JObject>().ToArray();
@@ -196,8 +252,9 @@ internal static class AuthoredRaceBalance {
 
         var abilities=(JObject)catalog["abilities"];
         if(pepe)ApplyPepeRevision(catalog,lines);
-        if(pepeOnly)return catalog;
+        if(pepeOnly)return ApplyBuildingReach(catalog);
         ApplyHandSiege(lines,abilities);
+        ApplyHandRoster(lines,abilities);
         ApplyCentaurRevision(lines,abilities);
         if(abilities?["CT06"] is JObject supply){
             supply["reserve_duration"]=48;supply["cd"]=16;
@@ -216,7 +273,7 @@ internal static class AuthoredRaceBalance {
             knell["reserve_duration"]=14;knell["cd"]=26;knell["range"]=25;
             knell["description"]="Когда в радиусе 750 собираются минимум два наземных врага, набат вызывает щитоносца и двух пикинёров на 14 с. Перезарядка 26 с общая для всех набатов стороны.";
         }
-        return catalog;
+        return ApplyBuildingReach(catalog);
     }
 }
 }

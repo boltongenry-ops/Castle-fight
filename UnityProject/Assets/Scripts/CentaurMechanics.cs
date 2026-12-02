@@ -64,7 +64,7 @@ public sealed partial class HumanMatch {
         centaurTick-=dt;centaurHealing-=dt;if(centaurTick>0)return;centaurTick=.25f;
         foreach(var h in Huts.Where(h=>h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].abilities.Contains("CT15")).ToArray()){
             if(h.spellTimers.TryGetValue("CT15",out float after)&&after>0||h.mana<45)continue;
-            var victim=Units.Where(u=>u.team!=h.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&Vector2.Distance(u.position,h.position)<=30).OrderBy(u=>(u.position-h.position).sqrMagnitude).FirstOrDefault();
+            var victim=Units.Where(u=>u.team!=h.team&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&((bool?)Abilities["CT15"]?["global"]==true||Vector2.Distance(u.position,h.position)<=30)).OrderBy(u=>(u.position-h.position).sqrMagnitude).FirstOrDefault();
             if(victim==null)continue;h.mana-=45;h.spellTimers["CT15"]=12;
             bool deep=Lines[h.kind].building=="c01B";
             CentaurSands.Add(new CentaurSand{team=h.team,rank=deep?2:1,point=victim.position});if(CentaurSands.Count>64)CentaurSands.RemoveAt(0);CentaurSandCasts++;
@@ -93,7 +93,7 @@ public sealed partial class HumanMatch {
         foreach(var u in Units)if(u.hp>0&&u.spellResist<1&&!Invulnerable(u)&&Lines[u.kind].weapons.Any(w=>w.type!="normal")&&CentaurClouds.Any(c=>!SameSide(c.team,u.team)&&Vector2.Distance(c.point,u.position)<=6))ApplyEffect(u,"CT11",EnemySide(u.team));
         if(centaurHealing<=0){centaurHealing=2;for(int team=0;team<OwnerCount;team++)if(IsCentaur(team)){
             var supplies=Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].building=="c009").ToArray();
-            foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&InsideBase(team,v.position)).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;PulseAt(u.position,1,Color.green,"",.6f,"steppe:heal",u.id);}
+            foreach(var u in Units.Where(v=>v.team==team&&v.hp>0&&v.hp<v.maxHp&&!Invulnerable(v)&&!Hidden(v)&&((bool?)Abilities["CT06"]?["global"]==true||InsideBase(team,v.position))).OrderBy(v=>v.hp/v.maxHp).Take(Math.Min(ArmyLimit,supplies.Length*5))){u.hp=Mathf.Min(u.maxHp,u.hp+8);CentaurHeals++;PulseAt(u.position,1,Color.green,"",.6f,"steppe:heal",u.id);}
             if(F(Abilities["CT06"],"reserve_duration")>0)foreach(var wagon in supplies)RestockCentaurCharge(wagon);
         }}
     }
@@ -103,7 +103,7 @@ public sealed partial class HumanMatch {
         if(wagon.spellTimers.TryGetValue(ability,out float wait)&&wait>0)return;
         var riders=Units.Where(u=>u.team==wagon.team&&u.hp>0&&!u.summoned&&u.abilities.Contains("CT01")&&
             !u.effects.Any(effect=>effect.id==CentaurReserve&&effect.left>0)&&
-            (u.position-wagon.position).sqrMagnitude<=24*24).OrderBy(u=>(u.position-wagon.position).sqrMagnitude).Take(3).ToArray();
+            ((bool?)Abilities[ability]?["global"]==true||(u.position-wagon.position).sqrMagnitude<=24*24)).OrderBy(u=>(u.position-wagon.position).sqrMagnitude).Take(3).ToArray();
         if(riders.Length==0)return;
         foreach(var rider in riders)ApplyEffectData(rider,SpareCharge,wagon.team);
         wagon.spellTimers[ability]=F(Abilities[ability],"cd",16);
