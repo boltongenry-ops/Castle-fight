@@ -262,7 +262,7 @@ public sealed partial class PcGame {
         int owner=(int?)packet["tower_owner"]??-1;
         string raw=(string)packet["tower_raw"];
         if(owner>=0){
-            if(owner==networkSlot){
+            if(owner==(DuoBattle?NetworkPartyOwner(networkSlot):networkSlot)){
                 track.randomiusRace=RandomiusBuildingRace(raw);
                 track.randomiusOrigin=origin;
             }
