@@ -48,9 +48,11 @@ public sealed partial class PcGame {
         foreach(int id in groupRings.Keys.Where(id=>!selectedGroup.Contains(id)).ToArray()){if(groupRings[id])Destroy(groupRings[id]);groupRings.Remove(id);}
     }
     void DrawSelectionMarquee(){if(!selectionDragging||!selectionPending)return;var rect=SelectionRect(GuiPoint(selectionStart),GuiPoint(selectionEnd));Fill(rect,new Color(.15f,.8f,.22f,.10f));Border(rect,new Color(.25f,1,.3f),1);}
-    Texture2D GroupIcon(HumanMatch.Unit unit)=>GroupIcon(unit.kind,BattleOwnerRace(unit.team));
-    Texture2D GroupIcon(int kind,int race){
+    Texture2D GroupIcon(HumanMatch.Unit unit)=>GroupIcon(unit.kind,BattleOwnerRace(unit.team),unit.team);
+    Texture2D GroupIcon(int kind,int race,int team=0){
         string actor=match.Lines[kind].unit;
+        var primarch=team==0&&PrimarchEquipped?PrimarchUnitArt(actor):null;
+        if(primarch)return primarch;
         var insect=NerubFighterIcon(actor);
         if(insect)return insect;
         if(actor==HumanMatch.NerubSiegeUnit)return CombatIcon(false,"siege");

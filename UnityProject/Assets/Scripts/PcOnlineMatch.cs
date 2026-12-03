@@ -70,7 +70,7 @@ public sealed partial class PcGame {
     void NetworkSnapshot(JObject packet) {
         if(!onlineMatch||onlineReplica==null||match==null)return;
         try {
-            onlineReplica.Apply(packet,recordMotion:true);ApplyNetworkCards(packet,NetworkViewSide);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,match.Elapsed,packet["effects"] as JArray);
+            onlineReplica.Apply(packet,recordMotion:true);ConfirmPrimarchBlink();ApplyNetworkCards(packet,NetworkViewSide);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,match.Elapsed,packet["effects"] as JArray);
             if(DuoBattle){
                 duoBoss=packet["boss"] as JObject;
                 duoTransition=(string)packet["transition"];

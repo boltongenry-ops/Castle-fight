@@ -69,7 +69,21 @@ public sealed partial class PcGame {
         targetedSpell=spell;
         Notice(spell=="blink"?"Скачок: укажите точку ЛКМ":"Спасительный удар: укажите область ЛКМ");
     }
-    void ExecuteBuilderSpell(Vector2 p){if(onlineMatch){try{NetworkCommand(PcServerReplica.BuilderSpell(targetedSpell,p));targetedSpell=null;}catch(ArgumentOutOfRangeException){Notice("Точка вне карты");}return;}bool ok=targetedSpell=="blink"?match.Blink(0,p):match.Rescue(0,p);Notice(ok?"Приказ выполнен":"Недоступно: проверьте область, заряд и перезарядку");if(ok)targetedSpell=null;}
+    void ExecuteBuilderSpell(Vector2 p){
+        bool blink=targetedSpell=="blink";
+        if(onlineMatch){
+            try{
+                if(NetworkCommand(PcServerReplica.BuilderSpell(targetedSpell,p))&&blink&&PrimarchEquipped)AwaitPrimarchBlink(p);
+                targetedSpell=null;
+            }catch(ArgumentOutOfRangeException){Notice("Точка вне карты");}
+            return;
+        }
+        Vector2 from=match.Builders[0].position;
+        bool ok=blink?match.Blink(0,p):match.Rescue(0,p);
+        if(ok&&blink&&PrimarchEquipped)RecordPrimarchBlink(from,match.Builders[0].position);
+        Notice(ok?"Приказ выполнен":"Недоступно: проверьте область, заряд и перезарядку");
+        if(ok)targetedSpell=null;
+    }
     void RepairOrder(){if(onlineMatch){NetworkCommand(PcServerReplica.Command("repair"));selectedItem=chosen=-1;buildMenu=moveOrder=false;targetedSpell=null;return;}if(match.RepairCastle(0)){selectedItem=chosen=-1;buildMenu=moveOrder=false;targetedSpell=null;Notice("Рабочий отправляется ремонтировать замок");}else Notice(match.ChallengeBuilderRepairAllowed(0)?"Замок полностью восстановлен":"В испытании строитель не может ремонтировать замок");}
     bool BuildingRepairVisible(HumanMatch.Hut hut)=>HumanMatch.CanRepairBuilding(0,hut)&&
         (!onlineMatch||onlineReplica?.SupportsBuildingRepair==true);

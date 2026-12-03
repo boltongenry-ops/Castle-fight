@@ -14,6 +14,7 @@ public sealed partial class PcGame {
     void OpenSetStore(bool arsenal=false,string item=null){
         OpenProgression(true);Workshop.collection=arsenal;Workshop.category=2;Workshop.wardrobeFilter=0;
         arsenalLegacy=false;Workshop.item=item;setDetailsScroll=Vector2.zero;
+        StartCoroutine(PreparePrimarchArt());
     }
     List<JObject> SetStoreProducts(){
         return ((JArray)progression.Catalog["items"]).OfType<JObject>()

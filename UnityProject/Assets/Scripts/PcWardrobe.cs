@@ -25,6 +25,8 @@ internal static class WardrobeCatalog {
         }
     }
     internal static readonly BuilderSuite[] Suites={
+        new BuilderSuite("outfit_vladimir_primarch","primarch","primarch-builder","Vladimirsky Primarch","Владимирский Примарх","h06P",6,2.0f,
+            "primarch-aura",new Color(.31f,.83f,.95f),new Color(.65f,.92f,1),("synth","Материал готов"),("gear","Починим"),("boost","На тяге!"),("victory","Готов к бою")),
         new BuilderSuite("outfit_crimson_sharingan","crimson","crimson-architect","Crimson Architect","Алый Архитектор","h075",12,1.984f,
             "crimson-sharingan",new Color(.99f,.51f,.16f),new Color(1,.88f,.87f),("smirk","Ухмылка"),("sarcasm","Ну конечно"),("cool","Крутость"),("applause","Браво")),
         new BuilderSuite("outfit_arthur_orcs","arthur","arthur-builder","Arthur Among Orcs","Свой среди чужих","h019",1,1.79f,
@@ -54,7 +56,7 @@ internal static class WardrobeCatalog {
         }
         if(Application.isMobilePlatform) return null;
         var path=MobileContent.Media("Frontend/Wardrobe/"+name+".bytes");
-        return File.Exists(path)?File.ReadAllBytes(path):null;
+        return File.Exists(path)?File.ReadAllBytes(path):PrimarchArtPackage.Bytes(name);
     }
 
     internal static void Extend(JArray items){
@@ -136,13 +138,13 @@ public sealed partial class PcGame {
                 texture=new Texture2D(2,2,TextureFormat.RGBA32,atlas){name=name,filterMode=atlas?FilterMode.Trilinear:FilterMode.Bilinear};
                 if(!texture.LoadImage(payload,true)){Destroy(texture);texture=null;}
                 else if(name.Contains("-command-")||name.StartsWith("arthur-building-",StringComparison.Ordinal)||
-                    name.StartsWith("tundra-building-",StringComparison.Ordinal))
+                    name.StartsWith("tundra-building-",StringComparison.Ordinal)||name.StartsWith("primarch-building-",StringComparison.Ordinal))
                     texture.hideFlags=HideFlags.DontUnloadUnusedAsset;
             }
         } catch(IOException error) {
             Debug.LogWarning("Wardrobe asset "+name+": "+error.Message);
         }
-        art.textures[name]=texture;
+        if(texture||!PrimarchArtPackage.Contains(name))art.textures[name]=texture;
         return texture;
     }
 
@@ -198,6 +200,7 @@ public sealed partial class PcGame {
     IEnumerator LoadBuilderSuite(WardrobeCatalog.BuilderSuite suite,int generation){
         var art=OutfitArt;
         if(art.suiteModels.TryGetValue(suite.Id,out var existing)&&existing.model)yield break;
+        if(suite.Id==PrimarchOutfitId)yield return AwaitPrimarchArt();
         var data=WardrobeCatalog.Bytes(suite.Model);
         if(data==null)yield break;
         var job=ImportRitualActor(data,suite.Raw,suite.ModelTitle,1,suite.Height,0,true,mipmaps:true);
@@ -272,7 +275,7 @@ public sealed partial class PcGame {
         var state=OutfitArt;
         string action=state.sealEnabled?"Выключить свечение":"Включить свечение";
         if(ArtButton("builder."+pack.Key+"-glow",Slot(3,1),OutfitTexture(pack.Aura,true),"",
-            action+"\nСвечение под строителем и наземными бойцами",state.sealEnabled)){
+            action+(pack.Id==PrimarchOutfitId?"\nРеакторное кольцо под Примархом":"\nСвечение под строителем и наземными бойцами"),state.sealEnabled)){
             state.sealEnabled=!state.sealEnabled;
             if(!state.sealEnabled&&state.sealView)state.sealView.SetActive(false);
         }
@@ -322,8 +325,9 @@ public sealed partial class PcGame {
             indices.Add(first);indices.Add(first+1);indices.Add(first+2);
             indices.Add(first);indices.Add(first+2);indices.Add(first+3);
         }
-        Add(builders[0].transform.position,1.75f);
-        foreach(var unit in match.Units){
+        if(pack.Id!=PrimarchOutfitId||Time.unscaledTime-primarchLaunchAt>=primarchDuration)
+            Add(builders[0].transform.position,1.75f);
+        if(pack.Id!=PrimarchOutfitId)foreach(var unit in match.Units){
             if(pack.Key!="crimson"&&unit.team!=0)continue;
             if(unit.hp<=0||match.Flying(unit)||!units.TryGetValue(unit.id,out var view)||!view.gameObject.activeSelf)continue;
             Add(view.transform.position,Mathf.Clamp(view.godotHeight*.52f,1.05f,2.1f));
@@ -345,7 +349,8 @@ public sealed partial class PcGame {
     void DressBattleActor(PcModel model,int team,bool builder){
         if(!model||SpectatorSceneReady||team!=0) return;
         var item=EquippedOutfit(matchRace,builder);
-        if(item!=null&&item["model"]==null) ApplyDye(model,item);
+        if(item!=null&&item["model"]==null&&ApplyDye(model,item))return;
+        if(!builder)DressPrimarchSurfaces(model,team);
     }
 
     bool ApplyDye(PcModel model,JObject item){

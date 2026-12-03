@@ -241,6 +241,7 @@ public sealed partial class PcGame {
         RenderElementalCorruptedSpells(fx,camera,time,alpha);
         if(fx.HasRaceSpells)RenderRemainingRaceSpells(fx,camera,time,alpha);
         RenderRosterProjectiles(fx,camera,time,alpha);
+        RenderPrimarchEffects(fx,camera);
         fx.End();
     }
 

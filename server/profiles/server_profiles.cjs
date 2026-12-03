@@ -16,7 +16,7 @@ let db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{users:[],se
 const social=require('./server_social.cjs');
 const matchRewards=require('./match_rewards.cjs');
 const emotesFile=process.env.CF_EMOTES_CATALOG||path.join(__dirname,'match_emotes.json');
-const stickerIds=new Set(['orc','knight','undead','naga','elf','goblin']);
+const stickerIds=new Set(['orc','knight','undead','naga','elf','goblin','primarch_synth','primarch_gear','primarch_boost','primarch_victory']);
 if(fs.existsSync(emotesFile))for(const pack of JSON.parse(fs.readFileSync(emotesFile,'utf8')))for(const item of pack.items||[])stickerIds.add(item.id);
 let busy=0;const attempts=new Map();
 function save(){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(db),{mode:0o600});fs.renameSync(file+'.tmp',file);}
@@ -131,7 +131,7 @@ async function handle(route,data){
   const targets=pieces.length?pieces:[item];
   if(data.action==='buy'){
    if(!user.unlocked.includes(item.id)){
-    if(item.role!=='set'&&!['outfit_crimson_sharingan','outfit_arthur_orcs','outfit_tundra_north'].includes(item.id))fail('В магазине доступны только комплекты. Приобретённые предметы остались в арсенале.');
+    if(item.role!=='set'&&!['outfit_crimson_sharingan','outfit_arthur_orcs','outfit_tundra_north','outfit_vladimir_primarch'].includes(item.id))fail('В магазине доступны только комплекты. Приобретённые предметы остались в арсенале.');
     const missing=pieces.filter(piece=>!user.unlocked.includes(piece.id));
     const cost=pieces.length?Math.min(item.cost,missing.reduce((sum,piece)=>sum+piece.cost,0)):item.cost;
     if((user.coins||0)<cost)fail('Недостаточно жетонов');

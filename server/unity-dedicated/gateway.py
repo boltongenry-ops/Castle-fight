@@ -37,9 +37,10 @@ WARDROBE_EMOTES = {
     "crimson": ("outfit_crimson_sharingan", "Алый Архитектор"),
     "arthur": ("outfit_arthur_orcs", "Свой среди чужих"),
     "tundra": ("outfit_tundra_north", "Тундра"),
+    "primarch": ("outfit_vladimir_primarch", "Владимирский Примарх"),
 }
 EMOTE_COOLDOWN = 1.5
-EMOTES = CLASSIC_EMOTES | {
+EMOTES = CLASSIC_EMOTES | {'primarch_synth', 'primarch_gear', 'primarch_boost', 'primarch_victory'} | {
     item["id"]
     for pack in json.loads(Path(__file__).with_name("match_emotes.json").read_text(encoding="utf-8-sig"))
     for item in pack["items"]

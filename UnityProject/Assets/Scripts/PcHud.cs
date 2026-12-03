@@ -381,6 +381,7 @@ public sealed partial class PcGame {
             portraitModel=Instantiate(prefab,portraitStage.transform).GetComponent<PcModel>();portraitRaw=portraitKey;
             var subject=SelectedUnit;
             if(builderSelected||subject!=null)DressBattleActor(portraitModel,builderSelected?0:subject.team,builderSelected);
+            else if(SelectedHut is HumanMatch.Hut hut)DressPrimarchSurfaces(portraitModel,hut.team);
             if(demonTwin&&portraitModel.appearanceKey!="pepe")ApplyDemonicTwinAtlas(portraitModel);
             foreach(var tr in portraitModel.GetComponentsInChildren<Transform>())tr.gameObject.layer=31;
             portraitModel.transform.localRotation=Quaternion.identity;
