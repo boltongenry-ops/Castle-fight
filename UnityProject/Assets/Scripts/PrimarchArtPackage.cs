@@ -10,9 +10,9 @@ using UnityEngine.Networking;
 namespace CastleFight {
 internal static class PrimarchArtPackage {
     const string Name="CastleFight-Primarch-Windows.zip";
-    const string Url="https://github.com/boltongenry-ops/Castle-fight/releases/download/v0.52.3/"+Name;
-    const long Size=27488310;
-    const string Digest="f9e69ba980baecec857046783a420c22d17fe59812509b9e04acbb90873bf5e6";
+    const string Url="https://github.com/boltongenry-ops/Castle-fight/releases/download/v0.52.4/"+Name;
+    const long Size=33990368;
+    const string Digest="0b709892855559229fc1684beccf98323efaeec5e97765fe4c4e86070eff42cf";
     static string archivePath;
     static bool busy;
 
