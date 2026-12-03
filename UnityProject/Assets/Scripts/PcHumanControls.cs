@@ -73,14 +73,20 @@ public sealed partial class PcGame {
         bool blink=targetedSpell=="blink";
         if(onlineMatch){
             try{
-                if(NetworkCommand(PcServerReplica.BuilderSpell(targetedSpell,p))&&blink&&PrimarchEquipped)AwaitPrimarchBlink(p);
+                if(NetworkCommand(PcServerReplica.BuilderSpell(targetedSpell,p))&&blink){
+                    if(PrimarchEquipped)AwaitPrimarchBlink(p);
+                    else if(RandomiusEquipped)AwaitRandomiusBlink(p);
+                }
                 targetedSpell=null;
             }catch(ArgumentOutOfRangeException){Notice("Точка вне карты");}
             return;
         }
         Vector2 from=match.Builders[0].position;
         bool ok=blink?match.Blink(0,p):match.Rescue(0,p);
-        if(ok&&blink&&PrimarchEquipped)RecordPrimarchBlink(from,match.Builders[0].position);
+        if(ok&&blink){
+            if(PrimarchEquipped)RecordPrimarchBlink(from,match.Builders[0].position);
+            else if(RandomiusEquipped)RecordRandomiusBlink(from,match.Builders[0].position);
+        }
         Notice(ok?"Приказ выполнен":"Недоступно: проверьте область, заряд и перезарядку");
         if(ok)targetedSpell=null;
     }

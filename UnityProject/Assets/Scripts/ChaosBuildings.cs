@@ -10,7 +10,14 @@ public sealed partial class HumanMatch {
     public readonly List<ChaosFlame> ChaosFlames=new List<ChaosFlame>();
     public readonly List<HellCurse> HellCurses=new List<HellCurse>();
     public int ChaosGifts,ChaosErases,ChaosEruptions,ChaosFists,ChaosMisses;
-    public bool Disarmed(Unit u){foreach(var e in u.effects)if(e.left>0&&(bool?)e.config?["disarm"]==true)return true;return false;}
+    public bool Disarmed(Unit u){
+        foreach(var effect in u.effects){
+            if(effect.left<=0)continue;
+            if((bool?)effect.config?["disarm"]==true)return true;
+            if(effect.root&&(effect.id==EluneRoot||(string)effect.config?["code"]=="AEer"))return true;
+        }
+        return false;
+    }
     public bool Silenced(Unit u){foreach(var e in u.effects)if(e.left>0&&(bool?)e.config?["silence"]==true)return true;return false;}
     public float MissChance(Unit u)=>Mathf.Clamp01(u.effects.Where(e=>e.left>0).Sum(e=>F(e.config,"miss")));
     public float HellDisabled(Hut h) {

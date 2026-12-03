@@ -82,14 +82,24 @@ public sealed partial class HumanMatch {
         if(TickElementalWind(u,dt))return;TickMechPassiveFire(u);TickElvenPassive(u);if(TickMechUnit(u,dt))return;
         if(u.castLeft>=0){u.castLeft-=dt;u.pose=u.finalCastPose??"Spell";if(u.castLeft<=0){var id=u.pendingSpell;u.pendingSpell=null;u.castLeft=-1;bool ok=Cast(u,id,u.spellTarget);u.spellTimers[id]=ok?SpellCooldown(u,id):.25f;}return;}
         if(u.castPause>0){u.pose=u.finalCastPose??"Spell";return;}u.finalCastPose=null;
-        if(Ethereal(u)||Disarmed(u))u.strikeLeft=-1;
+        if(Ethereal(u)||Disarmed(u)){
+            u.strikeLeft=-1;
+            u.attackPoseLeft=0;
+        }
         if(u.strikeLeft>=0&&FindUnit(u.attackTarget) is Unit fleeing&&OnForcedRetreat(fleeing)&&
             (fleeing.position-u.position).sqrMagnitude>Mathf.Pow((u.pendingWeapon?.range??0)+1,2)){
             u.strikeLeft=-1;u.cooldown=0;u.attackPoseLeft=0;
         }
         if(u.strikeLeft>=0){u.strikeLeft-=dt;if(u.strikeLeft<=0){Release(u);u.strikeLeft=-1;}u.pose=u.attackPoseLeft>0?"Attack":"Stand";return;}
         if(TryWinterQueenCast(u)||BlackHandCast(u)||PepeTryHeal(u)||TryAutocast(u))return;if(TickNightHunt(u,dt))return;
-        if(Ethereal(u)||Disarmed(u)){u.strikeLeft=-1;var etherealGoal=BuilderWaypoint(u.position,BattleCastlePosition(EnemySide(u.team)));u.direction=(etherealGoal-u.position).normalized;u.position=Vector2.MoveTowards(u.position,etherealGoal,MoveSpeed(u)*dt);u.pose="Walk";return;}
+        if(Ethereal(u)||Disarmed(u)){
+            if(Rooted(u)){u.pose="Stand";return;}
+            var disarmGoal=BuilderWaypoint(u.position,BattleCastlePosition(EnemySide(u.team)));
+            u.direction=(disarmGoal-u.position).normalized;
+            u.position=Vector2.MoveTowards(u.position,disarmGoal,MoveSpeed(u)*dt);
+            u.pose="Walk";
+            return;
+        }
         u.onRoad=true; // Eligible for attack-move acquisition from the first combat step.
         var target=FindUnit(u.combatTarget);
         if(target!=null) {
@@ -188,7 +198,7 @@ public sealed partial class HumanMatch {
         var victim=FindUnit(target);if(victim!=null)foreach(var id in u.abilities){var c=Abilities[id];var p=c?["profile"];if((string)c?["kind"]!="bash"||!(Flying(victim)?((string)p?["targets"]??"").Contains("air"):((string)p?["targets"]??"").Contains("ground")))continue;if(Roll()<F(p,"chance")){u.shotDamage+=F(p,"bonus");u.shotStun=F(p,Lines[victim.kind].armorType=="hero"?"hero_duration":"duration");}}if(elvenCritical&&TeamElven[u.team]&&Aspects[u.team]==1)u.shotDamage*=1.25f;CentaurOpening(u);
     }
     void Release(Unit u) {
-        if(!TargetAlive(u.attackTarget))return;var w=u.pendingWeapon;if(w==null)return;CorruptedEnhance(u,ref w);
+        if(Disarmed(u)||!TargetAlive(u.attackTarget))return;var w=u.pendingWeapon;if(w==null)return;CorruptedEnhance(u,ref w);
         if(BlackHandRelease(u))return;
         bool pepeAim=PepeAimedShot(u,FindUnit(u.attackTarget));
         if(ChaosFighter(u))u.chaosAttackingUntil=Elapsed+1;Vector2 end=TargetPosition(u.attackTarget,u.team);bool storm=ElementalStormReleased(u,u.attackTarget);bool heat=MechHeatReleased(u,u.attackTarget);float miss=WeaponMissChance(u,w);if(miss>0&&Roll()<miss){if(storm){if(w.type=="normal"||w.type=="instant")ElementalStormBurst(u.team,end,u.attackTarget,u);else{var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="elemental_miss";failed.elementalStorm=true;failed.elementalStormSource=u;}}if(heat){if(w.type=="normal"||w.type=="instant")MechHeatBurst(u.team,end,u.attackTarget);else {var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="mech_miss";failed.mechHeat=true;}}ChaosMisses++;PulseAt(u.position,1,Color.white,"Промах");return;}
@@ -203,7 +213,7 @@ public sealed partial class HumanMatch {
         } else {var released=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,pepeAim?u.shotDamage*F(Abilities["PAim"],"multiplier",1):u.shotDamage,w,u.shotStun,w.type.StartsWith("artillery")?2:3,u.abilities.Contains("A02J"));released.orcCritical=u.orcCritical;released.elfCritical=u.elfCritical;released.pepeAim=pepeAim;released.pepeWing=pepeAim&&u.abilities.Contains("PWng");if(u.abilities.Contains(NerubParalysis)&&(++u.nerubParalysisShots&1)==0)released.chaosSpell="nerub-paralysis";if((Lines[u.kind].unit=="bU03"||Lines[u.kind].unit=="bU04")&&++u.handBolts%(Lines[u.kind].unit=="bU03"?4:3)==0)released.chaosSpell="hand-bolt";if(IsHandStone(Lines[u.kind].unit)){released.chaosSpell="hand-stone";released.donorId=BlackHand.Ammo(Lines[u.kind].unit);}released.mechHeat=heat;released.elementalStorm=storm;released.elementalStormSource=storm?u:null;NorthernBarrage(u,w);NightBarrage(u,w,u.attackTarget);}
     }
     Shot AddShot(int team,int line,int owner,int target,Vector2 start,Vector2 end,float damage,Weapon w,float stun,int kind,bool incendiary=false) {
-        var source=FindUnit(owner);var victim=FindUnit(target);var s=new Shot {id=nextId++,team=team,line=line,sourceId=owner,target=target,start=start,end=end,damage=damage,weapon=w,stun=stun,kind=kind,arc=w.arc,incendiary=incendiary,homing=w.homing&&!w.type.StartsWith("artillery"),duration=kind==1?.14f:w.speed<=0?.05f:Mathf.Max(.1f,Vector2.Distance(start,end)/w.speed),hit=kind==1,startHeight=(source==null?3:Height(source)+((Lines[source.kind].unit??"").StartsWith("cU",StringComparison.Ordinal)?2.7f:1.4f)),endHeight=victim==null?4:Height(victim)+.8f};Shots.Add(s);BattleAudio.For(this)?.LocalMissile(s,false);if(kind==2)ShellsFired++;return s;
+        var source=FindUnit(owner);var victim=FindUnit(target);var s=new Shot {id=nextId++,team=team,line=line,sourceId=owner,fromBuilding=source==null&&owner>0&&FindHut(-owner-2)!=null,target=target,start=start,end=end,damage=damage,weapon=w,stun=stun,kind=kind,arc=w.arc,incendiary=incendiary,homing=w.homing&&!w.type.StartsWith("artillery"),duration=kind==1?.14f:w.speed<=0?.05f:Mathf.Max(.1f,Vector2.Distance(start,end)/w.speed),hit=kind==1,startHeight=(source==null?3:Height(source)+((Lines[source.kind].unit??"").StartsWith("cU",StringComparison.Ordinal)?2.7f:1.4f)),endHeight=victim==null?4:Height(victim)+.8f};Shots.Add(s);BattleAudio.For(this)?.LocalMissile(s,false);if(kind==2)ShellsFired++;return s;
     }
     void TickShots(float dt) {
         using(var snapshot035_1=SimulationBuffers035.Take(Shots))foreach(var shot in snapshot035_1) {
@@ -257,6 +267,7 @@ public sealed partial class HumanMatch {
                 victim.effects.Find(e=>e.id=="BHSl").speed=-.35f;
                 PulseAt(victim.position,1.45f,iron,"",.54f,"blackhand:raven",victim.id);
             }
+            if(w.type=="mline"&&(Lines[shot.line].unit is "z002" or "z003"))MechFlameLine(shot,w);
             if(!ElvenWeaponPattern(shot))NightBounce(shot);if(w.full>0||w.half>0||w.quarter>0) {
                 using(var snapshot035_2=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_2)if(!SameSide(u.team,shot.team)&&u.hp>0&&(artillery||u.id!=shot.target)&&(Flying(u)?w.air:w.ground)){float f=Splash(w,Vector2.Distance(u.position,shot.end));if(f>0)ResolveAttack(shot.sourceId,shot.team,u.id,shot.damage*f,w,shot.stun,false);}
                 using(var snapshot035_3=SimulationBuffers035.Take(Huts))foreach(var h in snapshot035_3)if(!(w.missile??"").StartsWith("corrupted:")&&Lines[shot.line].building!="n01J"&&!SameSide(h.team,shot.team)&&h.hp>0&&h.paid&&w.structure&&(artillery||HutTarget(h)!=shot.target)){float f=Splash(w,Vector2.Distance(h.position,shot.end));if(f>0){DamageHut(h,shot.damage*f,w.attack,shot.team,sourceId:shot.sourceId);var owner=FindUnit(shot.sourceId);if(h.hp>0&&owner!=null&&Lines[owner.kind].unit=="n02A")h.dragonArmorRank=Mathf.Min(3,h.dragonArmorRank+1);}}

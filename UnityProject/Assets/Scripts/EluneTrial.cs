@@ -9,6 +9,8 @@ public sealed partial class HumanMatch {
     public const string EluneTrial="mythic_last_moon";
     internal const string EluneShieldSkill="ELsh",EluneEchoSkill="ELec",EluneHuntSkill="ELht",EluneRoot="ELrt";
     internal const float EluneSplitDuration=7.6f,EluneBandWidth=5.5f;
+    const float MoonFallWarning=2, MoonFallRadius=8;
+    internal const string MoonFallWarningFx="elune:warning", MoonFallImpactFx="elune:star";
     internal const string EluneQueenLine="elune_queen_boss";
     internal sealed class MoonGuard {
         public float shield,hitAt=-100,echoAt=-100,regenAt;
@@ -173,7 +175,7 @@ public sealed partial class HumanMatch {
 
     internal void ReleaseMoonSplit(){
         if(!EluneSplitPending)return;
-        EluneSplitPending=false;EluneShattered=true;moonNextStorm=Elapsed+5;
+        EluneSplitPending=false;EluneShattered=true;moonNextStorm=Elapsed;
         PulseAt(CastlePosition(1),22,new Color(.67f,.7f,1),"Луна расколота",2,"elune:fracture");
     }
 
@@ -196,7 +198,7 @@ public sealed partial class HumanMatch {
             var prey=Units.Where(u=>MoonPlayer(u)&&u.spellResist<1&&(u.position-moonQueen.position).sqrMagnitude<=1600).OrderBy(u=>(u.position-moonQueen.position).sqrMagnitude).Take(3).ToArray();
             foreach(var unit in prey){
                 ApplyEffectData(unit,new JObject{["id"]=EluneRoot,["name"]="Лунные оковы",["kind"]="debuff",["duration"]=2.5f,["hero_duration"]=1.25f,["root"]=true},1);
-                PulseAt(unit.position,8,new Color(.7f,.75f,1),"Гнев луны",2,"elune:warning");moonFalls.Add((unit.position,Elapsed+2));
+                QueueMoonFall(unit.position,"Гнев луны");
             }
             if(prey.Length>0){moonQueen.pose="Spell";moonQueen.castPause=1;moonQueen.finalCastPose="Spell";}
         }
@@ -227,32 +229,41 @@ public sealed partial class HumanMatch {
             foreach(int id in moonRootReady.Keys.Where(id=>!alive.Contains(id)).ToArray())moonRootReady.Remove(id);
         }
         if(EluneShattered&&Elapsed>=moonNextStorm){
-            moonNextStorm=Elapsed+(ExpertTrial?9:12);
             var targets=Units.Where(MoonPlayer).OrderBy(u=>u.id).ToArray();
-            if(targets.Length==0)return;
-            // Select a real advancing formation and signal it before the impact.
-            int count=ExpertTrial?3:2;
-            var chosen=new List<Vector2>();
-            int start=(int)(Elapsed/12)%targets.Length;
-            for(int offset=0;offset<targets.Length&&chosen.Count<count;offset++){
-                var target=targets[(start+offset)%targets.Length];
-                if(chosen.Any(p=>(p-target.position).sqrMagnitude<64))continue;
-                chosen.Add(target.position);
-                PulseAt(target.position,8,new Color(.68f,.61f,1),"Звездопад",2,"elune:warning");
-                moonFalls.Add((target.position,Elapsed+2));
+            moonNextStorm=Elapsed+(targets.Length==0?.5f:ExpertTrial?9:12);
+            if(targets.Length>0){
+                int count=ExpertTrial?3:2;
+                var chosen=new List<Vector2>(count);
+                int start=(int)(Elapsed/12)%targets.Length;
+                for(int offset=0;offset<targets.Length&&chosen.Count<count;offset++){
+                    var target=targets[(start+offset)%targets.Length];
+                    // Once marked, the area stays fixed. An advancing army is led at its current pace.
+                    var travel=(target.position-target.previous)*(MoonFallWarning/Mathf.Max(.01f,dt));
+                    var point=target.position+Vector2.ClampMagnitude(travel,MoveSpeed(target)*MoonFallWarning);
+                    if(chosen.Any(p=>(p-point).sqrMagnitude<MoonFallRadius*MoonFallRadius))continue;
+                    chosen.Add(point);
+                    QueueMoonFall(point,"Звездопад");
+                }
             }
         }
         for(int i=moonFalls.Count-1;i>=0;i--){
             var fall=moonFalls[i];
             if(Elapsed<fall.at)continue;
             moonFalls.RemoveAt(i);
-            foreach(var unit in RadiusUnits035(fall.point,8).ToArray())
-                if(MoonPlayer(unit)&&(unit.position-fall.point).sqrMagnitude<=64)
+            foreach(var unit in RadiusUnits035(fall.point,MoonFallRadius).ToArray())
+                if(MoonPlayer(unit)&&(unit.position-fall.point).sqrMagnitude<=MoonFallRadius*MoonFallRadius)
                     DamageUnit(unit,(ExpertTrial?130:90)*BossScale,1,"magic",true);
-            PulseAt(fall.point,8,new Color(.73f,.71f,1),"",.9f,"elune:star");
+            PulseAt(fall.point,MoonFallRadius,new Color(.73f,.71f,1),"",1.15f,MoonFallImpactFx);
         }
     }
     readonly List<(Vector2 point,float at)> moonFalls=new List<(Vector2,float)>();
+
+    void QueueMoonFall(Vector2 point,string label){
+        const float maxX=6144f/30,maxY=2048f/30;
+        point=new Vector2(Mathf.Clamp(point.x,-maxX,maxX),Mathf.Clamp(point.y,-maxY,maxY));
+        PulseAt(point,MoonFallRadius,new Color(.68f,.61f,1),label,MoonFallWarning,MoonFallWarningFx);
+        moonFalls.Add((point,Elapsed+MoonFallWarning));
+    }
     float MoonBandHaste(Unit unit)=>MoonEnemy(unit)&&InMoonBand(unit.position)?.20f:0;
 }
 }

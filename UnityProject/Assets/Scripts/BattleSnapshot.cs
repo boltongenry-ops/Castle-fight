@@ -24,7 +24,7 @@ namespace CastleFight {
                         ["yaw"]=Yaw(b.direction),["a"]=new JArray(b.pose),["repair"]=b.repairing,
                         ["repair_building"]=b.repairing?b.repairBuilding:-1,
                         ["repair_unit"]=b.repairing?b.repairUnit:-1};
-                if((spectator||cooperative)&&b.team==viewer)builder["jobs"]=new JArray(b.jobs);
+                if(b.team==viewer)builder["jobs"]=new JArray(b.jobs);
                 units.Add(builder);
             }
             foreach(var u in match.Units){
@@ -85,7 +85,7 @@ namespace CastleFight {
             };
             var pulses=match.Pulses.Where(p=>(cooperative||p.fx?.StartsWith("nerub-",StringComparison.Ordinal)==true
                 ||p.fx?.StartsWith("human:",StringComparison.Ordinal)==true
-                ||p.fx?.StartsWith("orc:",StringComparison.Ordinal)==true||HumanMatch.AuthoredUndeadPulse(p.fx)||HumanMatch.AuthoredElfPulse(p.fx)||HumanMatch.NorthernNaturePulse(p.fx)||HumanMatch.ElementalCorruptedPulse(p.fx)||RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None||p.fx is "heal_direct" or "resurrect" or "resurrect_caster")
+                ||p.fx?.StartsWith("orc:",StringComparison.Ordinal)==true||HumanMatch.AuthoredUndeadPulse(p.fx)||HumanMatch.AuthoredElfPulse(p.fx)||HumanMatch.NorthernNaturePulse(p.fx)||HumanMatch.ElementalCorruptedPulse(p.fx)||RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None||p.fx is HumanMatch.MechFlameLineFx or "heal_direct" or "resurrect" or "resurrect_caster")
                 &&visible(p.position)).Select(p=>new JObject{
                 ["i"]=p.id,["p"]=Point(p.position),["r"]=p.radius,["fx"]=p.fx,["txt"]=p.text,
                 ["age"]=p.age,["duration"]=p.duration,["unit"]=p.visualUnitId,
@@ -143,8 +143,12 @@ namespace CastleFight {
                 return new JObject{["i"]=w.visualId,["p"]=Point(point),["origin"]=showHeading?Point(previous):null,
                     ["source"]=showHeading?0:-1,["age"]=0,["duration"]=.25f,["fx"]="naga-wave-front",["color"]=new JArray(.42,1,1,1)};
             }).Where(w=>w!=null);
-            snapshot["pulses"]=new JArray(thunder.Concat(elfBeams).Concat(elementalForks).Concat(undeadWaves).Concat(nagaWaves)
-                .Concat(corruptedWaves).Concat(starfall).Concat(winterOrbs).Concat(pulses).Take(160));
+            var battleEffects=thunder.Concat(elfBeams).Concat(elementalForks).Concat(undeadWaves).Concat(nagaWaves)
+                .Concat(corruptedWaves).Concat(starfall).Concat(winterOrbs).Concat(pulses);
+            // The challenge's telegraphs take priority over incidental spell art when limiting a snapshot.
+            if(match.EluneActive)battleEffects=battleEffects.OrderByDescending(row=>
+                (string)row["fx"] is HumanMatch.MoonFallWarningFx or HumanMatch.MoonFallImpactFx);
+            snapshot["pulses"]=new JArray(battleEffects.Take(160));
             bool BeamActorVisible(int id) {
                 var actor=match.VisualUnit036(id);
                 return actor==null||!match.Hidden(actor)&&match.NightCanDetect(viewer,actor);
@@ -173,6 +177,10 @@ namespace CastleFight {
             float height=Mathf.Lerp(shot.startHeight,shot.endHeight,t)+4*arc*t*(1-t);
             var row=new JObject{["id"]=shot.id,["path"]=shot.weapon.missile,
                 ["p"]=Point(p,height),["origin"]=visible(shot.start)?Point(shot.start,shot.startHeight):null,["relative_height"]=true,["t"]=HumanMatch.SideOf(shot.team),["impact_age"]=shot.hit?(float?)shot.duration:null,["yaw"]=Yaw(shot.end-shot.start),["born"]=match.Elapsed-shot.age};
+            if(shot.fromBuilding&&row["origin"].Type!=JTokenType.Null){
+                row["tower_owner"]=shot.team;
+                row["tower_raw"]=match.Lines[shot.line].building;
+            }
             if(rosterArt!=null) {
                 row["roster_art"]=rosterArt.key;
                 row["flight_duration"]=shot.duration;

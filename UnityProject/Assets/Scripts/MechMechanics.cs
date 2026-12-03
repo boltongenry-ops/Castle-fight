@@ -154,6 +154,48 @@ public sealed partial class HumanMatch {
         var victim=FindUnit(target);if(!MechFighter(source)||!TeamMech[source.team]||Aspects[source.team]!=1||victim==null||victim.team==source.team||!MechFighter(victim))return false;
         return ++source.mechHeatAttacks%5==0;
     }
+    internal const string MechFlameLineFx="mech:flame-line";
+
+    void MechFlameLine(Shot shot,Weapon weapon) {
+        // Both flamegunner tiers have 150 spill distance and 90 spill radius in the source map.
+        const float extension=150f/30, halfWidth=90f/30;
+        var aim=shot.end-shot.start;
+        float length=aim.magnitude;
+        var direction=length>.001f?aim/length:FindUnit(shot.sourceId)?.direction??
+            (SideOf(shot.team)==0?Vector2.right:Vector2.left);
+        if(direction.sqrMagnitude<.001f)direction=SideOf(shot.team)==0?Vector2.right:Vector2.left;
+        length+=extension;
+        var end=shot.start+direction*length;
+        if(weapon.ground) {
+            var middle=shot.start+direction*(length*.5f);
+            float searchRadius=Mathf.Sqrt(length*length*.25f+halfWidth*halfWidth);
+            foreach(var unit in RadiusUnits035(middle,searchRadius).ToArray())
+                if(unit.id!=shot.target&&unit.hp>0&&!SameSide(shot.team,unit.team)&&!Hidden(unit)&&
+                    !Invulnerable(unit)&&!Flying(unit)&&!CorruptedAirborne(unit)&&
+                    Lines[unit.kind].unit is not ("YTct" or "n02E")&&InsideLine(unit.position))
+                    ResolveAttack(shot.sourceId,shot.team,unit.id,shot.damage,weapon,0,false);
+        }
+        if(weapon.structure) {
+            using(var huts=SimulationBuffers035.Take(Huts))foreach(var hut in huts)
+                if(hut.paid&&hut.hp>0&&HutTarget(hut)!=shot.target&&!SameSide(shot.team,hut.team)&&InsideLine(hut.position))
+                    DamageHut(hut,shot.damage,weapon.attack,shot.team,sourceId:shot.sourceId);
+            int side=EnemySide(shot.team);
+            if(shot.target!=-1&&!ChoirCastleEvades(side)&&InsideLine(BattleCastlePosition(side)))
+                DamageCastle(side,shot.damage,weapon.attack,sourceId:shot.sourceId);
+        }
+
+        PulseAt(end,halfWidth,new Color(1,.53f,.17f),"",.48f,MechFlameLineFx);
+        var pulse=Pulses[Pulses.Count-1];
+        pulse.visualSourceId=shot.sourceId;
+        pulse.visualSourcePosition=shot.start;
+
+        bool InsideLine(Vector2 point) {
+            var offset=point-shot.start;
+            float along=Vector2.Dot(offset,direction);
+            return along>=0&&along<=length&&(offset-direction*along).sqrMagnitude<=halfWidth*halfWidth;
+        }
+    }
+
     void MechHeatBurst(int team,Vector2 point,int primary) {
         var targets=Units.Where(u=>MechFighter(u)&&!SameSide(u.team,team)&&Vector2.Distance(u.position,point)<=200f/30).OrderBy(u=>u.id==primary?0:1).ThenBy(u=>(u.position-point).sqrMagnitude).Take(6).ToArray();foreach(var u in targets)DamageUnit(u,80,team);MechHeatBursts++;PulseAt(point,200f/30,new Color(1,.5f,.1f),"Перегрев",.8f,"mech:overheat");
     }

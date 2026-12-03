@@ -11,9 +11,11 @@ public sealed partial class PcGame {
         public int orcTarget=-1;
         public float rosterCutoff=1;
         public bool soulBolt,hitscan,checkedNative;
+        public int randomiusRace=-1;
+        public Vector3 randomiusOrigin;
         public RangedArt rosterArt,extraTexture;
         internal bool Authored=>soulBolt||orcArt!=null&&orcArt!="fire"||HumanMatch.ReplacesElfMissile(elfArt);
-        internal bool Timed=>rosterArt!=null||orcArt!=null||elfArt!=null||soulBolt;
+        internal bool Timed=>randomiusRace>=0||rosterArt!=null||orcArt!=null||elfArt!=null||soulBolt;
     }
     readonly Dictionary<int,ProjectileTrack> projectileTracks=new Dictionary<int,ProjectileTrack>();
     readonly List<int> retiredProjectiles=new List<int>();

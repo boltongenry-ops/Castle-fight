@@ -70,7 +70,7 @@ public sealed partial class PcGame {
     void NetworkSnapshot(JObject packet) {
         if(!onlineMatch||onlineReplica==null||match==null)return;
         try {
-            onlineReplica.Apply(packet,recordMotion:true);ConfirmPrimarchBlink();ApplyNetworkCards(packet,NetworkViewSide);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,match.Elapsed,packet["effects"] as JArray);
+            onlineReplica.Apply(packet,recordMotion:true);ConfirmPrimarchBlink();ConfirmRandomiusBlink();ApplyNetworkCards(packet,NetworkViewSide);ApplyNetworkSight(packet);onlineSnapshotAt=Time.unscaledTime;RecoverySnapshotReceived();onlineBattleStats=packet["battle_stats"] as JArray??new JArray();AspectOnlineApply(packet["aspects"] as JObject);DrawOnlineProjectiles(packet["projectiles"] as JArray,match.Elapsed,packet["effects"] as JArray);
             if(DuoBattle){
                 duoBoss=packet["boss"] as JObject;
                 duoTransition=(string)packet["transition"];
@@ -100,6 +100,7 @@ public sealed partial class PcGame {
             if(!projectileTracks.TryGetValue(id,out var track)){
                 track=new ProjectileTrack();projectileTracks[id]=track;
                 var originPoint=row["origin"] as JArray??p;var soundPoint=NetworkProjectilePoint(originPoint,relativeHeight);
+                TagRandomiusTower(track,row,soundPoint);
                 BattleAudio.For(match)?.Missile((string)row["path"],3,false,new Vector2(soundPoint.x,-soundPoint.z));
                 if(row["origin"] is JArray origin&&origin.Count==3){track.born=Mathf.Min(stamp,(float?)row["born"]??stamp);track.motion.Push(NetworkProjectilePoint(origin,relativeHeight),rotation,track.born);}
             }
@@ -166,6 +167,8 @@ public sealed partial class PcGame {
                 var impactPoint=NetworkProjectilePoint(end);HdModels.ShotPaths.TryGetValue(pair.Key,out var missile);BattleAudio.For(match)?.Missile(missile,3,true,new Vector2(impactPoint.x,-impactPoint.z));
                 track.motion.Push(NetworkProjectilePoint(end),track.motion.Sample(track.motion.LastTime).rotation,track.retire);break;
             }
+            if(RandomiusDecoratesTowerShot(track)&&!float.IsPositiveInfinity(track.orcImpact))
+                track.retire=Mathf.Max(track.retire,track.orcImpact+.32f);
         }
     }
     void NetworkReturnToMenu(){onlineMatch=false;onlineStarted=false;onlineReplica=null;showBattleChat=false;StopDirectory();MainMenu();}

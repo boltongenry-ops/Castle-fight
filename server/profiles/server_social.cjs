@@ -3,6 +3,7 @@ const wardrobeStickerPacks={
  crimson:['outfit_crimson_sharingan','Алый Архитектор'],
  arthur:['outfit_arthur_orcs','Свой среди чужих'],
  tundra:['outfit_tundra_north','Тундра'],
+ randomius:['outfit_artemius_randomius','Артёмиус Рандомиус'],
  primarch:['outfit_vladimir_primarch','Владимирский Примарх'],
 };
 // Uses the existing profile database and authenticated session. Never trust caller ids.

@@ -79,7 +79,7 @@ public sealed partial class PcGame {
     }
 
     async Task<(GameObject,GltfImport,Material[])> ImportRitualActor(byte[] bytes,string raw,string title,
-        float scale,float height,float yaw,bool spellPose,bool mipmaps=false){
+        float scale,float height,float yaw,bool spellPose,bool mipmaps=false,bool staticPose=false){
         var importer=new GltfImport();
         var materials=new List<Material>();
         var library=new GameObject(title+" model template");
@@ -94,16 +94,17 @@ public sealed partial class PcGame {
             var root=new GameObject(title);
             root.transform.SetParent(library.transform,false);
             animated.transform.SetParent(root.transform,false);
-            var clips=importer.GetAnimationClips();
-            if(new[]{"Stand","Walk","Attack","Death"}.Any(name=>!clips.Any(clip=>clip.name==name))||
-                spellPose&&!clips.Any(clip=>clip.name=="Spell"))
+            var clips=importer.GetAnimationClips()??Array.Empty<AnimationClip>();
+            if(!staticPose&&(new[]{"Stand","Walk","Attack","Death"}.Any(name=>!clips.Any(clip=>clip.name==name))||
+                spellPose&&!clips.Any(clip=>clip.name=="Spell")))
                 throw new InvalidDataException("Missing combat animation");
             var json=JObject.Parse(Encoding.UTF8.GetString(bytes,20,BitConverter.ToInt32(bytes,12)));
             var slots=((JArray)json["meshes"][0]["primitives"]).Select(p=>(int)p["material"]).ToArray();
             var shader=Shader.Find("CastleFight/NativeUnit");
             int slot=0;
-            foreach(var skin in animated.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-                var assigned=skin.sharedMaterials;
+            Renderer[] renderers=staticPose?animated.GetComponentsInChildren<MeshRenderer>(true):animated.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach(var renderer in renderers){
+                var assigned=renderer.sharedMaterials;
                 for(int i=0;i<assigned.Length;i++){
                     var spec=json["materials"][slots[slot++]];
                     var pbr=spec["pbrMetallicRoughness"];
@@ -122,15 +123,25 @@ public sealed partial class PcGame {
                     if(spec["emissiveFactor"]!=null)material.SetFloat("_Unlit",.45f);
                     materials.Add(material);assigned[i]=material;
                 }
-                skin.sharedMaterials=assigned;skin.updateWhenOffscreen=true;
-                skin.shadowCastingMode=ShadowCastingMode.Off;
+                renderer.sharedMaterials=assigned;
+                if(renderer is SkinnedMeshRenderer skin)skin.updateWhenOffscreen=true;
+                renderer.shadowCastingMode=ShadowCastingMode.Off;
             }
             if(slot!=slots.Length)throw new InvalidDataException("Unexpected animated submeshes");
+            if(staticPose){
+                if(renderers.Length==0)throw new InvalidDataException("Missing static pose mesh");
+                var bounds=renderers[0].bounds;
+                foreach(var renderer in renderers)bounds.Encapsulate(renderer.bounds);
+                if(bounds.size.y<=.01f)throw new InvalidDataException("Invalid static pose bounds");
+                float fit=height/bounds.size.y;
+                animated.transform.localScale=Vector3.one*fit;
+                animated.transform.localPosition=new Vector3(-bounds.center.x,-bounds.min.y,-bounds.center.z)*fit;
+            }
             root.transform.localScale=Vector3.one*scale;
             animated.transform.localRotation=Quaternion.Euler(0,yaw,0);
             var view=root.AddComponent<PcModel>();
             view.raw=raw;view.appearanceKey="pepe"; // This rig has no WC3 geoset tracks.
-            view.animatedRoot=animated;view.clips=clips;view.godotHeight=height;
+            view.animatedRoot=animated;view.clips=clips;view.godotHeight=height;view.particleOnly=staticPose;
             return (root,importer,materials.ToArray());
         }catch{
             Destroy(library);

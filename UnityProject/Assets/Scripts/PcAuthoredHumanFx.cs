@@ -240,8 +240,11 @@ public sealed partial class PcGame {
         RenderNorthernNaturePulses(fx,camera);
         RenderElementalCorruptedSpells(fx,camera,time,alpha);
         if(fx.HasRaceSpells)RenderRemainingRaceSpells(fx,camera,time,alpha);
+        RenderEluneStarfall(fx,camera);
+        RenderMechFlameLines(fx,camera);
         RenderRosterProjectiles(fx,camera,time,alpha);
         RenderPrimarchEffects(fx,camera);
+        RenderRandomiusMagic(fx,camera,alpha);
         fx.End();
     }
 

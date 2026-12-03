@@ -572,7 +572,7 @@ public sealed partial class PcGame {
         foreach(int id in moonExpired){Destroy(moonImages[id].gameObject);moonImages.Remove(id);moonImageKinds.Remove(id);}
         foreach(var pulse in match.Pulses){
             if(pulse.fx?.StartsWith("elune:",StringComparison.Ordinal)!=true||!ShowPulse036(pulse))continue;
-            if(pulse.fx=="elune:star")DrawPepeWarcraftFx("naga_purge",World(pulse.position),pulse.age,2);
+            if(!HasAuthoredHumanFx&&pulse.fx==HumanMatch.MoonFallImpactFx)DrawPepeWarcraftFx("naga_purge",World(pulse.position),pulse.age,2);
         }
     }
 
@@ -589,10 +589,59 @@ public sealed partial class PcGame {
             batch.Paint(root?"elune:roots":"elune:shield",view.transform.position,1.45f,Mathf.Repeat(match.Elapsed*.4f,1),unit.id);
             budget--;
         }
+        if(HasAuthoredHumanFx)return;
         foreach(var pulse in match.Pulses){
-            if(pulse.fx!="elune:warning"||!ShowPulse036(pulse))continue;
+            if(pulse.fx!=HumanMatch.MoonFallWarningFx||!ShowPulse036(pulse))continue;
             if(!batch)batch=visuals.AddComponent<PepeSkillFx>();
             batch.Paint("elune:warning",World(pulse.position),pulse.radius,pulse.age/pulse.duration,pulse.id);
+        }
+    }
+
+    void RenderEluneStarfall(BattleVfxBatch fx,Camera camera){
+        if(!match.EluneActive)return;
+        var violet=new Color(.58f,.48f,1);
+        var white=new Color(.88f,.92f,1);
+        foreach(var pulse in match.Pulses){
+            if(pulse.fx is not (HumanMatch.MoonFallWarningFx or HumanMatch.MoonFallImpactFx)||
+                pulse.duration<=0||pulse.age>=pulse.duration||!ShowPulse036(pulse))continue;
+            var ground=World(pulse.position);
+            if(!HumanScreenVisible(camera,ground,.4f))continue;
+            float radius=pulse.radius;
+            if(pulse.fx==HumanMatch.MoonFallWarningFx){
+                float progress=Mathf.Clamp01(pulse.age/pulse.duration);
+                float brightness=.75f+progress*.25f;
+                DrawEluneFallRim(fx,pulse.position,radius,violet,brightness);
+                fx.Ground(ground+Vector3.up*.015f,radius*(.40f+.53f*progress),white,.48f*brightness,1,0);
+                fx.Ground(ground,radius,violet,.28f,0,0);
+                float left=pulse.duration-pulse.age;
+                if(left<.55f){
+                    float flight=Mathf.Clamp01(left/.55f);
+                    var path=Vector3.up*21+fx.Right*6;
+                    var head=ground+Vector3.up*.35f+path*flight;
+                    fx.Stroke(head+path*.30f,head,.74f,violet,1-flight*.45f);
+                    fx.Stroke(head+path*.24f,head,.30f,white,1-flight*.36f);
+                    fx.Glow(head,.94f,1.35f,white,1-flight*.32f);
+                }
+            }else{
+                float progress=Mathf.Clamp01(pulse.age/pulse.duration);
+                float flash=Mathf.Clamp01(1-pulse.age*3.1f);
+                DrawEluneFallRim(fx,pulse.position,radius*Mathf.Lerp(.30f,1,progress),white,1-progress);
+                fx.Ground(ground,radius,violet,.58f*(1-progress),0,0);
+                fx.Glow(ground+Vector3.up*.95f,3.8f,2.4f,white,flash);
+                fx.Spray(ground+Vector3.up*.2f,pulse.age,violet,Application.isMobilePlatform?8:15,10,1.05f);
+            }
+            Art036.rendered.Add(pulse.id);
+        }
+    }
+
+    void DrawEluneFallRim(BattleVfxBatch fx,Vector2 center,float radius,Color tint,float alpha){
+        const int steps=32;
+        var last=World(center+Vector2.right*radius)+Vector3.up*.18f;
+        for(int i=1;i<=steps;i++){
+            float angle=i*(2*Mathf.PI/steps);
+            var point=World(center+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*radius)+Vector3.up*.18f;
+            fx.Stroke(last,point,.20f,tint,alpha);
+            last=point;
         }
     }
 
@@ -604,6 +653,8 @@ public sealed partial class PcGame {
             match.EluneShattered?"Расколотая луна · Звездопад":"Затмение · Теневые залпы";
         FitBossText(new Rect(EluneHud.x+86,EluneHud.y+47,EluneHud.width-102,28),phase,small,16);
         string detail=match.EluneShattered?$"Звездопад через {Mathf.CeilToInt(match.EluneStormIn)} с":"Лунные щиты · Не дайте им восстановиться";
+        if(match.Pulses.Any(p=>p.fx==HumanMatch.MoonFallWarningFx&&p.age<p.duration))
+            detail="Звезды ударят по отмеченным кругам";
         FitBossText(new Rect(EluneHud.x+86,EluneHud.y+78,EluneHud.width-102,25),detail,small,13);
     }
 

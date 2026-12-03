@@ -37,6 +37,7 @@ WARDROBE_EMOTES = {
     "crimson": ("outfit_crimson_sharingan", "Алый Архитектор"),
     "arthur": ("outfit_arthur_orcs", "Свой среди чужих"),
     "tundra": ("outfit_tundra_north", "Тундра"),
+    "randomius": ("outfit_artemius_randomius", "Артёмиус Рандомиус"),
     "primarch": ("outfit_vladimir_primarch", "Владимирский Примарх"),
 }
 EMOTE_COOLDOWN = 1.5

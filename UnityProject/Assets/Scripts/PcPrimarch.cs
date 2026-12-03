@@ -60,7 +60,7 @@ public sealed partial class PcGame {
         return true;
     }
 
-    bool TryPrimarchWorkTarget(HumanMatch.Builder worker,out Vector3 target) {
+    bool TryBuilderWorkTarget(HumanMatch.Builder worker,out Vector3 target) {
         target=default;
         if(worker.pose!="Stand Work")return false;
         if(worker.repairing){
@@ -75,6 +75,7 @@ public sealed partial class PcGame {
                 return true;
             }
         }
+        int constructionJob=!worker.repairing&&worker.jobs.Count>0?worker.jobs[0]:-1;
         float nearest=3.3f*3.3f;
         HumanMatch.Hut hut=null;
         foreach(var candidate in match.Huts){
@@ -82,7 +83,7 @@ public sealed partial class PcGame {
                 if(candidate.id==worker.repairBuilding){hut=candidate;break;}
                 continue;
             }
-            if(candidate.team!=0||candidate.paid||!candidate.started)continue;
+            if(candidate.team!=worker.team||candidate.paid||!candidate.started||constructionJob>0&&candidate.id!=constructionJob)continue;
             float distance=(candidate.position-worker.position).sqrMagnitude;
             if(distance<nearest){nearest=distance;hut=candidate;}
         }
@@ -100,7 +101,7 @@ public sealed partial class PcGame {
             DrawPrimarchFlight(fx,actor,age);
             if(age<primarchDuration)return;
         }
-        if(!HumanScreenVisible(camera,actor.transform.position,.25f)||!TryPrimarchWorkTarget(match.Builders[0],out var target))return;
+        if(!HumanScreenVisible(camera,actor.transform.position,.25f)||!TryBuilderWorkTarget(match.Builders[0],out var target))return;
         if(actor!=primarchActor){
             primarchActor=actor;
             primarchNozzle=null;

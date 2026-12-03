@@ -27,7 +27,8 @@ public sealed partial class PcGame {
             Aura(RemainingRaceSpellArt.Status(id),unit.abilities.Contains(id)?.92f:.72f,status:id);
             if(count>=3)return;
         }
-        if(unit.abilities.Contains("A012")||unit.abilities.Contains("ANpi"))Aura(RaceSpellLook.HellFire,.91f);
+        if(unit.abilities.Contains("A012"))Aura(RaceSpellLook.HellFire,.91f,status:"A012");
+        else if(unit.abilities.Contains("ANpi"))Aura(RaceSpellLook.HellFire,.91f,status:"ANpi");
         if(unit.abilities.Contains("ANAR"))Aura(RaceSpellLook.Web,.80f);
         if(unit.abilities.Contains("CT05"))Aura(RaceSpellLook.WarChant,.85f,status:"CT05");
         if(unit.spellTimers.TryGetValue("BHBz",out float berserk)&&berserk>0)Aura(RaceSpellLook.RedSmoke,.95f);
@@ -81,6 +82,9 @@ public sealed partial class PcGame {
                     Plumes(fx,look,p,r,height*.54f,time,intensity*.70f,2);
                 }
                 break;
+            case RaceSpellLook.HellFire when status is "A012" or "ANpi":
+                InfernalAura(fx,p,r,time,intensity);
+                break;
             case RaceSpellLook.HellFire:case RaceSpellLook.BrewFire:case RaceSpellLook.Exhaust:
                 Flames(fx,look,p,r,height*1.37f,time,intensity,look==RaceSpellLook.Exhaust?2:3);
                 Particles(fx,look,p,r,height*1.39f,time,intensity,5);
@@ -113,8 +117,50 @@ public sealed partial class PcGame {
         }
     }
 
+    static void InfernalAura(BattleVfxBatch fx,Vector3 feet,float radius,float time,float intensity) {
+        float flicker=.88f+.12f*Mathf.Sin(time*4);
+        fx.Ground(feet,radius*1.25f,Ember,intensity*.45f*flicker,0,0);
+        fx.Ground(feet,radius*1.06f,Ember,intensity*.72f*flicker,1,time*.24f);
+        int tongues=Application.isMobilePlatform?4:6;
+        for(int i=0;i<tongues;i++){
+            float phase=Mathf.Repeat(time*.96f+i*.618f,1);
+            float angle=time*.62f+i*Mathf.PI*2/tongues;
+            var radial=Radial(angle);
+            var tangent=Radial(angle+Mathf.PI*.5f);
+            float height=radius*(.21f+phase*.28f);
+            var point=feet+radial*radius*(.87f+phase*.13f)+Vector3.up*(height*.64f);
+            float light=intensity*Mathf.Sin(phase*Mathf.PI);
+            Sprite(fx,RaceSpellLook.HellFire,point,tangent*radius*.27f,
+                (fx.Up+tangent*.56f)*height,time+i,light*.82f,Ember,SpellSurface.Flame);
+            var spark=point+Vector3.up*height+tangent*phase*radius*.42f;
+            fx.Glow(spark,.10f,.13f,Gold,light*.81f);
+        }
+    }
+
+    void RenderMechFlameLines(BattleVfxBatch fx,Camera camera) {
+        foreach(var pulse in match.Pulses){
+            if(pulse.fx!=HumanMatch.MechFlameLineFx||pulse.visualSourceId<=0||
+                pulse.duration<=0||pulse.age>=pulse.duration||!FogVisible(pulse.visualSourcePosition)||!ShowPulse036(pulse))continue;
+            var start=World(pulse.visualSourcePosition)+Vector3.up*.8f;
+            var end=World(pulse.position)+Vector3.up*.55f;
+            if(!HumanScreenVisible(camera,(start+end)*.5f,.35f))continue;
+            float t=Mathf.Clamp01(pulse.age/pulse.duration);
+            float fade=(1-t)*(1-t);
+            var head=Vector3.Lerp(start,end,Mathf.SmoothStep(.32f,1,t*3));
+            fx.Stroke(start,head,.83f,Ember,fade*.86f);
+            fx.Stroke(start,head,.25f,Ivory,fade*.88f);
+            for(int i=0;i<5;i++){
+                float along=(i+1)/6f;
+                var point=Vector3.Lerp(start,head,along)+Vector3.up*(.1f+.35f*t);
+                fx.Glow(point,.35f+along*.48f,.26f+along*.23f,Ember,fade*.66f,0,0);
+            }
+            Art036.rendered.Add(pulse.id);
+        }
+    }
+
     void RenderRemainingRaceSpells(BattleVfxBatch fx,Camera camera,float time,float alpha) {
         foreach(var p in match.Pulses) {
+            if(RandomiusReplacesBlink(p)){Art036.rendered.Add(p.id);continue;}
             var look=RemainingRaceSpellArt.Pulse(p.fx);
             if(look==RaceSpellLook.None||p.duration<=0||p.age>=p.duration||!ShowPulse036(p))continue;
             var point=World(p.position);

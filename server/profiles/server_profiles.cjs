@@ -131,7 +131,7 @@ async function handle(route,data){
   const targets=pieces.length?pieces:[item];
   if(data.action==='buy'){
    if(!user.unlocked.includes(item.id)){
-    if(item.role!=='set'&&!['outfit_crimson_sharingan','outfit_arthur_orcs','outfit_tundra_north','outfit_vladimir_primarch'].includes(item.id))fail('В магазине доступны только комплекты. Приобретённые предметы остались в арсенале.');
+    if(item.role!=='set'&&!['outfit_crimson_sharingan','outfit_arthur_orcs','outfit_tundra_north','outfit_vladimir_primarch','outfit_artemius_randomius'].includes(item.id))fail('В магазине доступны только комплекты. Приобретённые предметы остались в арсенале.');
     const missing=pieces.filter(piece=>!user.unlocked.includes(piece.id));
     const cost=pieces.length?Math.min(item.cost,missing.reduce((sum,piece)=>sum+piece.cost,0)):item.cost;
     if((user.coins||0)<cost)fail('Недостаточно жетонов');

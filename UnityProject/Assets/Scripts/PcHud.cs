@@ -83,7 +83,8 @@ public sealed partial class PcGame {
             Source(hudTiles[i],new Rect(0,0,hudTiles[i].width,48),new Rect(i*409.6f,0,width,28));
         }
         Source(hudTiles[1],new Rect(170,0,180,110),new Rect(546,0,144,66));
-        GUI.DrawTexture(new Rect(619,5,42,42),timeIndicator);
+        if(atmosphere.Active)DrawBattleClock(new Rect(601,8,78,25),hudText,true);
+        else GUI.DrawTexture(new Rect(619,5,42,42),timeIndicator);
         }
         var topButton=theme?.Top(button)??new GUIStyle(button){fontSize=Application.isMobilePlatform?15:13,alignment=TextAnchor.MiddleCenter,padding=new RectOffset(3,3,0,0)};float topHeight=Application.isMobilePlatform?40:24;
         if(!SpectatorSceneReady){

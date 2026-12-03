@@ -70,6 +70,7 @@ public sealed partial class PcGame {
             frame["enemy_builder"]=FogVisible(match.Builders[1].position);
             frame["phase_two"]=match.WinterPhaseTwo||match.HordeSecondStage||match.AbyssSecondPhase||match.QuackDownpour||match.ProtocolMarch;
             frame["downpour"]=match.QuackDownpour;
+            frame["weather_seed"]=LocalAtmosphereSeed();
             frame["boss"]=CaptureSpectatorBoss();
         }
         SendSpectatorFrame(spectatorTransport,spectatorBroadcast,frame);
@@ -284,6 +285,7 @@ public sealed partial class PcGame {
             throw new FormatException("Invalid spectator fog dimensions");
         bool firstFrame=spectatorFog==null;
         spectatorReplica.Apply(frame);
+        spectatorAtmosphereSeed=(uint?)frame["weather_seed"];
         spectatorFog=current;spectatorExplored=explored;
         spectatorBoss=frame["boss"] as JObject;
         if(match.EluneActive)match.ApplyDuoBossState(spectatorBoss,null);

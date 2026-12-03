@@ -82,7 +82,10 @@ public sealed partial class PcGame {
         foreach(var icon in authoredBuildingIcons.Values)if(icon)Destroy(icon);
         authoredBuildingIcons.Clear();
     }
-    Texture2D CatalogBuildingIcon(int race,int row,string raw){if(raw==HumanMatch.NerubSiegeBuilding)return NerubIcon("Building-"+raw)??CombatIcon(false,"siege");if(raw==HumanMatch.NerubDevourBuilding)return NerubIcon("Building-"+raw)??ContentResources.Load<Texture2D>("NerubianBuildingIcon/hNV3");var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
+    Texture2D CatalogBuildingIcon(int race,int row,string raw){
+        if(race==RandomiusRace&&EquippedSuite(RandomiusRace)?.Id==RandomiusOutfitId&&RandomiusBuildingIcon(raw) is Texture2D styled&&styled)
+            return styled;
+        if(raw==HumanMatch.NerubSiegeBuilding)return NerubIcon("Building-"+raw)??CombatIcon(false,"siege");if(raw==HumanMatch.NerubDevourBuilding)return NerubIcon("Building-"+raw)??ContentResources.Load<Texture2D>("NerubianBuildingIcon/hNV3");var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
     Texture2D BuilderBuildingIcon(int kind){
         var outfit=OutfitBuildingArt(match.Lines[kind].building);
         return outfit?outfit:HdIcon(MatchBuildingIcon(kind));

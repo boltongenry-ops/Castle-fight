@@ -25,6 +25,8 @@ internal static class WardrobeCatalog {
         }
     }
     internal static readonly BuilderSuite[] Suites={
+        new BuilderSuite("outfit_artemius_randomius","randomius","randomius-builder","Artemius Randomius","Артёмиус Рандомиус","h075",12,2.05f,
+            "randomius-aura",new Color(.74f,.48f,1),new Color(.88f,.66f,1),("forge","Сейчас построим"),("portal","Куда меня занесло?"),("prism","Сила стихий"),("cheers","Высший класс!")),
         new BuilderSuite("outfit_vladimir_primarch","primarch","primarch-builder","Vladimirsky Primarch","Владимирский Примарх","h06P",6,2.0f,
             "primarch-aura",new Color(.31f,.83f,.95f),new Color(.65f,.92f,1),("synth","Материал готов"),("gear","Починим"),("boost","На тяге!"),("victory","Готов к бою")),
         new BuilderSuite("outfit_crimson_sharingan","crimson","crimson-architect","Crimson Architect","Алый Архитектор","h075",12,1.984f,
@@ -56,7 +58,7 @@ internal static class WardrobeCatalog {
         }
         if(Application.isMobilePlatform) return null;
         var path=MobileContent.Media("Frontend/Wardrobe/"+name+".bytes");
-        return File.Exists(path)?File.ReadAllBytes(path):PrimarchArtPackage.Bytes(name);
+        return File.Exists(path)?File.ReadAllBytes(path):PrimarchArtPackage.Bytes(name)??RandomiusArtPackage.Bytes(name);
     }
 
     internal static void Extend(JArray items){
@@ -144,7 +146,7 @@ public sealed partial class PcGame {
         } catch(IOException error) {
             Debug.LogWarning("Wardrobe asset "+name+": "+error.Message);
         }
-        if(texture||!PrimarchArtPackage.Contains(name))art.textures[name]=texture;
+        if(texture||!PrimarchArtPackage.Contains(name)&&!RandomiusArtPackage.Contains(name))art.textures[name]=texture;
         return texture;
     }
 
@@ -199,6 +201,7 @@ public sealed partial class PcGame {
 
     IEnumerator LoadBuilderSuite(WardrobeCatalog.BuilderSuite suite,int generation){
         var art=OutfitArt;
+        if(suite.Id==RandomiusOutfitId){yield return AwaitRandomiusArt();yield return LoadRandomiusIdle(generation);}
         if(art.suiteModels.TryGetValue(suite.Id,out var existing)&&existing.model)yield break;
         if(suite.Id==PrimarchOutfitId)yield return AwaitPrimarchArt();
         var data=WardrobeCatalog.Bytes(suite.Model);
@@ -275,7 +278,7 @@ public sealed partial class PcGame {
         var state=OutfitArt;
         string action=state.sealEnabled?"Выключить свечение":"Включить свечение";
         if(ArtButton("builder."+pack.Key+"-glow",Slot(3,1),OutfitTexture(pack.Aura,true),"",
-            action+(pack.Id==PrimarchOutfitId?"\nРеакторное кольцо под Примархом":"\nСвечение под строителем и наземными бойцами"),state.sealEnabled)){
+            action+(pack.Id==RandomiusOutfitId?"\nРуническая печать под Артёмиусом":pack.Id==PrimarchOutfitId?"\nРеакторное кольцо под Примархом":"\nСвечение под строителем и наземными бойцами"),state.sealEnabled)){
             state.sealEnabled=!state.sealEnabled;
             if(!state.sealEnabled&&state.sealView)state.sealView.SetActive(false);
         }
@@ -327,7 +330,7 @@ public sealed partial class PcGame {
         }
         if(pack.Id!=PrimarchOutfitId||Time.unscaledTime-primarchLaunchAt>=primarchDuration)
             Add(builders[0].transform.position,1.75f);
-        if(pack.Id!=PrimarchOutfitId)foreach(var unit in match.Units){
+        if(pack.Id!=PrimarchOutfitId&&pack.Id!=RandomiusOutfitId)foreach(var unit in match.Units){
             if(pack.Key!="crimson"&&unit.team!=0)continue;
             if(unit.hp<=0||match.Flying(unit)||!units.TryGetValue(unit.id,out var view)||!view.gameObject.activeSelf)continue;
             Add(view.transform.position,Mathf.Clamp(view.godotHeight*.52f,1.05f,2.1f));
@@ -387,6 +390,7 @@ public sealed partial class PcGame {
         ClearCrimsonSeal();
         ReleaseRitualArt(art.crimson,art.crimsonImport,art.crimsonMaterials);
         ReleaseRitualArt(art.moonleaf,art.moonleafImport,art.moonleafMaterials);
+        ReleaseRandomiusIdle();
         foreach(var model in art.suiteModels.Values)ReleaseRitualArt(model.model,model.importer,model.materials);
         foreach(var material in art.materials.Values) if(material) Destroy(material);
         foreach(var texture in art.textures.Values) if(texture) Destroy(texture);
