@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 
 
 REPO = 'boltongenry-ops/Castle-fight'
-TAG = 'v0.52.2'
+TAG = 'v0.52.3'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:e46dad464bca23213f05730db67b6bf257732586dae901a0603a221b8fe776af'
+EXPECTED = 'sha256:9dcaaec9561e147cda430fd05b5dd9ec9ddceb84bd3cdef4ae5b495323780fbc'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -18,10 +18,10 @@ def check_release():
     ])
     release = json.loads(response)
     if not release['isDraft'] or release['isPrerelease']:
-        raise RuntimeError('Expected the approved draft release')
+        raise RuntimeError('Expected the existing public stable release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2147433006:
+            if asset['digest'] != EXPECTED or asset['size'] != 2147443651:
                 raise RuntimeError('Published Portable differs from the verified build')
             return True
     return False
@@ -38,11 +38,11 @@ def main():
         subprocess.run([
             'curl', '--fail', '--location', '--retry', '3', '--max-time', '600',
             '--silent', '--show-error', '--output', str(baseline),
-            f'https://github.com/{REPO}/releases/download/v0.52.1/{NAME}',
+            f'https://github.com/{REPO}/releases/download/v0.52.2/{NAME}',
         ], check=True)
         subprocess.run([
             sys.executable, str(INPUTS / 'reconstruct_portable.py'), str(baseline),
-            str(INPUTS / 'windows.literal'), str(INPUTS / 'recipe0522.json'), '--output', str(portable),
+            str(INPUTS / 'windows.literal'), str(INPUTS / 'recipe0523.json'), '--output', str(portable),
         ], check=True)
         if not check_release():
             upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '-R', REPO])
