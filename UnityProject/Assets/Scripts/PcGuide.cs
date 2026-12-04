@@ -161,8 +161,23 @@ public sealed partial class PcGame {
             text.Append("\nСундук приносит 3,15 золота за 10 с. Первый увеличивает общий доход на 25%, два — на 46,25%, три — на 64,25%. Дальше прибавка за сундук уменьшается до 6,25 процентного пункта.");
         if(line.slots>0)text.Append("\nЗанимает легендарное место");if(line.woodReward>0)text.Append("\nПри покупке: +").Append(line.woodReward).Append(" дерева");
         if(GuideUnitKinds(guideEntry).Length>0){var hut=new HumanMatch.Hut{kind=guideEntry,team=0,spent=GuideInvestment(guideEntry)};text.Append("\nВыпускает: ").Append(string.Join(" / ",GuideUnitKinds(guideEntry).Select(k=>guideAuthority.Lines[k].unitName))).Append("\nЦикл при полном вложении: ").Append(guideAuthority.Interval(hut).ToString("F1")).Append(" с");}
+        if(!guideUnit&&line.building=="h09T")
+            text.Append("\n\nПитание и очищение\nСоюзные здания и замок в радиусе 180 получают +2 брони. В этом радиусе башни наносят на 25% больше урона, а здания восстанавливают дополнительно 0,25 маны в секунду. Бойцы, выпущенные из запитанного здания, получают +100 здоровья, +2 брони и +20% урона. Раз в 4 секунды электростанция снимает заморозку и Кулак ада с построек в радиусе 252.");
+        if(!guideUnit&&line.building=="h05Z")
+            text.Append("\n\nВыбор улучшения\nКнига метеоров обстреливает летающих врагов. Книга стихийных дождей вызывает буран или грозу против наземных врагов.");
         var abilities=guideUnit?HumanMatch.Strings(stats["abilities"]):line.abilities;
+        if(!guideUnit&&line.building=="h061")abilities=abilities.Append("A0DC").ToArray();
+        int beforeAbilities=text.Length;
         foreach(string id in abilities.Distinct()){var cfg=guideAuthority.Abilities[id];if(cfg==null||(bool?)cfg["hide_card"]==true||!ContextAbilityVisible(guideUnit?actor.unit:line.building,id,cfg)||(string)cfg["kind"]=="marker"&&(bool?)cfg["card_description"]!=true)continue;var shown=guideUnit?GuideSkillConfig(GuideActorKind,id,cfg):cfg;string desc=ContextSkillTip(guideUnit?actor.unit:line.building,id,shown).Trim();if(desc.Length>0)text.Append("\n\n").Append(desc);}
+        if(text.Length==beforeAbilities&&weapons.Length>0){
+            bool ground=weapons.Any(w=>w.ground),air=weapons.Any(w=>w.air),structures=weapons.Any(w=>w.structure);
+            string targets=ground&&air?"наземные и летающие бойцы":air?"летающие бойцы":ground?"наземные бойцы":"";
+            if(structures)targets=targets==""?"постройки":targets+", постройки";
+            if(targets!=""){
+                text.Append(guideUnit?"\n\nОбычная атака":"\n\nОборона");
+                text.Append("\nЦели: ").Append(targets).Append('.');
+            }
+        }
         return text.ToString();
     }
     void DrawGuide(){
