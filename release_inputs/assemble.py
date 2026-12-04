@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 
 
 REPO = 'boltongenry-ops/Castle-fight'
-TAG = 'v0.52.7'
-NAME = 'CastleFight-Android.apk'
-EXPECTED = 'sha256:1b00daf20233d500b4a8fc6fb3133da45538ad7097b3608cc503cf7be915b190'
+TAG = 'v0.52.8'
+NAME = 'CastleFight-Portable.exe'
+EXPECTED = 'sha256:bf4f2adedd724b2c7ad819491e6e18ce55a1b532aee5818c8f94b7fe4f314dbc'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -18,39 +18,39 @@ def check_release():
     ])
     release = json.loads(response)
     if not release['isDraft'] or release['isPrerelease']:
-        raise RuntimeError('Expected the existing public stable release')
+        raise RuntimeError('Expected the approved draft release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 356946343:
-                raise RuntimeError('Published Android APK differs from the verified build')
+            if asset['digest'] != EXPECTED or asset['size'] != 2147476664:
+                raise RuntimeError('Published Portable differs from the verified build')
             return True
     return False
 
 
 def main():
     if check_release():
-        print('Verified Android APK already published', flush=True)
+        print('Verified Portable already published', flush=True)
         return
     with TemporaryDirectory(prefix='castle-fight-release-049-') as tmp:
         temp = Path(tmp)
-        baseline = temp / 'baseline.apk'
+        baseline = temp / 'baseline.exe'
         portable = temp / NAME
         subprocess.run([
             'curl', '--fail', '--location', '--retry', '3', '--max-time', '600',
             '--silent', '--show-error', '--output', str(baseline),
-            f'https://github.com/{REPO}/releases/download/v0.52.6/{NAME}',
+            f'https://github.com/{REPO}/releases/download/v0.52.7/{NAME}',
         ], check=True)
         subprocess.run([
             sys.executable, str(INPUTS / 'reconstruct_portable.py'), str(baseline),
-            str(INPUTS / 'apk.literal'), str(INPUTS / 'apk-recipe.json'), '--output', str(portable),
+            str(INPUTS / 'windows.literal'), str(INPUTS / 'recipe0528.json'), '--output', str(portable),
         ], check=True)
         if not check_release():
             upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '-R', REPO])
             if upload.returncode and not check_release():
                 upload.check_returncode()
     if not check_release():
-        raise RuntimeError('The verified Android APK was not published')
-    print('Verified Android APK available on GitHub', flush=True)
+        raise RuntimeError('The verified Portable was not published')
+    print('Verified Portable available on GitHub', flush=True)
 
 
 if __name__ == '__main__':
