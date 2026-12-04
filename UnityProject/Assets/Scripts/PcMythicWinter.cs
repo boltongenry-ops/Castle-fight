@@ -656,7 +656,7 @@ public sealed partial class PcGame {
         normal.Wood[0]=1000;
         int special=normal.BaseKinds.First(k=>!normal.Lines[k].Producer&&normal.Lines[k].category!="tower"&&normal.Lines[k].slots==0&&normal.Lines[k].cost<=500&&normal.Lines[k].woodCost<=1000);
         Check(normal.Huts.Count==0&&normal.TryBuild(0,special,14,24,out _),"A special can open on the grassy verge with no producer");
-        Check(HumanMatch.BuildRow(384,true)==25&&HumanMatch.BuildRow(0,true)<0&&!HumanMatch.LegalCell(0,5,24),"The lane stays clear and the grass by its edge is buildable");
+        Check(HumanMatch.BuildRow(384,true)==25&&!HumanMatch.LegalCell(0,5,HumanMatch.BuildRow(0,true))&&!HumanMatch.LegalCell(0,5,24),"The lane stays clear and the grass by its edge is buildable");
         normal.Huts.Clear();normal.Builders[0].jobs.Clear();
         normal=new HumanMatch(JObject.Parse(RaceCatalog(0)),500,2);
         var normalFighter=normal.Spawn(0,normal.Kind("h000"),at);

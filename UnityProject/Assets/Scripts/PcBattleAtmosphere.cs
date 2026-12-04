@@ -29,14 +29,18 @@ public sealed partial class PcGame {
         string time=$"{minutes/60:00}:{minutes%60:00}";
         bool snowfall=frame.weather==BattleAtmosphere.Weather.Snow||match.NorthernWeather>0;
         string weather=snowfall?"Снег":frame.weather==BattleAtmosphere.Weather.Rain?"Дождь":"Ясно";
-        var icon=new Rect(rect.x+3,rect.y+(rect.height-18)*.5f,18,18);
         Color tint=sun?new Color(1,.79f,.40f):new Color(.67f,.83f,1);
+        var icon=new Rect(rect.x+3,rect.y+(rect.height-18)*.5f,18,18);
+        var timeRect=new Rect(rect.x+24,rect.y,rect.width-28,rect.height);
+        if(classic) {
+            // The center of the classic Night Elf frame is a small oval.
+            icon=new Rect(rect.x+4,rect.center.y-5,10,10);
+            timeRect=new Rect(rect.x+15,rect.center.y-8,23,16);
+        }
         DrawBattleClockIcon(icon,tint,sun);
-        GUI.Label(new Rect(rect.x+24,rect.y,rect.width-28,rect.height),time,
-            new GUIStyle(text){alignment=TextAnchor.MiddleCenter,fontSize=classic?15:13,normal={textColor=tint}});
-        if(classic&&(snowfall||frame.weather==BattleAtmosphere.Weather.Rain))
-            GUI.Label(new Rect(rect.x,rect.yMax-1,rect.width,17),weather,hudSmall);
-        if(new Rect(rect.x,rect.y,rect.width,rect.height+(classic?16:0)).Contains(Event.current.mousePosition))
+        GUI.Label(timeRect,time,
+            new GUIStyle(text){alignment=TextAnchor.MiddleCenter,fontSize=classic?10:13,normal={textColor=tint}});
+        if(rect.Contains(Event.current.mousePosition))
             hudTip=$"Время суток {time}\nПогода · {weather}";
     }
 

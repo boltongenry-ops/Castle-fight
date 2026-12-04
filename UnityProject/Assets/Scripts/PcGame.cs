@@ -624,7 +624,7 @@ public sealed partial class PcGame : MonoBehaviour {
         }
         localGrid.SetActive(true);if(gridCenter==new Vector2Int(x,y))return;gridCenter=new Vector2Int(x,y);
         var points=new List<Vector3>();
-        for(int a=x-3;a<=x+3;a++)for(int b=0;b<26;b++)if(LocalBuildCell(a,b)&&Mathf.Abs(HumanMatch.Plot(0,a,b).y-HumanMatch.Plot(0,x,y).y)<HumanMatch.Cell*3.1f) {
+        for(int a=x-3;a<=x+3;a++)for(int b=0;b<HumanMatch.BuildRows;b++)if(LocalBuildCell(a,b)&&Mathf.Abs(HumanMatch.Plot(0,a,b).y-HumanMatch.Plot(0,x,y).y)<HumanMatch.Cell*3.1f) {
             var p=HumanMatch.Plot(0,a,b);float h=HumanMatch.Cell/2;
             var corners=new[]{p+new Vector2(-h,-h),p+new Vector2(h,-h),p+new Vector2(h,h),p+new Vector2(-h,h)};
             for(int i=0;i<4;i++){points.Add(World(corners[i])+Vector3.up*.1f);points.Add(World(corners[(i+1)%4])+Vector3.up*.1f);}

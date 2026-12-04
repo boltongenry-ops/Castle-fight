@@ -191,21 +191,27 @@ public sealed partial class HumanMatch {
     public int ArmyCount(int t)=>ArmyCount035(t);
     public float Interval(Hut h)=>15+h.spent/20f;
     public static Vector2 CastlePosition(int t)=>new Vector2(SideOf(t)==0?-5120f/30:5120f/30,64f/30);
-    public static Vector2 Plot(int team,int x,int y)=>new Vector2(((SideOf(team)==0?-6144:2048)+64+x*128)/30f,(y==24?-384:y==25?384:y<12?-1920+y*128:512+(y-12)*128)/30f);
+    public const int BuildRows=28;
+    public static Vector2 Plot(int team,int x,int y)=>new Vector2(((SideOf(team)==0?-6144:2048)+64+x*128)/30f,
+        (y switch{24=>-384,25=>384,26=>-64,27=>64,<12=>-1920+y*128,_=>512+(y-12)*128})/30f);
+    static bool InRearPocket(Vector2 point)=>Mathf.Abs(point.x)>=5888f/30&&Mathf.Abs(point.y)<=128f/30;
+    static Vector2 RearPocketExit(Vector2 pocket)=>new Vector2(Mathf.Sign(pocket.x)*5120f/30,
+        Mathf.Sign(pocket.y)*512f/30);
     // CF240_BASE_NERUB.w3x, war3map.wpm: sixteen 32-unit pathing samples per 128-unit plot.
-    // Columns run west to east. The two verge rows are appended to preserve existing plot IDs.
+    // Columns run west to east. Verge and rear pocket rows are appended to preserve existing plot IDs.
     static readonly uint[] BuildablePlots={
-            0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFC7FFFFu,0xFFC7FFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0x7FCFF000u,0x7FCFF000u,
-            0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFE3FFu,0xFFFFE3FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0x000FF3FEu,0x000FF3FEu
+            0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFC7FFFFu,0xFFC7FFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0xFFEFFFFFu,0x7FCFF000u,0x7FCFF000u,0x00000003u,0x00000003u,
+            0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFE3FFu,0xFFFFE3FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0xFFFFF7FFu,0x000FF3FEu,0x000FF3FEu,0xC0000000u,0xC0000000u
     };
     public static bool LegalCell(int team,int x,int y){
-        return team>=0&&team<MaximumOwners&&x>=0&&x<32&&y>=0&&y<26&&(BuildablePlots[SideOf(team)*26+y]&(1u<<x))!=0;
+        return team>=0&&team<MaximumOwners&&x>=0&&x<32&&y>=0&&y<BuildRows&&(BuildablePlots[SideOf(team)*BuildRows+y]&(1u<<x))!=0;
     }
     public static int BuildRow(float wy,bool expanded){
         if(wy>=-1984&&wy< -448)return Mathf.FloorToInt((wy+1984)/128);
         if(wy>=448&&wy<1984)return 12+Mathf.FloorToInt((wy-448)/128);
         if(expanded&&wy>=-448&&wy< -320)return 24;
         if(expanded&&wy>=320&&wy<448)return 25;
+        if(expanded&&wy>=-128&&wy<128)return wy<0?26:27;
         return -1;
     }
     public string PurchaseError(int team,int kind,int replacing=-1) {
@@ -364,6 +370,10 @@ public sealed partial class HumanMatch {
     }
     public bool Blink(int team,Vector2 p){if(Finished||!ValidOwner(team)||float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.x)||float.IsInfinity(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;var b=Builders[team];MoveBuilder(team,b.position);PulseAt(b.position,2,Color.cyan,"Скачок",.633f,TeamUltimate[team]?"ultimate:blink-out":"blinkout");if(!InsideBase(team,p))p=new Vector2(SideOf(team)==0?-4544f/30:4544f/30,448f/30);b.position=b.previous=b.goal=p;PulseAt(p,2,Color.cyan,"",1.2f,TeamUltimate[team]?"ultimate:blink-in":"blinkin");return true;}
     static Vector2 BuilderWaypoint(Vector2 from,Vector2 goal) {
+        if(InRearPocket(from)||InRearPocket(goal)){
+            var exit=RearPocketExit(InRearPocket(from)?from:goal);
+            if((from.x-exit.x)*(goal.x-exit.x)<0&&(from-exit).sqrMagnitude>.16f)return exit;
+        }
         float nearest=float.MaxValue,wall=0;foreach(float x in new[]{-3520f/30,-2016f/30,2016f/30,3520f/30})if((from.x-x)*(goal.x-x)<0&&Mathf.Abs(from.x-x)<nearest){nearest=Mathf.Abs(from.x-x);wall=x;}
         if(nearest<float.MaxValue){if(Mathf.Abs(from.y)>1.5f)return new Vector2(from.x,0);return new Vector2(wall+Mathf.Sign(goal.x-from.x)*2,0);}return goal;
     }

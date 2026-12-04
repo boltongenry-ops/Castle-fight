@@ -140,7 +140,22 @@ public sealed partial class PcGame {
         text.Append("Здоровье: ").Append(HumanMatch.F(stats,"hp").ToString("F0"));float mana=HumanMatch.F(stats,"max_mana");if(mana>0)text.Append("  ·  Мана: ").Append(mana.ToString("F0"));
         text.Append("\nБроня: ").Append(HumanMatch.F(stats,"armor").ToString("F0")).Append(" · ").Append(ArmorLabel((string)stats["armor_type"]??"fortified"));
         float speed=HumanMatch.F(stats,"speed");if(speed>0)text.Append("\nСкорость: ").Append((speed*30).ToString("F0"));
-        var weapons=guideUnit?actor.weapons:line.buildingWeapons;foreach(var weapon in weapons)text.Append("\n\n").Append(AttackLabel(weapon.attack)).Append(" атака: ").Append(weapon.damage.ToString("F1")).Append("\nИнтервал: ").Append(weapon.cooldown.ToString("F2")).Append(" с · дальность: ").Append((weapon.range*30).ToString("F0"));
+        var weapons=guideUnit?actor.weapons:line.buildingWeapons;
+        foreach(var weapon in weapons){
+            bool artillery=weapon.type.StartsWith("artillery",StringComparison.Ordinal);
+            string range=!guideUnit&&line.building=="h001"?"обстрел вражеской половины":
+                weapon.range*30>=99990?"дальность по всей карте":"дальность: "+SkillNumber(weapon.range*30);
+            text.Append("\n\n");
+            if(artillery)text.Append("Попадание снаряда: ").Append(SkillNumber(weapon.damage)).Append(" урона · тип: ").Append(AttackLabel(weapon.attack));
+            else text.Append(AttackLabel(weapon.attack)).Append(" атака: ").Append(SkillNumber(weapon.damage));
+            text.Append("\nИнтервал: ").Append(SkillNumber(weapon.cooldown)).Append(" с · ").Append(range);
+            if(artillery&&weapon.full>0){
+                text.Append("\nУрон по области: 100% до ").Append(SkillNumber(weapon.full*30));
+                if(weapon.half>weapon.full)text.Append(" · ").Append(SkillNumber(weapon.halfFactor*100)).Append("% до ").Append(SkillNumber(weapon.half*30));
+                if(weapon.quarter>weapon.half)text.Append(" · ").Append(SkillNumber(weapon.quarterFactor*100)).Append("% до ").Append(SkillNumber(weapon.quarter*30));
+                if(!weapon.structure)text.Append("\nПопадание не повреждает здания");
+            }
+        }
         text.Append("\n\n").Append(line.basic?"Постройка: ":"Улучшение: ").Append(line.cost).Append(" золота");if(line.woodCost>0)text.Append(" · ").Append(line.woodCost).Append(" дерева");
         if(line.building==HumanMatch.TreasureBox)
             text.Append("\nСундук приносит 3,15 золота за 10 с. Первый увеличивает общий доход на 25%, два — на 46,25%, три — на 64,25%. Дальше прибавка за сундук уменьшается до 6,25 процентного пункта.");
