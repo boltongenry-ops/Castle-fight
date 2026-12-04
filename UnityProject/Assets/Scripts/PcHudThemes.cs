@@ -255,7 +255,7 @@ public sealed partial class PcGame {
         GUI.Label(new Rect(606,4,63,20),"Раунд "+series.Round,font);
         var timer=new Rect(556,24,atmosphere.Active?76:167,23);
         GUI.Label(timer,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),font);
-        if(atmosphere.Active)DrawBattleClock(new Rect(635,24,80,23),font);
+        if(atmosphere.Active)DrawBattleClock(new Rect(663,23,25,25));
         if(HudThemeIndex==3){theme.DrawRadar(HudMinimapPanel);theme.DrawDock(ThemedMinimapButtons);}
         else theme.DrawDock(HudMinimapPanel);
         var map=HudMap;

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 
 namespace CastleFight {
@@ -22,62 +23,134 @@ public sealed partial class PcGame {
         localAtmosphereSeed=spectatorAtmosphereSeed=null;
     }
 
-    void DrawBattleClock(Rect rect, GUIStyle text, bool classic=false) {
+    const int ClockDiscSize=64;
+    const int ClockSubpixels=8;
+    static readonly Rect ClassicClockDisc=new Rect(618,12,44,32);
+    // Positions of the eight insets in the classic Night Elf console bezel.
+    static readonly Vector2[] ClassicClockTicks={
+        new Vector2(641,6),new Vector2(662,12),new Vector2(669,28),new Vector2(662,42),
+        new Vector2(641,47),new Vector2(618,42),new Vector2(611,28),new Vector2(618,12)
+    };
+    Texture2D clockDisc,clockTickGlow;
+    Color32[] clockPanorama,clockDiscPixels;
+    int clockPanoramaWidth,clockPanoramaHeight;
+    int lastClockScroll=int.MinValue;
+    bool clockPanoramaLoaded;
+
+    void DrawBattleClock(Rect rect) {
         var frame=atmosphere.Current;
-        int minutes=Mathf.FloorToInt(frame.hour*60);
-        bool sun=frame.hour>=6&&frame.hour<18;
-        string time=$"{minutes/60:00}:{minutes%60:00}";
-        bool snowfall=frame.weather==BattleAtmosphere.Weather.Snow||match.NorthernWeather>0;
-        string weather=snowfall?"Снег":frame.weather==BattleAtmosphere.Weather.Rain?"Дождь":"Ясно";
-        Color tint=sun?new Color(1,.79f,.40f):new Color(.67f,.83f,1);
-        var icon=new Rect(rect.x+3,rect.y+(rect.height-18)*.5f,18,18);
-        var timeRect=new Rect(rect.x+24,rect.y,rect.width-28,rect.height);
-        if(classic) {
-            // The center of the classic Night Elf frame is a small oval.
-            icon=new Rect(rect.x+4,rect.center.y-5,10,10);
-            timeRect=new Rect(rect.x+15,rect.center.y-8,23,16);
+        float hour=atmosphere.Active?frame.hour:12;
+        if(Event.current.type==EventType.Repaint){
+            if(!clockPanoramaLoaded)LoadClockPanorama();
+            if(clockDisc){
+                UpdateClockDisc(hour);
+                GUI.DrawTexture(rect,clockDisc);
+            }else if(timeIndicator)GUI.DrawTexture(rect,timeIndicator);
         }
-        DrawBattleClockIcon(icon,tint,sun);
-        GUI.Label(timeRect,time,
-            new GUIStyle(text){alignment=TextAnchor.MiddleCenter,fontSize=classic?10:13,normal={textColor=tint}});
-        if(rect.Contains(Event.current.mousePosition))
-            hudTip=$"Время суток {time}\nПогода · {weather}";
+        if(atmosphere.Active&&rect.Contains(Event.current.mousePosition)){
+            int minutes=Mathf.FloorToInt(hour*60);
+            bool snowfall=frame.weather==BattleAtmosphere.Weather.Snow||match.NorthernWeather>0;
+            string weather=snowfall?"Снег":frame.weather==BattleAtmosphere.Weather.Rain?"Дождь":"Ясно";
+            hudTip=$"Время суток {minutes/60:00}:{minutes%60:00}\nПогода · {weather}";
+        }
     }
 
-    void DrawBattleClockIcon(Rect rect, Color tint, bool sun) {
-        if(!battleClockIcons[sun?0:1])battleClockIcons[sun?0:1]=MakeBattleClockIcon(sun);
-        Color saved=GUI.color;
-        GUI.color=saved*tint;
-        GUI.DrawTexture(rect,battleClockIcons[sun?0:1]);
+    static float ClockTickProgress(float hour)=>Mathf.Repeat(hour-6,12)*ClassicClockTicks.Length/12f;
+
+    void DrawClassicClockTicks(float hour) {
+        if(Event.current.type!=EventType.Repaint)return;
+        if(!clockTickGlow)clockTickGlow=CreateClockTickGlow();
+        float progress=ClockTickProgress(hour);
+        var saved=GUI.color;
+        var tint=hour>=6&&hour<18?new Color(1,.81f,.31f):new Color(.47f,.74f,1);
+        for(int i=0;i<ClassicClockTicks.Length&&i<progress;i++){
+            var point=ClassicClockTicks[i];
+            tint.a=Mathf.Clamp01((progress-i)*80);
+            GUI.color=saved*tint;
+            GUI.DrawTexture(new Rect(point.x-4.5f,point.y-3.5f,9,7),clockTickGlow);
+        }
         GUI.color=saved;
     }
 
-    readonly Texture2D[] battleClockIcons=new Texture2D[2];
-
-    static Texture2D MakeBattleClockIcon(bool sun) {
-        const int size=32;
-        var tex=new Texture2D(size,size,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+    static Texture2D CreateClockTickGlow() {
+        const int size=16;
+        var tex=new Texture2D(size,size,TextureFormat.RGBA32,false){
+            name="Clock bezel light",wrapMode=TextureWrapMode.Clamp,
+            filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave
+        };
         var pixels=new Color32[size*size];
-        for(int y=0;y<size;y++)for(int x=0;x<size;x++) {
+        for(int y=0;y<size;y++)for(int x=0;x<size;x++){
             var p=new Vector2(x+.5f-size*.5f,y+.5f-size*.5f);
             float radius=p.magnitude;
-            float coverage;
-            if(sun) {
-                float ray=Mathf.Abs(Mathf.Sin(4*Mathf.Atan2(p.y,p.x)))*radius*.25f;
-                coverage=Mathf.Max(6.6f-radius,Mathf.Min(1.35f-ray,Mathf.Min(radius-9,13.2f-radius)));
-            }else{
-                coverage=Mathf.Min(11.9f-radius,(p-new Vector2(6.3f,4.7f)).magnitude-9.2f);
-            }
-            pixels[y*size+x]=new Color32(255,255,255,(byte)(255*Mathf.Clamp01(.5f+coverage)));
+            float glow=Mathf.Max(Mathf.Clamp01((4-radius)/1.8f),.35f*Mathf.Clamp01((7.5f-radius)/3.5f));
+            pixels[y*size+x]=new Color32(255,255,255,(byte)(255*glow));
         }
         tex.SetPixels32(pixels);
         tex.Apply(false,true);
         return tex;
     }
 
+    void LoadClockPanorama() {
+        clockPanoramaLoaded=true;
+        var embedded=Resources.Load<TextAsset>("ClassicDayNight");
+        byte[] bytes=embedded?embedded.bytes:null;
+        if(embedded)Resources.UnloadAsset(embedded);
+        if(bytes==null&&!Application.isMobilePlatform){
+            var path=Path.Combine(Application.streamingAssetsPath,"Frontend","ClassicDayNight.png");
+            if(File.Exists(path))bytes=File.ReadAllBytes(path);
+        }
+        if(bytes==null)return;
+
+        var panorama=new Texture2D(2,2,TextureFormat.RGBA32,false);
+        if(!panorama.LoadImage(bytes)||panorama.width<ClockDiscSize||panorama.height<ClockDiscSize){
+            Destroy(panorama);
+            return;
+        }
+        clockPanorama=panorama.GetPixels32();
+        clockPanoramaWidth=panorama.width;
+        clockPanoramaHeight=panorama.height;
+        Destroy(panorama);
+
+        clockDisc=new Texture2D(ClockDiscSize,ClockDiscSize,TextureFormat.RGBA32,false){
+            name="Classic day and night dial",wrapMode=TextureWrapMode.Clamp,
+            filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave
+        };
+        clockDiscPixels=new Color32[ClockDiscSize*ClockDiscSize];
+        float radius=ClockDiscSize*.5f;
+        for(int y=0;y<ClockDiscSize;y++)for(int x=0;x<ClockDiscSize;x++){
+            var point=new Vector2(x+.5f-radius,y+.5f-radius);
+            clockDiscPixels[y*ClockDiscSize+x].a=(byte)(255*Mathf.Clamp01(radius-.5f-point.magnitude));
+        }
+    }
+
+    void UpdateClockDisc(float hour) {
+        // Noon is at the panorama seam and midnight is in its center.
+        // Sampling farther left moves the panorama to the right inside the bezel.
+        float center=Mathf.Repeat((12-hour)*clockPanoramaWidth/24f,clockPanoramaWidth);
+        int scroll=Mathf.RoundToInt(center*ClockSubpixels);
+        if(scroll==lastClockScroll)return;
+        lastClockScroll=scroll;
+        int left=scroll/ClockSubpixels-ClockDiscSize/2+clockPanoramaWidth;
+        float blend=(scroll%ClockSubpixels)/(float)ClockSubpixels;
+        int bottom=(clockPanoramaHeight-ClockDiscSize)/2;
+        for(int y=0;y<ClockDiscSize;y++){
+            int row=(bottom+y)*clockPanoramaWidth;
+            for(int x=0;x<ClockDiscSize;x++){
+                int offset=y*ClockDiscSize+x;
+                int from=(left+x)%clockPanoramaWidth;
+                var color=Color32.Lerp(clockPanorama[row+from],clockPanorama[row+(from+1)%clockPanoramaWidth],blend);
+                color.a=clockDiscPixels[offset].a;
+                clockDiscPixels[offset]=color;
+            }
+        }
+        clockDisc.SetPixels32(clockDiscPixels);
+        clockDisc.Apply(false);
+    }
+
     void DisposeBattleAtmosphere() {
         ClearBattleAtmosphere();
-        foreach(var icon in battleClockIcons)if(icon)Destroy(icon);
+        if(clockDisc)Destroy(clockDisc);
+        if(clockTickGlow)Destroy(clockTickGlow);
     }
 }
 }
