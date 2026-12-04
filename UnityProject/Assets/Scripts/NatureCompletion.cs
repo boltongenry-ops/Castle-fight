@@ -72,7 +72,7 @@ public sealed partial class HumanMatch {
     }
     void TickNatureBuilding(Hut hut) {
         foreach(var id in Lines[hut.kind].abilities){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(kind!="nature_banish"&&kind!="nature_cyclone"&&kind!="nature_spirits")continue;
-            if(hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;
+            if(!hut.AutoCastEnabled(id)||hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;
             var targets=Units.Where(u=>NatureEligible(u,hut.team)).ToArray();if(kind!="nature_spirits"&&targets.Length==0)continue;
             if(kind=="nature_banish") {var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];if(!NagaShieldBlock(target)&&Valid(target,hut.team,cfg,false)){ApplyEffect(target,(string)cfg["effect_id"],hut.team);NatureBanishes++;PulseAt(target.position,2,new Color(.5f,.8f,1),"Астрал",.95f,"nature:astral",target.id);}}
             if(kind=="nature_cyclone") {var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];var actor=NatureSummon(hut.team,"n02E",target.position,0);if(actor!=null)NatureCyclones.Add(new NatureCyclone {actor=actor,origin=actor.position,destination=actor.position,left=F(cfg,"duration",7)});}

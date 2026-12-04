@@ -30,6 +30,14 @@ public sealed partial class HumanMatch {
         public int nerubCorrosionOwner,nerubCorrosionSource;
         public float pepeBreachUntil;
         public float nerubQueenLeft=8;public int pandaFocus=-1,pandaFocusHits;public int id,team,kind,x,y,spent,baseCost,dragonArmorRank;public float buildLeft,spawnLeft,income,hp,maxHp,mana,cooldown,attackPoseLeft,strikeLeft=-1,aimLeft,seaTimer=20;public bool started,paid,paused;
+        HashSet<string> pausedAutocasts;
+        public IEnumerable<string> PausedAutocasts=>pausedAutocasts;
+        public bool AutoCastEnabled(string id)=>pausedAutocasts==null||!pausedAutocasts.Contains(id);
+        internal void SetAutocast(string id,bool enabled) {
+            if(enabled)pausedAutocasts?.Remove(id);
+            else (pausedAutocasts??=new HashSet<string>(StringComparer.Ordinal)).Add(id);
+        }
+        internal void KeepAutocastSettings(string[] abilities)=>pausedAutocasts?.RemoveWhere(id=>!abilities.Contains(id));
         public Vector2 position,aim;public int attackTarget=-1,attackSerial;public Weapon pendingWeapon;public readonly Dictionary<string,float> spellTimers=new Dictionary<string,float>();
     }
     public sealed class Builder {
@@ -219,10 +227,33 @@ public sealed partial class HumanMatch {
     public bool Upgrade(int team,int hutId,int kind,out string error) {
         var h=Huts.FirstOrDefault(v=>v.id==hutId&&v.team==team&&v.paid);error=h==null?"Выберите готовую свою постройку":kind<0||kind>=Lines.Length||!Lines[h.kind].upgrades.Contains(Lines[kind].building)?"Это улучшение недоступно":PurchaseError(team,kind,h.kind);
         if(error!="")return false;
-        var l=Lines[kind];float ratio=h.hp/h.maxHp;Gold[team]-=GoldPrice(team,kind);Wood[team]+=l.woodReward-l.woodCost;h.spent+=l.cost;h.income+=l.cost*l.incomeRate;h.kind=kind;h.spawnLeft=Interval(h);h.paused=false;h.cooldown=0;h.strikeLeft=-1;h.pendingWeapon=null;h.spellTimers.Clear();h.maxHp=F(l.buildingStats,"hp",h.maxHp);h.hp=ratio*h.maxHp;h.mana=F(l.buildingStats,"start_mana");Upgrades++;return true;
+        var l=Lines[kind];float ratio=h.hp/h.maxHp;Gold[team]-=GoldPrice(team,kind);Wood[team]+=l.woodReward-l.woodCost;h.spent+=l.cost;h.income+=l.cost*l.incomeRate;h.kind=kind;h.spawnLeft=Interval(h);h.paused=false;h.cooldown=0;h.strikeLeft=-1;h.pendingWeapon=null;h.spellTimers.Clear();h.KeepAutocastSettings(l.abilities);h.maxHp=F(l.buildingStats,"hp",h.maxHp);h.hp=ratio*h.maxHp;h.mana=F(l.buildingStats,"start_mana");Upgrades++;return true;
     }
     void RemoveHut(Hut h){Huts.Remove(h);var b=Builders[h.team];if(b.jobs.Remove(h.id)&&b.jobs.Count==0){b.goal=b.position;b.pose="Stand";}}
     public bool Sell(int team,int id){var h=Huts.FirstOrDefault(v=>v.id==id&&v.team==team);if(h==null||Finished||IsProtocolDefense(h))return false;if(h.paid)Gold[team]+=(int)(h.baseCost*.2f);RemoveHut(h);return true;}
+    public bool BuildingCanToggleAutocast(Hut hut,string id) {
+        if(hut==null||string.IsNullOrEmpty(id)||!Lines[hut.kind].abilities.Contains(id))return false;
+        var kind=(string)Abilities[id]?["kind"];
+        return id is "A01K" or "A00M" or "A00O" or "A09X" or "A039" or "A032" or "A02Z" or "CT15"
+            or "PHrn" or "PHr2" or "PLil" or "PBll" or "PCry" or "PCr2" or "BH15" or "BH16" or "BH17"
+            || kind is "elven_hex" or "night_moonshine" or "night_grant" or "night_starfall"
+            or "elemental_enchant" or "elemental_rain" or "corrupted_pain" or "corrupted_tentacles"
+            or "undead_raise_building" or "undead_execute" or "mech_shield"
+            or "north_winter" or "north_frost_bolt" or "north_mushroom"
+            or "nature_banish" or "nature_cyclone" or "nature_spirits"
+            || ChaosBuildingSpells.Contains(kind)||FinalActive.Contains(kind)||NerubNets.Contains(id);
+    }
+    public bool SetBuildingAutocast(int owner,int hutId,string spellId,bool enabled) {
+        if(Finished)return false;
+        var hut=Huts.FirstOrDefault(h=>h.id==hutId&&h.team==owner&&h.paid&&h.hp>0);
+        if(!BuildingCanToggleAutocast(hut,spellId))return false;
+        hut.SetAutocast(spellId,enabled);
+        return true;
+    }
+    public float HutManaLimit(Hut hut)=>BuildingConfig035(hut.kind).maxMana;
+    public float HutManaRegeneration(Hut hut)=>hut.paused||!hut.paid?0:
+        BuildingManaRegen(hut,BuildingConfig035(hut.kind).manaRegen)+ElementalManaBonus(hut)
+        +(MechPowered(hut)?F(Abilities["A09P"]?["fields"],"Hab1"):0);
     public bool PauseHut(int team,int id,bool paused){var h=Huts.FirstOrDefault(v=>v.id==id&&v.team==team&&v.paid);if(h==null||Finished)return false;h.paused=paused;return true;}
     readonly Dictionary<Hut,int>[] synchronizedHuts=Enumerable.Range(0,MaximumOwners).Select(_=>new Dictionary<Hut,int>()).ToArray();
     int reservedWaveSlots;
@@ -401,7 +432,7 @@ public sealed partial class HumanMatch {
             if(h.hp<=0||h.paused)continue;
             var l=Lines[h.kind];
             RestoreHutHealth(h,BuildingConfig035(h.kind).hpRegen*dt);
-            h.mana=Mathf.Min(BuildingConfig035(h.kind).maxMana,h.mana+(BuildingManaRegen(h,BuildingConfig035(h.kind).manaRegen)+ElementalManaBonus(h)+(MechPowered(h)?F(Abilities["A09P"]?["fields"],"Hab1"):0))*dt);
+            h.mana=Mathf.Min(HutManaLimit(h),h.mana+HutManaRegeneration(h)*dt);
             TickBuilding(h,dt);
             if(BuildingDisabled(h)>0)continue;
             if(l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}

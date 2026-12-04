@@ -75,7 +75,7 @@ public sealed partial class HumanMatch {
         PulseAt(body.unit.position,2,new Color(.5f,1,.4f),"Поднятие мёртвых",1,"undead_raise");return true;
     }
     public void FlushUndeadBirths() {using(var snapshot035_1=SimulationBuffers035.Take(UndeadBirths))foreach(var b in snapshot035_1){UndeadBirths.Remove(b);int k=Array.FindIndex(Lines,v=>v.unit==b.raw);if(k<0)continue;var u=Spawn(b.team,k,b.point);u.onRoad=true;u.leaveCastleLane=false;u.pose="Birth";u.attackPoseLeft=.3f;u.spellBorn=true;foreach(var id in b.grants??new string[0])Grant(u,id);}}
-    void TickUndeadBuilding(Hut h) {foreach(var id in Lines[h.kind].abilities)if(new[]{"undead_raise_building","undead_execute"}.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float wait)||wait<=0))h.spellTimers[id]=CastUndeadBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
+    void TickUndeadBuilding(Hut h) {foreach(var id in Lines[h.kind].abilities)if(h.AutoCastEnabled(id)&&new[]{"undead_raise_building","undead_execute"}.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float wait)||wait<=0))h.spellTimers[id]=CastUndeadBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
     public bool CastUndeadBuilding(Hut h,string id,int suggested=-1) {
         var cfg=Abilities[id];if(h==null||h.hp<=0||!h.paid||h.paused||!Huts.Contains(h)||BuildingDisabled(h)>0||cfg==null||!Lines[h.kind].abilities.Contains(id)||h.mana<F(cfg,"mana")||h.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         string kind=(string)cfg["kind"];if(kind=="undead_raise_building"){if(!RaiseUndead(h.team,h.position,cfg,true))return false;}

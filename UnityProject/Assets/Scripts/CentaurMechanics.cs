@@ -63,7 +63,7 @@ public sealed partial class HumanMatch {
         foreach(var sand in CentaurSands)sand.left-=dt;CentaurSands.RemoveAll(s=>s.left<=0);
         centaurTick-=dt;centaurHealing-=dt;if(centaurTick>0)return;centaurTick=.25f;
         foreach(var h in Huts.Where(h=>h.paid&&h.hp>0&&!h.paused&&BuildingDisabled(h)<=0&&Lines[h.kind].abilities.Contains("CT15")).ToArray()){
-            if(h.spellTimers.TryGetValue("CT15",out float after)&&after>0||h.mana<45)continue;
+            if(!h.AutoCastEnabled("CT15")||h.spellTimers.TryGetValue("CT15",out float after)&&after>0||h.mana<45)continue;
             bool deep=Lines[h.kind].building=="c01B";
             var victim=Units.Where(u=>!SameSide(u.team,h.team)&&u.hp>0&&!Flying(u)&&u.spellResist<1&&!Invulnerable(u)&&!Hidden(u)&&NightCanDetect(h.team,u)&&(VisionTest==null||VisionTest(h.team,u.position))&&(h.team!=1||BotSeesUnit(u))&&((bool?)Abilities["CT15"]?["global"]==true||Vector2.Distance(u.position,h.position)<=30))
                 .OrderBy(u=>CentaurSands.Any(s=>SameSide(s.team,h.team)&&s.left>1&&s.rank>=(deep?2:1)&&(s.point-u.position).sqrMagnitude<=36)?1:0)

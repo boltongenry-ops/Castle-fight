@@ -136,6 +136,9 @@ namespace CastleFight {
                 case "pause":
                     var hut=match.Huts.FirstOrDefault(h=>h.id==id&&h.team==team&&h.paid&&match.Lines[h.kind].Producer);
                     return Result(hut!=null&&match.PauseHut(team,id,!hut.paused));
+                case "building_autocast":
+                    if(command["spell"]?.Type!=JTokenType.String||command["enabled"]?.Type!=JTokenType.Boolean)break;
+                    return Result(match.SetBuildingAutocast(team,id,(string)command["spell"],(bool)command["enabled"]));
                 case "pause_all":
                     if(command["paused"]?.Type!=JTokenType.Boolean)break;
                     match.PauseAll(team,(bool)command["paused"]);return Result(true);

@@ -233,7 +233,7 @@ public sealed partial class HumanMatch {
         using(var snapshot035_5=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_5)if(u.hp>0){ApplyUltimate(u);TickPandaDebt(u,dt);}
         FlushFinalBirths();
     }
-    void TickFinalBuilding(Hut hut){foreach(string id in Lines[hut.kind].abilities){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(!FinalActive.Contains(kind)&&!NerubNets.Contains(id)||hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;bool ok=NerubNets.Contains(id)?CastNerubNetAt(hut.team,hut.position,cfg):kind.StartsWith("nerub_",StringComparison.Ordinal)?CastNerub(hut.team,hut.position,cfg,null,hut):CastPanda(hut.team,hut.position,cfg,null,hut);if(ok){hut.mana-=F(cfg,"mana");hut.spellTimers[id]=BuildingCooldown(hut,F(cfg,"cd"));SpellsCast++;}else hut.spellTimers[id]=.25f;}
+    void TickFinalBuilding(Hut hut){foreach(string id in Lines[hut.kind].abilities){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(!hut.AutoCastEnabled(id)||!FinalActive.Contains(kind)&&!NerubNets.Contains(id)||hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;bool ok=NerubNets.Contains(id)?CastNerubNetAt(hut.team,hut.position,cfg):kind.StartsWith("nerub_",StringComparison.Ordinal)?CastNerub(hut.team,hut.position,cfg,null,hut):CastPanda(hut.team,hut.position,cfg,null,hut);if(ok){hut.mana-=F(cfg,"mana");hut.spellTimers[id]=BuildingCooldown(hut,F(cfg,"cd"));SpellsCast++;}else hut.spellTimers[id]=.25f;}
         if(Lines[hut.kind].building=="h076"&&(!hut.spellTimers.TryGetValue("A0D9",out float left)||left<=0))hut.spellTimers["A0D9"]=ElvenAutoFire(hut.id,hut.kind,hut.team,hut.position,Abilities["A0D9"])?F(Abilities["A0D9"],"cd"):.1f;
     }
 }

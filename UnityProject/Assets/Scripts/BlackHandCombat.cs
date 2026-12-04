@@ -177,7 +177,7 @@ public sealed partial class HumanMatch {
         string id=Lines[hut.kind].building;
         if(id!="bH15"&&id!="bH16"&&id!="bH17")return;
         string skill=id=="bH15"?"BH15":id=="bH16"?"BH16":"BH17";
-        if(hut.spellTimers.TryGetValue(skill,out float left)&&left>0)return;
+        if(!hut.AutoCastEnabled(skill)||hut.spellTimers.TryGetValue(skill,out float left)&&left>0)return;
         int team=hut.team;
         if(id=="bH16"){
             var allies=Units.Where(v=>SameSide(v.team,team)&&FinalFighter(v)&&v.hp<v.maxHp)

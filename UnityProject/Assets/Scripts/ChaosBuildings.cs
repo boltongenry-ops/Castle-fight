@@ -28,7 +28,7 @@ public sealed partial class HumanMatch {
     static readonly string[] ChaosBuildingSpells={"chaos_gift","map_erase","eruption","hell_fist"};
     void TickChaosBuilding(Hut h) {
         if(ChaosSealTower(h))return;
-        foreach(string id in Lines[h.kind].abilities)if(ChaosBuildingSpells.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float wait)||wait<=0)) {
+        foreach(string id in Lines[h.kind].abilities)if(h.AutoCastEnabled(id)&&ChaosBuildingSpells.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float wait)||wait<=0)) {
             bool cast=CastChaosBuilding(h,id);h.spellTimers[id]=cast?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;
         }
     }

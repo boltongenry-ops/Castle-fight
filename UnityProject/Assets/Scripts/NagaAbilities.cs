@@ -39,7 +39,7 @@ public sealed partial class HumanMatch {
             foreach(var target in Huts)if(target.team==h.team&&target.paid&&target.hp>0&&Vector2.Distance(target.position,h.position)<=radius)RestoreHutHealth(target,2.5f*dt);
             if(Vector2.Distance(BattleCastlePosition(h.team),h.position)<=radius)RestoreCastleHealth(h.team,2.5f*dt);
         }
-        if(raw=="h00I") {
+        if(raw=="h00I"&&h.AutoCastEnabled("A00M")) {
             var cfg=Abilities["A00M"];if(h.mana<F(cfg,"mana")||(h.spellTimers.TryGetValue("A00M",out float wait)&&wait>0))return;
             var targets=Units.Where(u=>NagaCandidate(u,h.team)&&!Flying(u)).ToArray();if(targets.Length==0)return;var center=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))].position;
             h.mana-=F(cfg,"mana");h.spellTimers["A00M"]=BuildingCooldown(h,F(cfg,"cd"));var child=Abilities["A00B"];
@@ -48,7 +48,7 @@ public sealed partial class HumanMatch {
         }
         if(raw=="h00M"||raw=="h00N") {
             string id=raw=="h00M"?"A00O":"A09X";var cfg=Abilities[id];
-            if(h.mana<F(cfg,"mana")||(h.spellTimers.TryGetValue(id,out float wait)&&wait>0))return;
+            if(!h.AutoCastEnabled(id)||h.mana<F(cfg,"mana")||(h.spellTimers.TryGetValue(id,out float wait)&&wait>0))return;
             if(raw=="h00M"&&AbyssTrialActive&&h.team==1){AbyssOracleCast(h);return;}
             var targets=Units.Where(u=>NagaCandidate(u,h.team)).ToArray();if(targets.Length==0)return;
             var target=targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];

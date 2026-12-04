@@ -12,6 +12,11 @@ namespace CastleFight {
             ["regen"]=regen,["cooldowns"]=JObject.FromObject(timers)
         };
 
+        static JObject BuildingSpells(HumanMatch match,HumanMatch.Hut hut) {
+            var info=Timers(hut.spellTimers,match.HutManaRegeneration(hut));
+            if(hut.PausedAutocasts is IEnumerable<string> paused&&paused.Any())info["paused_autocasts"]=new JArray(paused);
+            return info;
+        }
         public static JObject Capture(HumanMatch match,int viewer,Func<Vector2,bool> visible,
             Func<HumanMatch.Hut,bool> rememberHut,bool aspects=false,float aspectTime=0,bool spectator=false){
             if(viewer<0||viewer>=match.OwnerCount)throw new ArgumentOutOfRangeException(nameof(viewer));
@@ -63,9 +68,9 @@ namespace CastleFight {
                     ["cost"]=h.baseCost,["spent"]=h.spent,["income"]=h.income,["timer"]=h.spawnLeft,
                     ["corrosion"]=Mathf.Max(0,h.nerubCorrosionUntil-match.Elapsed),
                     ["armor"]=match.BuildingArmor(h),["a"]=new JArray(h.attackPoseLeft>0?"Attack":"Stand",0,0,h.attackSerial),
-                    ["spell_ui"]=Timers(h.spellTimers,HumanMatch.F(match.Lines[h.kind].buildingStats,"mana_regen"))}));
+                    ["spell_ui"]=BuildingSpells(match,h)}));
             var snapshot=new JObject{
-                ["type"]="snapshot",["units"]=units,["huts"]=huts,
+                ["type"]="snapshot",["units"]=units,["huts"]=huts,["building_autocast"]=true,
                 ["elapsed"]=match.Elapsed,["over"]=match.Finished,["winner"]=match.Winner,
                 ["castles"]=new JArray(match.CastleHp.Select(hp=>new JObject{["hp"]=hp})),
                 ["team_overview"]=new JArray(Enumerable.Range(0,2).Select(team=>new JObject{

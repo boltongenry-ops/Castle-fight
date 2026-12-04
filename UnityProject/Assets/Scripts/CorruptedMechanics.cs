@@ -28,7 +28,7 @@ public sealed partial class HumanMatch {
         foreach(int angle in new[]{-20,-10,0,10}){float a=heading+angle*Mathf.Deg2Rad;CorruptedRays.Add(new CorruptedRay{id=nextId++,team=source.team,source=source.id,origin=source.position,direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a))});}
         source.corruptedCastPause=F(Lines[source.kind].stats,"cast_point",.3f);CorruptedImpales++;return true;
     }
-    void TickCorruptedBuilding(Hut h){foreach(string id in Lines[h.kind].abilities)if(new[]{"corrupted_pain","corrupted_tentacles"}.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float left)||left<=0))h.spellTimers[id]=CastCorruptedBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
+    void TickCorruptedBuilding(Hut h){foreach(string id in Lines[h.kind].abilities)if(h.AutoCastEnabled(id)&&new[]{"corrupted_pain","corrupted_tentacles"}.Contains((string)Abilities[id]?["kind"])&&(!h.spellTimers.TryGetValue(id,out float left)||left<=0))h.spellTimers[id]=CastCorruptedBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
     public bool CastCorruptedBuilding(Hut source,string id,int suggested=-1) {
         var cfg=Abilities[id];if(source==null||!Huts.Contains(source)||!source.paid||source.paused||source.hp<=0||BuildingDisabled(source)>0||cfg==null||!Lines[source.kind].abilities.Contains(id)||source.mana<F(cfg,"mana")||source.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;
         var targets=CorruptedTargets(source.team,source.position,cfg);if(targets.Length==0)return false;var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];

@@ -336,7 +336,7 @@ public sealed partial class HumanMatch {
         if (building.mana < 10 || !line.building.StartsWith("pB", StringComparison.Ordinal) || line.abilities.Length != 1) return;
         string id = line.abilities[0];
         if (id != "PHrn" && id != "PHr2" && id != "PLil" && id != "PBll" && id != "PCry" && id != "PCr2") return;
-        if (!PepeReady(building.spellTimers, id)) return;
+        if (!building.AutoCastEnabled(id) || !PepeReady(building.spellTimers, id)) return;
         var cfg = Abilities[id];
         float mana = F(cfg, "mana");
         if (building.mana < mana) return;

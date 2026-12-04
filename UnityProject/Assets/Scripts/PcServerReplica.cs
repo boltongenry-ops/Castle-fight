@@ -23,6 +23,7 @@ public sealed class PcServerReplica {
     public int UnknownUnits { get; private set; }
     public int UnknownBuildings { get; private set; }
     public bool SupportsBuildingRepair { get; private set; }
+    public bool SupportsBuildingAutocast { get; private set; }
     public bool SupportsUnitRepair { get; private set; }
     public PcServerReplica(HumanMatch world,int slot,Func<int,string,int> unitKind,int[] owners=null) {
         this.world=world??throw new ArgumentNullException(nameof(world));
@@ -58,6 +59,7 @@ public sealed class PcServerReplica {
         if(!(snapshot?["units"] is JArray actors)||!(snapshot["huts"] is JArray structures)||!(snapshot["banks"] is JArray banks)||banks.Count!=2||!(snapshot["castles"] is JArray castles)||castles.Count!=2)
             throw new FormatException("Incomplete server snapshot");
         if(actors.Count>4096||structures.Count>2048)throw new FormatException("Server snapshot exceeds entity limits");
+        SupportsBuildingAutocast=(bool?)snapshot["building_autocast"]==true;
         float stamp=Number(snapshot["elapsed"]);
         if(recordMotion)motionFrame++;
         var nextUnits=new List<HumanMatch.Unit>();var nextHuts=new List<HumanMatch.Hut>();
@@ -172,6 +174,8 @@ public sealed class PcServerReplica {
         if(string.IsNullOrEmpty(raw))throw new ArgumentException("A building rawcode is required",nameof(raw));
         return Command("build",new JObject { ["raw"]=raw,["point"]=CommandPoint(point),["queued"]=queued });
     }
+    public static JObject BuildingAutocast(int id,string spell,bool enabled)=>
+        Command("building_autocast",new JObject{["id"]=id,["spell"]=spell,["enabled"]=enabled});
     public static JObject BuildingAction(string kind,int id,string raw=null) {
         if(kind is not ("pause" or "upgrade" or "sell" or "nuke" or "repair_building"))throw new ArgumentException("Unknown building action",nameof(kind));
         if(id<=0)throw new ArgumentOutOfRangeException(nameof(id));

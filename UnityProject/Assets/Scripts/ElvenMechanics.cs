@@ -101,7 +101,7 @@ public sealed partial class HumanMatch {
         }else return false;
         hut.mana-=F(cfg,"mana");hut.spellTimers[id]=BuildingCooldown(hut,F(cfg,"cd"));hut.attackSerial++;hut.attackPoseLeft=.5f;SpellsCast++;return true;
     }
-    void TickElvenBuilding(Hut hut){foreach(string id in Lines[hut.kind].abilities)if(new[]{"elven_hex","auto_fire"}.Contains((string)Abilities[id]?["kind"])&&(!hut.spellTimers.TryGetValue(id,out float wait)||wait<=0))hut.spellTimers[id]=CastElvenBuilding(hut,id)?BuildingCooldown(hut,F(Abilities[id],"cd")):.25f;}
+    void TickElvenBuilding(Hut hut){foreach(string id in Lines[hut.kind].abilities)if(hut.AutoCastEnabled(id)&&new[]{"elven_hex","auto_fire"}.Contains((string)Abilities[id]?["kind"])&&(!hut.spellTimers.TryGetValue(id,out float wait)||wait<=0))hut.spellTimers[id]=CastElvenBuilding(hut,id)?BuildingCooldown(hut,F(Abilities[id],"cd")):.25f;}
     bool ElvenBurning(int team,int target,string id)=>target>=0?FindUnit(target)?.effects.Any(e=>e.id==id&&e.left>0)==true:ElvenJobs.Any(j=>j.team==team&&j.target==target&&j.ability==id);
     bool ElvenAutoFire(int source,int line,int team,Vector2 point,JToken cfg,int suggested=-1){
         string id=(string)cfg["id"];var choices=new List<Tuple<int,Vector2>>();

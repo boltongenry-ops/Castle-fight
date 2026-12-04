@@ -81,7 +81,7 @@ public sealed partial class HumanMatch {
         PulseAt(center,F(child,"area"),new Color(.4f,.75f,1),kind=="north_nova"?"Ледяная звезда":kind=="north_howl"?"Леденящий крик":"Громовая поступь",1.15f,"north:"+kind,kind=="north_nova"?target.id:source.id);NorthernBursts++;return true;
     }
     void TickNorthernBuilding(Hut h) {
-        foreach(string id in Lines[h.kind].abilities)if((string)Abilities[id]?["kind"] is string kind&&new[]{"north_winter","north_frost_bolt","north_mushroom"}.Contains(kind)&&(!h.spellTimers.TryGetValue(id,out float left)||left<=0))h.spellTimers[id]=CastNorthernBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;
+        foreach(string id in Lines[h.kind].abilities)if(h.AutoCastEnabled(id)&&(string)Abilities[id]?["kind"] is string kind&&new[]{"north_winter","north_frost_bolt","north_mushroom"}.Contains(kind)&&(!h.spellTimers.TryGetValue(id,out float left)||left<=0))h.spellTimers[id]=CastNorthernBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;
     }
     public bool CastNorthernBuilding(Hut source,string id,int suggested=-1) {
         var cfg=Abilities[id];if(source==null||!Huts.Contains(source)||!source.paid||source.hp<=0||source.paused||BuildingDisabled(source)>0||cfg==null||!Lines[source.kind].abilities.Contains(id)||source.mana<F(cfg,"mana")||source.spellTimers.TryGetValue(id,out float wait)&&wait>0)return false;

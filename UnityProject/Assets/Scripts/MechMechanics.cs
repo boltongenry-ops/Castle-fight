@@ -85,7 +85,7 @@ public sealed partial class HumanMatch {
         var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];Grant(target,"A10A");Grant(target,"A09L");target.abilityLevels["A10A"]=2;target.abilityLevels["A09L"]=id=="A09O"?2:1;
         h.mana-=F(cfg,"mana");h.spellTimers[id]=BuildingCooldown(h,F(cfg,"cd"));h.attackPoseLeft=.3f;h.attackSerial++;MechShields++;PulseAt(target.position,1.5f,Color.cyan,"Щит",.8f,"mech:ward",target.id);return true;
     }
-    void TickMechBuilding(Hut h) {foreach(string id in Lines[h.kind].abilities)if((string)Abilities[id]?["kind"]=="mech_shield"&&(!h.spellTimers.TryGetValue(id,out float t)||t<=0))h.spellTimers[id]=CastMechBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
+    void TickMechBuilding(Hut h) {foreach(string id in Lines[h.kind].abilities)if(h.AutoCastEnabled(id)&&(string)Abilities[id]?["kind"]=="mech_shield"&&(!h.spellTimers.TryGetValue(id,out float t)||t<=0))h.spellTimers[id]=CastMechBuilding(h,id)?BuildingCooldown(h,F(Abilities[id],"cd")):.25f;}
     public bool MechBuildingChannel(Hut h)=>Lines[h.kind].abilities.Any(id=>(string)Abilities[id]?["kind"]=="mech_shield")&&h.attackPoseLeft>0;
     void MechGrenade(int team,Vector2 point) {
         var cfg=Abilities["A09E"];using(var snapshot035_3=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_3)if(u.hp>0&&!SameSide(u.team,team)&&Vector2.Distance(u.position,point)<=F(cfg,"area")) {

@@ -8,7 +8,7 @@ public sealed partial class HumanMatch {
     public int OrcAcidImpacts {get;private set;}
     void TickOrcBuilding(Hut h) {
         string raw=Lines[h.kind].building,id=raw=="h02R"?"A039":raw=="h02O"?"A032":raw=="h02N"?"A02Z":null;
-        if(id==null||h.mana<F(Abilities[id],"mana")||(h.spellTimers.TryGetValue(id,out float delay)&&delay>0))return;
+        if(id==null||!h.AutoCastEnabled(id)||h.mana<F(Abilities[id],"mana")||(h.spellTimers.TryGetValue(id,out float delay)&&delay>0))return;
         if(id=="A039") {
             var eligible=Units.Where(u=>u.hp>0&&u.team==h.team&&((string)Lines[u.kind].stats["unit_types"]??"").ToLowerInvariant().Contains("sapper")).ToArray();
             var preferred=eligible.Where(u=>!u.abilities.Contains("A0F1")).ToArray();if(preferred.Length>0)eligible=preferred;if(eligible.Length==0)return;
