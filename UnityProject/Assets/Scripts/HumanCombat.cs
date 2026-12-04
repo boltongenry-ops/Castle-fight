@@ -49,6 +49,9 @@ public sealed partial class HumanMatch {
         foreach(var w in u.elementalWeapons??Lines[u.kind].weapons)if((target==null||!HordeImmuneToWeapon(target,w)&&!Invulnerable(target)&&!CorruptedAirborne(target)&&!Hidden(target)&&NightCanDetect(u.team,target)&&Lines[target.kind].unit!="n02E")&&(target==null||Lines[target.kind].unit!="YTct"||w.targets.Contains("tree"))&&(target==null||!Ethereal(target)||w.attack=="magic"||w.attack=="spells")&&(structure?w.structure:target!=null&&Flying(target)?w.air:w.ground))return w;
         return null;
     }
+    const float AttackRangeGrace=1f;
+    const float AttackWindupGrace=2f;
+    float AttackReach(float range,int target)=>range+(target==-1?CastleCollision:target< -1?2:1);
     int HutTarget(Hut h)=>-h.id-2;
     Hut FindHut(int target)=>FindHutFast033(target);
     Unit FindUnit(int target)=>FindUnitFast033(target);
@@ -71,6 +74,52 @@ public sealed partial class HumanMatch {
     }
     static readonly float[] EastboundWalls={-3520f/30,-2016f/30,2016f/30,3520f/30};
     static readonly float[] WestboundWalls={3520f/30,2016f/30,-2016f/30,-3520f/30};
+
+    Unit FindCombatUnit(Unit attacker,float range,Func<Unit,bool> matches){
+        if(range<=0)return null;
+        float bestDistance=range*range;
+        bool Eligible(Unit unit)=>!OnForcedRetreat(unit)&&matches(unit);
+        if(TryFindBestAny033(attacker.position,bestDistance,attacker.team,false,Eligible,out var best))return best;
+        foreach(var unit in Units){
+            if(unit.hp<=0||SameSide(unit.team,attacker.team))continue;
+            float distance=(unit.position-attacker.position).sqrMagnitude;
+            if(distance>bestDistance||(best!=null&&distance==bestDistance)||!Eligible(unit))continue;
+            best=unit;
+            bestDistance=distance;
+        }
+        return best;
+    }
+
+    Unit ReconsiderCombatTarget(Unit attacker,Unit target,float acquisition){
+        if(target==null)return null;
+        bool ThreateningFlyer(Unit unit)=>unit.attackTarget==attacker.id&&unit.cooldown>0&&
+            Flying(unit)&&WeaponFor(unit,attacker)!=null&&WeaponFor(attacker,unit)!=null;
+        if(Flying(attacker)){
+            if(ThreateningFlyer(target))return target;
+            if(!Flying(target)&&WeaponFor(target,attacker)==null){
+                var threat=FindCombatUnit(attacker,acquisition,ThreateningFlyer);
+                if(threat!=null)return threat;
+            }
+        }
+
+        var currentWeapon=WeaponFor(attacker,target);
+        if(currentWeapon==null)return target;
+        float distanceSquared=(target.position-attacker.position).sqrMagnitude;
+        float currentReach=AttackReach(currentWeapon.range,target.id);
+        if(distanceSquared<=currentReach*currentReach)return target;
+
+        float maxReach=0;
+        foreach(var weapon in attacker.elementalWeapons??Lines[attacker.kind].weapons)
+            maxReach=Mathf.Max(maxReach,AttackReach(weapon.range,target.id));
+        float search=Mathf.Min(acquisition,maxReach,Mathf.Sqrt(distanceSquared)-.5f);
+        return FindCombatUnit(attacker,search,unit=>{
+            var weapon=WeaponFor(attacker,unit);
+            if(weapon==null)return false;
+            float reach=AttackReach(weapon.range,unit.id);
+            return (unit.position-attacker.position).sqrMagnitude<=reach*reach;
+        })??target;
+    }
+
     public void TickUnit(Unit u,float dt) {var before=u.position;TickUnitCore(u,dt);ObserveCentaurStride(u,before,dt);}
     void TickUnitCore(Unit u,float dt) {
         var l=Lines[u.kind];
@@ -106,16 +155,8 @@ public sealed partial class HumanMatch {
             float keepMax=l.acquisitionRange+2.333333f;
             if(SameSide(target.team,u.team)||OnForcedRetreat(target)||(target.position-u.position).sqrMagnitude>keepMax*keepMax||WeaponFor(u,target)==null)target=null;
         }
-        if(target==null) {
-            float searchMax=l.acquisitionRange;float searchMaxSqr=searchMax*searchMax;
-            Unit best=null;bool indexed=false;
-            if(TryFindBestAny033(u.position,searchMaxSqr,u.team,false,v=>!OnForcedRetreat(v)&&WeaponFor(u,v)!=null,out best))indexed=true;
-            if(!indexed) {
-                float bestSqr=float.MaxValue;
-                for(int i=0;i<Units.Count;i++) {var v=Units[i];if(SameSide(v.team,u.team)||v.hp<=0||OnForcedRetreat(v))continue;var d=v.position-u.position;float s=d.sqrMagnitude;if(s>searchMaxSqr||s>=bestSqr)continue;if(WeaponFor(u,v)==null)continue;best=v;bestSqr=s;}
-            }
-            target=best;
-        }
+        target??=FindCombatUnit(u,l.acquisitionRange,v=>WeaponFor(u,v)!=null);
+        target=ReconsiderCombatTarget(u,target,l.acquisitionRange);
         target=QuackFocusMarked(u,target);if(target!=null)u.skirmish=true;
         if(target==null&&ExpertFinaleFocus(u)&&WeaponFor(u,expertFinalBoss)!=null)target=expertFinalBoss;
         int targetId=target?.id??-1;
@@ -148,11 +189,14 @@ public sealed partial class HumanMatch {
         bool canStrike=weapon!=null;
         bool stationTarget=LastProtocol&&targetId<-1&&IsProtocolStation(FindHut(targetId));
         Vector2 destination=TargetPosition(targetId,u.team),delta=destination-u.position;
-        float reach=(weapon?.range??0)+(targetId==-1?CastleCollision:targetId< -1?2:1);
+        float reach=AttackReach(weapon?.range??0,targetId);
         float distance=delta.magnitude;
         bool ground=!Flying(u);
         if(delta.sqrMagnitude>.001f)u.direction=delta.normalized;
-        if(distance<=reach+(targetId!=-1&&u.pose=="Attack"?1:0)) {if(canStrike&&u.cooldown<=0)BeginAttack(u,weapon,targetId);u.pose=u.attackPoseLeft>0?"Attack":"Stand";}
+        if(distance<=reach+(targetId!=-1&&u.pose=="Attack"?AttackRangeGrace:0)) {
+            if(distance<=reach&&canStrike&&u.cooldown<=0)BeginAttack(u,weapon,targetId);
+            u.pose=u.attackPoseLeft>0?"Attack":"Stand";
+        }
         else {
             if(Rooted(u)){u.pose="Stand";return;}
             u.pose="Walk";
@@ -204,12 +248,15 @@ public sealed partial class HumanMatch {
         if(ChaosFighter(u))u.chaosAttackingUntil=Elapsed+1;Vector2 end=TargetPosition(u.attackTarget,u.team);bool storm=ElementalStormReleased(u,u.attackTarget);bool heat=MechHeatReleased(u,u.attackTarget);float miss=WeaponMissChance(u,w);if(miss>0&&Roll()<miss){if(storm){if(w.type=="normal"||w.type=="instant")ElementalStormBurst(u.team,end,u.attackTarget,u);else{var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="elemental_miss";failed.elementalStorm=true;failed.elementalStormSource=u;}}if(heat){if(w.type=="normal"||w.type=="instant")MechHeatBurst(u.team,end,u.attackTarget);else {var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="mech_miss";failed.mechHeat=true;}}ChaosMisses++;PulseAt(u.position,1,Color.white,"Промах");return;}
         QueueMoonEcho(u,w);AbyssWeaponReleased(u,w);
         if(ExpertHydraAttack(u,w))return;
-        if(w.type=="normal")BattleAudio.For(this)?.Swing(Lines[u.kind].unit,u.position);
         if(w.type=="normal"||w.type=="instant") {
-            if(Vector2.Distance(u.position,end)<=w.range+(u.attackTarget==-1?CastleCollision:u.attackTarget< -1?2:1))
+            // A started strike can follow limited movement without extending its initial range.
+            float reach=AttackReach(w.range,u.attackTarget)+(u.attackTarget>=0?AttackWindupGrace:0);
+            if((u.position-end).sqrMagnitude<=reach*reach){
+                if(w.type=="normal")BattleAudio.For(this)?.Swing(Lines[u.kind].unit,u.position);
                 ResolveAttackWithCriticalFx(u.id,u.team,u.attackTarget,u.shotDamage,w,u.shotStun,u.orcCritical,u.elfCritical);
+                if(w.type=="instant"){AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,u.shotDamage,w,u.shotStun,1);RifleShots++;}
+            }
             if(heat)MechHeatBurst(u.team,end,u.attackTarget);if(storm)ElementalStormBurst(u.team,end,u.attackTarget,u);
-            if(w.type=="instant"){AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,u.shotDamage,w,u.shotStun,1);RifleShots++;}
         } else {var released=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,pepeAim?u.shotDamage*F(Abilities["PAim"],"multiplier",1):u.shotDamage,w,u.shotStun,w.type.StartsWith("artillery")?2:3,u.abilities.Contains("A02J"));released.orcCritical=u.orcCritical;released.elfCritical=u.elfCritical;released.pepeAim=pepeAim;released.pepeWing=pepeAim&&u.abilities.Contains("PWng");if(u.abilities.Contains(NerubParalysis)&&(++u.nerubParalysisShots&1)==0)released.chaosSpell="nerub-paralysis";if((Lines[u.kind].unit=="bU03"||Lines[u.kind].unit=="bU04")&&++u.handBolts%(Lines[u.kind].unit=="bU03"?4:3)==0)released.chaosSpell="hand-bolt";if(IsHandStone(Lines[u.kind].unit)){released.chaosSpell="hand-stone";released.donorId=BlackHand.Ammo(Lines[u.kind].unit);}released.mechHeat=heat;released.elementalStorm=storm;released.elementalStormSource=storm?u:null;NorthernBarrage(u,w);NightBarrage(u,w,u.attackTarget);}
     }
     Shot AddShot(int team,int line,int owner,int target,Vector2 start,Vector2 end,float damage,Weapon w,float stun,int kind,bool incendiary=false) {

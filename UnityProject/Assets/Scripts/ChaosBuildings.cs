@@ -72,7 +72,8 @@ public sealed partial class HumanMatch {
         if(outcome==0){target.noBounty=true;target.noCorpse=true;DamageUnit(target,target.maxHp*1000+1000000,team,"chaos");}
         else if(outcome==1||outcome==2)DamageUnit(target,outcome==1?50000:500,team,"normal");
         else if(outcome==3){Grant(target,"A06T");Grant(target,"A06U");target.hp=target.maxHp;PulseAt(target.position,2,Color.yellow,"+400 HP / +25 урона");}
-        else if(outcome==4||outcome==5){string id=outcome==4?"A018":"A0BL";if(Valid(target,team,Abilities[id],false))ApplyEffect(target,id,team);}
+        else if(outcome==4){if(Valid(target,team,Abilities["A018"],false))ApplyHex(target,team);}
+        else if(outcome==5){if(Valid(target,team,Abilities["A0BL"],false))ApplyEffect(target,"A0BL",team);}
         else if(outcome==6){var c=Abilities["A06S"];if(Valid(target,team,c,false)){bool shortDuration=Lines[target.kind].armorType=="hero"||target.abilities.Any(a=>(string)Abilities[a]?["kind"]=="resistant_skin");target.stun=Mathf.Max(target.stun,F(c,shortDuration?"hero_duration":"duration"));DamageUnit(target,F(c,"power"),team);}}
         else if(outcome==7){var mutation=Spawn(team,UnitKind("n01S"),target.position);mutation.direction=target.direction;mutation.onRoad=true;mutation.leaveCastleLane=false;target.hp=0;target.deadAge=100;target.deathProcessed=true;target.pose="Death";QueueSealDeathGift(target);}
         else PulseAt(target.position,1,new Color(.7f,.3f,1),"Без эффекта");

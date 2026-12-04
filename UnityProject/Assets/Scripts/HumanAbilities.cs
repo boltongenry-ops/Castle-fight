@@ -19,6 +19,14 @@ public sealed partial class HumanMatch {
     public void ApplyEffect(Unit u,string id,int sourceTeam=-1,int sourceId=0) {
         if(u==null)return;var c=Abilities[id];if(c!=null){var data=(JObject)c;if(NerubVenom(c)){data=(JObject)data.DeepClone();data["nerub_source"]=sourceId;}ApplyEffectData(u,data,sourceTeam<0?u.team:sourceTeam);}
     }
+    void ApplyHex(Unit unit,int sourceTeam){
+        var status=(JObject)Abilities["A018"].DeepClone();
+        status["move_override"]=F(status["fields"],"Ply1",99)/30f;
+        ApplyEffectData(unit,status,sourceTeam);
+        unit.pendingSpell=null;
+        unit.castLeft=unit.strikeLeft=-1;
+        unit.attackPoseLeft=0;
+    }
     void ApplyEffectData(Unit u,JObject c,int sourceTeam) {
         if(u==null||u.hp<=0)return;
         if(IsHordeWarchief(u)&&sourceTeam>=0&&sourceTeam!=u.team&&(bool?)c["physical_control"]!=true)return;

@@ -69,7 +69,7 @@ public sealed class UnitIndex033 {
             if(!buckets.TryGetValue(Key(cx,cy),out var list))continue;
             for(int i=0;i<list.Count;i++) {
                 var e=list[i];var v=e.unit;
-                if(v==null||v.hp<=0||v.team==selfTeam)continue;
+                if(v==null||v.hp<=0||HumanMatch.SameSide(v.team,selfTeam))continue;
                 if(requireOnRoad&&!v.onRoad)continue;
                 var d=v.position-point;float s=d.x*d.x+d.y*d.y;
                 if(s>maxSqr)continue;

@@ -94,7 +94,8 @@ public sealed partial class HumanMatch {
         else if((string)cfg?["kind"]=="elven_hex"){
             var targets=ElvenTargets(hut.team,hut.position,cfg);if(targets.Length==0)return false;var target=targets.FirstOrDefault(u=>u.id==suggested)??targets[Mathf.Min(targets.Length-1,(int)(Roll()*targets.Length))];
             if(!NagaShieldBlock(target)&&Valid(target,hut.team,Abilities["A018"],false)){
-                var status=(JObject)Abilities["A018"].DeepClone();status["move_override"]=Flying(target)?5f:50f/30;ApplyEffectData(target,status,hut.team);target.pendingSpell=null;target.castLeft=target.strikeLeft=-1;PulseAt(target.position,1,Color.magenta,"Сглаз",1,"elven:A018:special",target.id);
+                ApplyHex(target,hut.team);
+                PulseAt(target.position,1,Color.magenta,"Сглаз",1,"elven:A018:special",target.id);
             }
             ElvenHexes++;
         }else return false;
