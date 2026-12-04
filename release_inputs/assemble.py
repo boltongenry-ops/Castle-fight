@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 REPO = 'boltongenry-ops/Castle-fight'
 TAG = 'v0.52.7'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:cb51ad0652cf4ca87c10da0ef95de873d66a358203d06873b73a10769612b050'
+EXPECTED = 'sha256:bfb6fd7d3834a86f256a5a6319ff9cc34b2360d9f3986e804fd0a677e57b9d8e'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -21,7 +21,7 @@ def check_release():
         raise RuntimeError('Expected the approved draft release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2147461339:
+            if asset['digest'] != EXPECTED or asset['size'] != 2147462879:
                 raise RuntimeError('Published Portable differs from the verified build')
             return True
     return False
