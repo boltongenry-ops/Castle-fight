@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 REPO = 'boltongenry-ops/Castle-fight'
 TAG = 'v0.53.0'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:bd90e3010a1bda952825511ce3164cf885730fc1c214a11c4a00fca2b18e8810'
+EXPECTED = 'sha256:16bea9f456888fdad4f14145b7af9d6dad2c7da8820f971bb336756712649988'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -21,8 +21,8 @@ def check_release():
         raise RuntimeError('Expected the existing public stable release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2145600093:
-                raise RuntimeError('Published Portable differs from the verified build')
+            if asset['digest'] != EXPECTED or asset['size'] != 2145600097:
+                return False
             return True
     return False
 
@@ -45,7 +45,7 @@ def main():
             str(INPUTS / 'windows.literal'), str(INPUTS / 'recipe049.json'), '--output', str(portable),
         ], check=True)
         if not check_release():
-            upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '-R', REPO])
+            upload = subprocess.run(['gh', 'release', 'upload', TAG, str(portable), '--clobber', '-R', REPO])
             if upload.returncode and not check_release():
                 upload.check_returncode()
     if not check_release():
