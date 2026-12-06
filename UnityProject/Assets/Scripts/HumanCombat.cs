@@ -257,6 +257,7 @@ public sealed partial class HumanMatch {
             if((u.position-end).sqrMagnitude<=reach*reach){
                 if(w.type=="normal")BattleAudio.For(this)?.Swing(Lines[u.kind].unit,u.position);
                 ResolveAttackWithCriticalFx(u.id,u.team,u.attackTarget,u.shotDamage,w,u.shotStun,u.orcCritical,u.elfCritical);
+                LegionSiegeStrike(u,end);
                 if(w.type=="instant"){AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,u.shotDamage,w,u.shotStun,1);RifleShots++;}
             }
             if(heat)MechHeatBurst(u.team,end,u.attackTarget);if(storm)ElementalStormBurst(u.team,end,u.attackTarget,u);

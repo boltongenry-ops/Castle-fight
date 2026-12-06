@@ -9,7 +9,6 @@ namespace CastleFight {
 // Race names, tags and lore are copied from the Godot menu_style.gd tables.
 public sealed partial class PcGame {
     static readonly string[] AllRaceIds={"chaos","elf","corrupted","human","orc","naga","northern","nightelf","undead","mechanical","nature","elementals","builder","nerubian","pandaren","centaur","pepe","blackhand"};
-    static readonly string[] AllRaceNames={"Легионы Хаоса","Союз эльфов","Осквернённые","Альянс людей","Орочья Орда","Наги","Северные королевства","Ночные эльфы","Силы нежити","Коалиция механизмов","Силы природы","Мир элементалей","Высший строитель","Рой нерубов","Орден Нефритового Хмеля","Ханства Пустошей","Болотное братство Пепе","Клан Чёрной Руки"};
     static readonly string[] AllRaceTags={"Демоны · разрушение","Стрелки · чародеи","Скверна · проклятия","Пехота · артиллерия","Воины · шаманы","Глубины · морская магия","Лёд · северные воины","Охотницы · лунная магия","Некромантия · нежить","Машины · взрывчатка","Друиды · лесные создания","Четыре стихии","Случайные линии всех рас","Паутина · панцирь · яд","Выдержка · настои · три духа","Разгон · пески · поддержка","Ряска · щиты · засада","Пехота · проклятия · осада"};
     static readonly string[] AllRaceLore={
         "Демоны, огонь и разрушительная магия Хаоса.",
@@ -31,6 +30,7 @@ public sealed partial class PcGame {
         "Латники прикрывают передовую, лучники сдерживают вражеский воздух. Стрекозы отравляют врагов, катапульты пробивают броню построек, знахари лечат и очищают бойцов.","Пехота удерживает строй. Палачи добивают раненых, чернокнижники карают быстрых стрелков, камнемёты обстреливают площадь."};
     // Unity race index (0 humans, 1 orcs, 2 naga, 3 nature) where the race is staged.
     static readonly int[] AllRaceUnity={4,11,8,0,1,2,5,10,7,6,3,9,12,13,14,15,PepeContent.Race,BlackHand.Race};
+    static readonly string[] AllRaceNames=AllRaceUnity.Select(race=>FactionDisplay.Races[race]).ToArray();
     int matchMode;bool aspectsOn;Vector2 raceLoreScroll,raceRulesScroll;
     bool choosingBotRace;
     readonly JArray[] raceAspects=new JArray[MobileContent.RaceResources.Length];
@@ -58,7 +58,7 @@ public sealed partial class PcGame {
     string AspectField(int race,int index,string field){
         if(index<0||index>=AspectCount(race))return "";
         var aspect=AspectOptions(race)[index];
-        return (string)aspect[field]??"";
+        return FactionDisplay.Name((string)aspect[field])??"";
     }
     string AspectId(int race,int index)=>AspectField(race,index,"id");
     Texture2D AspectIcon(int race,int index) {
@@ -77,8 +77,10 @@ public sealed partial class PcGame {
     }
     Texture2D RaceEmblemAt(int godot) {
         if(godot<0||godot>=AllRaceIds.Length)return null;
-        if(AllRaceUnity[godot]==BlackHand.Race)return BlackHandUi.Emblem();
         string id=AllRaceIds[godot];
+        var crest=AuthoredIcon("FactionEmblems",id,"FactionEmblem-");
+        if(crest)return crest;
+        if(AllRaceUnity[godot]==BlackHand.Race)return BlackHandUi.Emblem();
         if(!raceEmblemCache.TryGetValue(id,out var texture)){texture=ContentResources.Load<Texture2D>("RaceIcon-"+id);raceEmblemCache[id]=texture;}
         return texture;
     }
@@ -86,6 +88,7 @@ public sealed partial class PcGame {
         int godot=race>=0&&race<MobileContent.RaceResources.Length?RaceOfUnity(race):-1;
         return RaceEmblemAt(godot);
     }
+    Texture2D RaceEmblem(string id)=>RaceEmblemAt(Array.IndexOf(AllRaceIds,id));
     string RaceTitle(int race){int godot=race>=0&&race<MobileContent.RaceResources.Length?RaceOfUnity(race):-1;return godot<0?"Раса":AllRaceNames[godot];}
 
     void LoadMatchRules() {
@@ -180,7 +183,8 @@ public sealed partial class PcGame {
         Border(frame,AtlasEdge);
         Text(1084,118,144,65,RaceTitle(previewRace),raceSetupTitleStyle);
         int godot=RaceOfUnity(previewRace);
-        DrawRaceDescription(new Rect(1084,184,144,76),godot>=0?AllRaceLore[godot]:"",small,ref raceLoreScroll);
+        string lore=previewRace==BlackHand.Race&&LocalLegion?BlackHand.LegionLore:godot>=0?AllRaceLore[godot]:"";
+        DrawRaceDescription(new Rect(1084,184,144,76),lore,small,ref raceLoreScroll);
         Accent(892,268,336);
         GUI.Label(new Rect(892,276,300,20),"ПАРАМЕТРЫ БИТВЫ",raceEyebrowStyle);
         string[] modes={"Выбор расы","Случайные расы","Зеркальная битва"};

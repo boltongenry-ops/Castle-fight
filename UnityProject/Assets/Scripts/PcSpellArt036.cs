@@ -31,6 +31,7 @@ public sealed partial class PcGame {
         var unit=match.VisualUnit036(pulse.visualUnitId);
         return unit==null||!match.Hidden(unit)&&CanSeeUnit(unit);
     }
+    bool ShowLegacyPulse036(HumanMatch.Pulse pulse)=>!hdStyledPulses.Contains(pulse.id)&&ShowPulse036(pulse);
     bool ShowBeam036(HumanMatch.Shot shot){
         if(!FogVisible(shot.start)||!FogVisible(shot.end))return false;
         var source=match.VisualUnit036(shot.sourceId);var target=match.VisualUnit036(shot.target);

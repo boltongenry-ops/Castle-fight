@@ -83,7 +83,7 @@ public sealed partial class PcGame {
         var units=Pack(6)?.units;
         GameObject prefab=null;
         if(units!=null&&raceIndices[6].TryGetValue("h09J",out int row)&&row<units.Length/2)
-            prefab=units[units.Length/2+row];
+            prefab=OptionalModel(units[units.Length/2+row],1);
         if(prefab){
             protocolActor=Instantiate(prefab,protocolProps.transform).GetComponent<PcModel>();
             if(protocolActor){
@@ -127,6 +127,13 @@ public sealed partial class PcGame {
 
     void DressProtocolActor(){
         protocolReskinnedMaterials=0;
+        if(protocolActor.reforged&&DressTrialPaint(protocolActor,"protocol")){
+            foreach(var renderer in protocolActor.GetComponentsInChildren<Renderer>(true))
+                foreach(var material in renderer.sharedMaterials)
+                    if(material&&material.mainTexture&&material.mainTexture.name.StartsWith("TrialPaint-",StringComparison.Ordinal))
+                        protocolReskinnedMaterials++;
+            return;
+        }
         protocolArmorAtlas=LoadProtocolTexture("TerminatorArmor","png",TextureFormat.RGBA32,true);
         protocolChassisAtlas=LoadProtocolTexture("TerminatorChassis","png",TextureFormat.RGBA32,true);
         if(!protocolArmorAtlas||!protocolChassisAtlas)return;

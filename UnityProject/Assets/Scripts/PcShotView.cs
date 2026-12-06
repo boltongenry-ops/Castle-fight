@@ -47,7 +47,7 @@ public sealed class PcShotView : MonoBehaviour {
         var impact=explicitImpact??(world(end)+Vector3.up*Mathf.Lerp(previousHeight,currentHeight,visualBlend));
         return Vector3.Lerp(start,impact,t)+Vector3.up*(4*t*(1-t)*Vector2.Distance(s.start,end)*s.arc);
     }
-    public void Draw(HumanMatch.Shot s,Func<Vector2,Vector3> world,float behind,bool nativeFx=false,GameObject prefab=null,Func<HumanMatch.Shot,PcShotView,bool> drawHd=null,Vector3? launch=null,Vector3? contact=null) {
+    public void Draw(HumanMatch.Shot s,Func<Vector2,Vector3> world,float behind,bool nativeFx=false,GameObject prefab=null,Func<HumanMatch.Shot,PcShotView,bool> drawHd=null,Vector3? launch=null,Vector3? contact=null,Color? hdTint=null) {
         explicitImpact=contact;
         if(observed!=s){explicitLaunch=launch;observed=s;observedAge=s.age;previousEnd=currentEnd=s.end;previousHeight=currentHeight=s.endHeight;previousDuration=currentDuration=s.duration;hitObserved=s.hit;VisualHit=false;}
         else if(observedAge!=s.age){
@@ -92,7 +92,11 @@ public sealed class PcShotView : MonoBehaviour {
             nativeFx=true;
         }
         if(prefab&&s.kind!=4){
-            if(prefab!=nativePrefab){if(nativeObject)Destroy(nativeObject);nativeObject=Instantiate(prefab,transform);nativeModel=nativeObject.GetComponent<PcModel>();nativePrefab=prefab;}
+            if(prefab!=nativePrefab){
+                if(nativeObject)Destroy(nativeObject);
+                nativeObject=Instantiate(prefab,transform);nativeModel=nativeObject.GetComponent<PcModel>();nativePrefab=prefab;
+                if(hdTint.HasValue&&nativeObject.TryGetComponent<ClassicProjectileModel>(out var styled))styled.UsePalette(hdTint.Value);
+            }
             if(body)body.gameObject.SetActive(false);flash.gameObject.SetActive(false);streak.gameObject.SetActive(false);nativeObject.SetActive(true);
             nativeObject.transform.position=DrawPosition(s,s.kind==1?1:t,world);
             if(nativeModel){nativeModel.Face(s.end-s.start,true);nativeModel.Play("Stand");}

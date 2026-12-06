@@ -33,6 +33,7 @@ public sealed partial class PcGame {
     void RequestSpectator(string friend){
         if(!CanStartSpectating)return;
         CloseAccountOverlay();
+        if(!RequireReforgedModels())return;
         spectatorRequestDeadline=Time.realtimeSinceStartup+12;
         Notice("Подключаемся к испытанию…");
         SendNetwork(new JObject{["type"]="spectate_join",["peer"]=friend,["version"]=Version});
@@ -181,7 +182,7 @@ public sealed partial class PcGame {
             yield return PrepareNerubArt(versusSerial);
             if(spectatorId!=id){LeaveSpectator(spectatorState);yield break;}
         }
-        if((family!=HumanMatch.QuackTrial||expert)&&(a==PepeContent.Race||b==PepeContent.Race)){
+        if(a==PepeContent.Race||b==PepeContent.Race){
             yield return LoadGreatQuackArt(versusSerial);
             if(spectatorId!=id){LeaveSpectator(spectatorState);yield break;}
         }

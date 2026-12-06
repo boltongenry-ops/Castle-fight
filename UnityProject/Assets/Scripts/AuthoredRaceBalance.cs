@@ -29,14 +29,15 @@ internal static class AuthoredRaceBalance {
             if(line==null)continue;
             var stats=line["stats"];
             var weapon=stats["weapons"][0];
-            stats["hp"]=profile.hp;
+            var ability=abilities["BH"+profile.building.Substring(2)];
+            bool legion=(bool?)ability["legion_siege"]==true;
+            stats["hp"]=profile.hp+(legion?(profile.building=="bH11"?190:210):0);
             stats["damage"]=weapon["damage"]=profile.impact;
             stats["cooldown"]=weapon["cooldown"]=profile.cooldown;
-            var ability=abilities["BH"+profile.building.Substring(2)];
             ability["fragment_damage"]=profile.fragment;
             ability["fragment_finale"]=profile.finale;
             ability["fragment_first_tick"]=0;
-            ability["description"]=$"Прямое попадание ядра наносит {profile.impact} осадного урона. " +
+            ability["description"]=(legion?$"Удар наносит {profile.impact} осадного урона. ":$"Прямое попадание ядра наносит {profile.impact} осадного урона. ") +
                 "По наземным бойцам в радиусе 180 проходят три удара: при попадании, через 1 и через 2 с. "+profile.description;
         }
     }
@@ -89,7 +90,9 @@ internal static class AuthoredRaceBalance {
         Describe("BH16","Раз в 5 с восстанавливает по 75 HP трём наиболее раненым союзным бойцам по всей карте. Строителей, здания и замок не лечит.");
         if(abilities?["BH15"] is JObject knell)knell["global"]=true;
         if(abilities?["BH15"] is JObject reserve&&F(reserve,"reserve_duration")>0)
-            Describe("BH15","Находит бой союзной пехоты по всей карте: рядом с ней вызывает щитоносца и двух пикинёров на 14 с, если поблизости хотя бы два наземных врага. Без пехоты защищает сам набат. Перезарядка 26 с общая для всех набатов одного игрока.");
+            Describe("BH15","Находит бой союзной пехоты по всей карте. Если поблизости хотя бы два наземных врага, на 14 с вызывает " +
+                ((bool?)abilities["BH11"]?["legion_siege"]==true?"легионера и двух рыцарей.":"щитоносца и двух пикинёров.") +
+                " Без пехоты защищает сам набат. Перезарядка 26 с общая для всех набатов одного игрока.");
         if(abilities?["BH17"] is JObject judgment){
             Describe("BH17",$"По всей карте выбирает плотную группу видимых врагов. Раз в {F(judgment,"cd",30)} с наносит до {F(judgment,"count",5)} бойцам по {F(judgment,"power",100)} магического урона в радиусе {F(judgment,"area",6)*30}. Снижает получаемое лечение вдвое на {F(judgment,"duration",6)} с. Не действует на магически невосприимчивых.");
             if(abilities["BHJu"] is JObject wound)wound["description"]=$"Получаемое лечение снижено на 50% на {F(judgment,"duration",6)} с.";

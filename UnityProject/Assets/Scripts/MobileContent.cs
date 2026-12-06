@@ -28,7 +28,10 @@ public sealed class MobileContent : MonoBehaviour {
     readonly Dictionary<string,List<JObject>> resources=new Dictionary<string,List<JObject>>(StringComparer.OrdinalIgnoreCase);
     JObject index;string cache,baseUrl,status="Подготовка загрузки",error="";float progress;bool retry;
     public static string MediaRoot=>Active?Path.Combine(Current.cache,"media"):Application.streamingAssetsPath;
-    public static string Media(string relative)=>Path.Combine(MediaRoot,relative.Replace('/',Path.DirectorySeparatorChar));
+    public static string Media(string relative){
+        var path=Path.Combine(MediaRoot,relative.Replace('/',Path.DirectorySeparatorChar));
+        return Active?path:DesktopRefreshAssets.PathFor(relative,path);
+    }
     public static string[] RaceResources={"","OrcStageOne","NagaStageOne","NatureStageOne","ChaosStageOne","NorthernRealms","MechCoalition","UndeadForces","CorruptedConglomerate","ElementalsUniverse","NightElves","ElvenUnion","UltimateBuilder","NerubianSwarm","PandarenOrder","CentaurKhanates",PepeContent.Pack,""};
     public static string[] RaceEffects={"NativeFX","NativeFX","NativeFX","NativeFX","NativeFX","NorthernFx","MechFx","UndeadFx","CorruptedFx","ElementalFx","NightFx","ElvenFx","FinalFx","FinalFx","FinalFx","NativeFX"};
     void Awake(){if(Current){Destroy(gameObject);return;}Current=this;DontDestroyOnLoad(gameObject);Application.targetFrameRate=60;QualitySettings.vSyncCount=0;Application.backgroundLoadingPriority=ThreadPriority.Low;QualitySettings.asyncUploadTimeSlice=2;QualitySettings.asyncUploadBufferSize=8;QualitySettings.asyncUploadPersistentBuffer=false;}

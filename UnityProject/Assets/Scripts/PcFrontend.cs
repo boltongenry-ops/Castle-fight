@@ -76,7 +76,7 @@ public sealed partial class PcGame {
     void DisposeFrontend(){ReleaseStartCameraPreview();StopDirectory();DisposeAccountAvatars();DisposeStickers();DisposeCampaignArtwork();DisposeAuthoredBuildingIcons();ReleaseRaceArtwork();DisposeLoadingArt();if(menuMist)Destroy(menuMist);if(notificationChime)Destroy(notificationChime);DisposeWinterArtwork();DisposeHordeArtwork();}
     // Only the current pair is decoded; fifteen source paintings stay on disk.
     static readonly string[] VersusKeys={"human","orc","naga","nature","chaos","northern","mech","undead","corrupted","elemental","night","elven","ultimate","nerubian","pandaren","centaur","pepe","blackhand"};
-    static readonly string[] VersusNames={"Альянс людей","Орочья Орда","Наги","Силы природы","Легионы Хаоса","Северные королевства","Коалиция механизмов","Силы нежити","Осквернённые","Мир элементалей","Ночные эльфы","Союз эльфов","Высший строитель","Рой нерубов","Орден пандаренов","Ханства Пустошей","Болотное братство Пепе","Клан Чёрной Руки"};
+    static readonly string[] VersusNames=FactionDisplay.Races;
     const float VersusReadyDuration=1.5f;
     float versusReadyVisible;
     int versusReadyDrawFrame;
@@ -153,14 +153,13 @@ public sealed partial class PcGame {
             yield return null;
         }
     }
-    Texture2D VersusLeftArt {
-        get {
-            var painting=OutfitVersusArt(versusA);
-            return painting?painting:versusLeft?versusLeft:versusLeftFallback;
-        }
+    Texture2D VersusLeftArt(out bool isArtemius) {
+        var painting=OutfitVersusArt(versusA);
+        isArtemius=painting&&EquippedSuite(versusA)?.Id==RandomiusOutfitId;
+        return painting?painting:versusLeft?versusLeft:versusLeftFallback;
     }
     string VersusLeftTitle=>OutfitVersusArt(versusA)?EquippedSuite(versusA).Title:VersusNames[versusA];
-    void BeginOfflineVersus(bool next=false){if(versusActive)return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
+    void BeginOfflineVersus(bool next=false){if(versusActive||!RequireReforgedModels())return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
     IEnumerator OfflineVersus(bool next){
         if(matchMode==1){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);mobileRoundPrepared=true;}
         BeginVersus(raceChoice,matchMode==2?raceChoice:botRaceChoice<0?raceChoice:botRaceChoice,false);int generation=versusSerial;
@@ -175,7 +174,7 @@ public sealed partial class PcGame {
         if(generation!=versusSerial){mobileRoundPrepared=false;yield break;}
         if(next)StartRound();else NewMatch();
         if(matchRace!=versusA||matchBotRace!=versusB){DisposeVersusArt();versusA=matchRace;versusB=matchBotRace;if(MobileContent.Active)PrepareVersusFallbacks();yield return LoadVersusArt(generation);}
-        if((!match.QuackActive||match.ExpertTrial)&&(matchRace==PepeContent.Race||matchBotRace==PepeContent.Race)){
+        if(matchRace==PepeContent.Race||matchBotRace==PepeContent.Race){
             yield return LoadGreatQuackArt(generation);
             if(generation!=versusSerial)yield break;
         }
@@ -249,8 +248,9 @@ public sealed partial class PcGame {
         if(versusWinter){DrawWinterVersus();return;}
         Fill(new Rect(0,0,1280,720),new Color(.012f,.018f,.024f));
         float entrance=Mathf.SmoothStep(0,1,(Time.realtimeSinceStartup-versusAt)/.55f);
-        VersusPainting(new Rect(-24*(1-entrance),0,608,720),VersusLeftArt,false);
-        VersusPainting(new Rect(672+24*(1-entrance),0,608,720),versusRight?versusRight:versusRightFallback,true);
+        var playerArt=VersusLeftArt(out bool isArtemius);
+        VersusPainting(new Rect(-24*(1-entrance),58,608,579),playerArt,false,isArtemius?ArtemiusVersusFocus:.5f);
+        VersusPainting(new Rect(672+24*(1-entrance),58,608,579),versusRight?versusRight:versusRightFallback,true);
         var gold=AtlasGold;for(int i=0;i<16;i++){float alpha=(1-i/16f)*.85f;Fill(new Rect(592-i*3,0,3,720),new Color(.012f,.018f,.024f,alpha));Fill(new Rect(685+i*3,0,3,720),new Color(.012f,.018f,.024f,alpha));}
         AtlasSurface(new Rect(0,0,1280,58));
         Text(240,12,800,36,"ПРОТИВОСТОЯНИЕ",new GUIStyle(heading){fontSize=27,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});
@@ -262,7 +262,9 @@ public sealed partial class PcGame {
             int race=side==0?versusA:versusB;
             var emblem=RaceEmblem(race);
             if(emblem)GUI.DrawTexture(new Rect(x+8,545,57,57),emblem,ScaleMode.ScaleToFit);
-            Text(x+64,534,432,40,side==0?VersusLeftTitle:VersusNames[race],new GUIStyle(heading){fontSize=29,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});
+            var raceStyle=new GUIStyle(heading){fontSize=29,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}};
+            string raceTitle=side==0?VersusLeftTitle:VersusNames[race];
+            Text(x+64,534,432,40,FitAtlasLabel(raceTitle,432,raceStyle),raceStyle);
             Text(x,580,500,33,side==0?versusNameA:versusNameB,new GUIStyle(label){fontSize=22,alignment=TextAnchor.MiddleCenter});
         }
         AtlasSurface(new Rect(0,637,1280,83));
@@ -293,7 +295,16 @@ public sealed partial class PcGame {
             NetworkReturnToMenu();
         }
     }
-    void VersusPainting(Rect rect,Texture2D texture,bool mirror){if(!texture)return;float visible=Mathf.Min(1,rect.height/(rect.width*texture.height/texture.width));var uv=mirror?new Rect(1,1-visible,-1,visible):new Rect(0,1-visible,1,visible);GUI.DrawTextureWithTexCoords(rect,texture,uv,false);}
+    const float ArtemiusVersusFocus=.18f;
+
+    void VersusPainting(Rect rect,Texture2D texture,bool mirror,float horizontalFocus=.5f) {
+        if(!texture)return;
+        float targetAspect=rect.width/rect.height,textureAspect=(float)texture.width/texture.height;
+        float width=Mathf.Min(1,targetAspect/textureAspect),height=Mathf.Min(1,textureAspect/targetAspect);
+        float left=(1-width)*horizontalFocus;
+        var uv=new Rect(mirror?left+width:left,1-height,mirror?-width:width,height);
+        GUI.DrawTextureWithTexCoords(rect,texture,uv,false);
+    }
 
 }
 }

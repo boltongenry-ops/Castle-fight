@@ -186,7 +186,7 @@ public sealed partial class PcGame {
             DrawFrostBreath(fx,RangedArt.Find("n010"),head,head-direction*1.82f,direction,Vector3.Cross(direction,Vector3.up),time,true);
         }
         foreach(var pulse in match.Pulses) {
-            if(!HumanMatch.ElementalCorruptedPulse(pulse.fx)||!ShowPulse036(pulse))continue;
+            if(!HumanMatch.ElementalCorruptedPulse(pulse.fx)||!ShowLegacyPulse036(pulse))continue;
             var ground=World(pulse.position);
             if(HumanScreenVisible(camera,ground,.40f)&&DrawElementalCorruptedPulse(fx,pulse,ground,time))
                 Art036.rendered.Add(pulse.id);

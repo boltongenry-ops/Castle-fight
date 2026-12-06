@@ -122,7 +122,7 @@ public sealed partial class HumanMatch {
             if((string)v["unit"]=="z000")RestoreZerglingWeapon(first);
             if((string)v["unit"]=="n02L"&&first!=null&&first.speed<=0)first.speed=28;
             return new Line {
-            ultimateSlot=(int?)v["ultimateSlot"]??-1,building=(string)v["building"],unit=(string)v["unit"],name=(string)v["name"],unitName=(string)v["unitName"]=="z000"?"Зерглинг":(string)v["unitName"],hotkey=(string)v["hotkey"],category=(string)v["category"],basic=(bool?)v["base"]??true,
+            ultimateSlot=(int?)v["ultimateSlot"]??-1,building=(string)v["building"],unit=(string)v["unit"],name=FactionDisplay.Name((string)v["name"]),unitName=FactionDisplay.Name((string)v["unitName"]),hotkey=(string)v["hotkey"],category=(string)v["category"],basic=(bool?)v["base"]??true,
             cost=(int)v["cost"],woodCost=(int?)v["woodCost"]??0,woodReward=(int?)v["woodReward"]??0,slots=(int?)v["slots"]??0,upgrades=Strings(v["upgrades"]),abilities=Strings(v["abilities"]),production=Strings(v["production"]),stats=s,buildingStats=b,weapons=w,buildingWeapons=RangedWeapons(b["weapons"],(string)v["building"]),
             acquisitionRange=AcquisitionRange((string)v["unit"],s,Mathf.Max(800f/30,F(s,"range")+1)),buildingAcquisitionRange=AcquisitionRange((string)v["building"],b,float.PositiveInfinity),
             interval=F(v,"seconds"),buildSeconds=F(v,"buildSeconds",1.5f),incomeRate=(string)v["building"]==TreasureBox?TreasureBoxIncomeRate:F(v,"incomeRate"),hp=F(s,"hp"),damage=F(s,"damage"),range=F(s,"range"),cooldown=F(s,"cooldown",1),speed=F(s,"speed"),armor=F(s,"armor"),attack=(string)s["attack_type"],armorType=(string)s["armor_type"]??"normal",regen=F(s,"hp_regen"),flyHeight=F(s,"fly_height"),

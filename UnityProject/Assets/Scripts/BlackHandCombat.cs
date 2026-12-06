@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CastleFight {
 public sealed partial class HumanMatch {
-    sealed class Shrapnel { public Vector2 center; public string ammo; public int team,ticks; public Unit cursedVictim; public float age,radius,damage,finale,firstTick; }
+    sealed class Shrapnel { public Vector2 center; public string ammo; public int team,ticks; public Unit cursedVictim; public float age,radius,damage,finale,firstTick; public bool legion; }
     readonly List<Shrapnel> shrapnel = new List<Shrapnel>();
     static readonly Color iron = new Color(.56f,.48f,.62f);
     static Color StoneColor(string ammo) => ammo=="bU12"?Color.green:ammo=="bU13"?new Color(1,.42f,.08f):ammo=="bU14"?new Color(.72f,.24f,.88f):Color.gray;
@@ -85,6 +85,7 @@ public sealed partial class HumanMatch {
         string id=Lines[u.kind].unit;
         if(id!="bU09"&&id!="bU10")return false;
         bool elite=id=="bU10";string skill=elite?"BH10":"BH09";int mana=elite?45:35;
+        if((string)Abilities[skill]["kind"]=="heal")return false;
         if(Silenced(u)||u.mana<mana||!ReadyHand(u,skill))return false;
         var reserved=Units.Where(actor=>actor.team==u.team&&actor.hp>0&&
             (actor.pendingSpell=="BH09"||actor.pendingSpell=="BH10")).Select(actor=>actor.spellTarget).ToHashSet();
@@ -212,36 +213,46 @@ public sealed partial class HumanMatch {
         PulseAt(center.position,radius,iron,"Последний суд",F(judgment,"duration",6),"blackhand:judgment");hut.spellTimers[skill]=F(judgment,"cd",30);
     }
     static bool IsHandStone(string id)=>id=="bU11"||id=="bU12"||id=="bU13"||id=="bU14";
+    void LegionSiegeStrike(Unit unit,Vector2 point) {
+        string id=Lines[unit.kind].unit;
+        if(!IsHandStone(id)||(bool?)Abilities["BH"+id.Substring(2)]?["legion_siege"]!=true)return;
+        StartHandSiegeZone(unit.team,id,point,FindUnit(unit.attackTarget));
+    }
     bool BlackHandImpact(Shot shot) {
         if(shot.kind!=2)return false;
         string ammo=Lines[shot.line].unit;if(!IsHandStone(ammo))return false;
         bool directHit=TargetAlive(shot.target)&&(TargetPosition(shot.target,shot.team)-shot.end).sqrMagnitude<=4;
         if(directHit)
             ResolveAttack(shot.sourceId,shot.team,shot.target,shot.damage,shot.weapon,0,false,true);
-        float radius=Aspects[shot.team]==1?7:6;
-        var struck=directHit && ammo=="bU14" ? FindUnit(shot.target) : null;
-        if(struck!=null && struck.hp>0 && struck.team!=shot.team && !Invulnerable(struck))
-            HandEffect(struck,shot.team,"BHCr",3,-.2f);
+        StartHandSiegeZone(shot.team,ammo,shot.end,directHit?FindUnit(shot.target):null);
+        return true;
+    }
+    void StartHandSiegeZone(int team,string ammo,Vector2 point,Unit victim) {
+        float radius=Aspects[team]==1?7:6;
+        var struck=ammo=="bU14"&&victim!=null&&!SameSide(victim.team,team)&&!Invulnerable(victim)?victim:null;
+        if(struck!=null && struck.hp>0)HandEffect(struck,team,"BHCr",3,-.2f);
         var rules=Abilities["BH"+ammo.Substring(2)];
+        bool legion=(bool?)rules["legion_siege"]==true;
         shrapnel.Add(new Shrapnel{
-            team=shot.team,ammo=ammo,center=shot.end,radius=radius,cursedVictim=struck,
+            team=team,ammo=ammo,center=point,radius=radius,cursedVictim=struck,
+            legion=legion,
             damage=F(rules,"fragment_damage",ammo=="bU13"?24:ammo=="bU11"?10:12),
             finale=F(rules,"fragment_finale",ammo=="bU13"?18:0),
             firstTick=F(rules,"fragment_first_tick",1)
         });
-        PulseAt(shot.end,radius,StoneColor(ammo),"",.48f,AmmoFx(ammo));
-        return true;
+        if(!legion)PulseAt(point,radius,StoneColor(ammo),"",.48f,AmmoFx(ammo));
     }
     static string AmmoFx(string ammo)=>ammo=="bU12"?"blackhand:poison":ammo=="bU13"?"blackhand:fire":ammo=="bU14"?"blackhand:curse":"blackhand:stone";
+    static string LegionImpact(string ammo)=>ammo=="bU12"?"legion:venom":ammo=="bU13"?"legion:fire":ammo=="bU14"?"legion:curse":"legion:stone";
     void BlackHandZones(float dt) {
         for(int i=shrapnel.Count-1;i>=0;i--){
             var zone=shrapnel[i];zone.age+=dt;
             while(zone.ticks<3&&zone.age>=zone.ticks+zone.firstTick){
                 zone.ticks++;
                 bool fire=zone.ammo=="bU13",poison=zone.ammo=="bU12",curse=zone.ammo=="bU14";
-                var targets=PepeInRange(zone.center,zone.radius).Where(v=>v.team!=zone.team&&v.hp>0&&!Flying(v)&&!Invulnerable(v)).ToList();
+                var targets=PepeInRange(zone.center,zone.radius).Where(v=>!SameSide(v.team,zone.team)&&v.hp>0&&!Flying(v)&&!Invulnerable(v)).ToList();
                 var struck=zone.cursedVictim;
-                if(struck!=null && struck.team!=zone.team && struck.hp>0 && !Flying(struck) && !Invulnerable(struck) && !targets.Contains(struck))
+                if(struck!=null && !SameSide(struck.team,zone.team) && struck.hp>0 && !Flying(struck) && !Invulnerable(struck) && !targets.Contains(struck))
                     targets.Add(struck);
                 foreach(var v in targets){
                     DamageUnit(v,zone.damage+(zone.ticks==3?zone.finale:0),zone.team,fire?"magic":poison?"pierce":curse?"chaos":"siege",true);
@@ -249,10 +260,10 @@ public sealed partial class HumanMatch {
                     if(poison&&Organic(v))HandEffect(v,zone.team,"BHPs",3);
                     if(curse){
                         if(v!=struck)HandEffect(v,zone.team,"BHCr",3,-.2f);
-                        PulseAt(v.position,1.4f,StoneColor(zone.ammo),"",.46f,"blackhand:curse",v.id);
+                        if(!zone.legion)PulseAt(v.position,1.4f,StoneColor(zone.ammo),"",.46f,"blackhand:curse",v.id);
                     }
                 }
-                PulseAt(zone.center,zone.radius,StoneColor(zone.ammo),"",.52f,AmmoFx(zone.ammo));
+                PulseAt(zone.center,zone.radius,StoneColor(zone.ammo),"",zone.legion?.86f:.52f,zone.legion?LegionImpact(zone.ammo):AmmoFx(zone.ammo));
             }
             if(zone.ticks==3)shrapnel.RemoveAt(i);
         }

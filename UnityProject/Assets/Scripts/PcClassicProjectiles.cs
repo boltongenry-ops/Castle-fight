@@ -137,7 +137,7 @@ public sealed partial class PcGame {
             ||raw.StartsWith("nN",StringComparison.Ordinal)||raw.StartsWith("pU",StringComparison.Ordinal)
             ||raw.StartsWith("bU",StringComparison.Ordinal);
         string key=revised?configured??indexed:indexed??configured;
-        var hd=HdGeometry040(key??HdMissileKey040(path),team);
+        var hd=HdGeometry040(HdMissileKey040(path)??key,team);
         return hd?hd:ClassicProjectile(key,team);
     }
 
@@ -145,7 +145,7 @@ public sealed partial class PcGame {
         string path=(string)row["path"]??"";string key=(string)classicProjectileIndex?["paths"]?[ProjectilePath(path)];
         if(key==null&&path.StartsWith("native:",StringComparison.Ordinal))key=path.Substring(7);
         int team=((int?)row["t"]??0)==networkSlot?0:1;
-        var hd=HdGeometry040(key??HdMissileKey040(path),team);
+        var hd=HdGeometry040(HdMissileKey040(path)??key,team);
         return hd?hd:ClassicProjectile(key,team);
     }
 }

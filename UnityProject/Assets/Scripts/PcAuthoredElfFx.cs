@@ -97,7 +97,7 @@ public sealed partial class PcGame {
         }
 
         foreach(var pulse in match.Pulses) {
-            if(!HumanMatch.AuthoredElfPulse(pulse.fx)||!ShowPulse036(pulse))continue;
+            if(!HumanMatch.AuthoredElfPulse(pulse.fx)||!ShowLegacyPulse036(pulse))continue;
             var point=World(pulse.position);
             if(!HumanScreenVisible(camera,point,.35f))continue;
             DrawElfPulse(fx,pulse,point);

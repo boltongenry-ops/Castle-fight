@@ -349,7 +349,68 @@ public sealed partial class PcGame {
         art.sealView=null;art.sealMesh=null;art.sealMaterial=null;art.sealEnabled=true;
     }
 
+    readonly Dictionary<Material,Material> heraldryMaterials=new Dictionary<Material,Material>();
+
+    void DressReforgedArt(PcModel model){
+        if(!model||!model.reforged)return;
+        string shieldTexture=model.raw switch{
+            "hfoo"=>"Human_Footman_Shield_Diffuse_diff",
+            "h03A"=>"Human_Captain_Shield_Diffuse_diff",
+            "h016"=>"Human_GryphonRider_Shield_Diffuse_diff",
+            "h00U"=>"Human_Spellbreaker_Shield_Diffuse_diff",
+            "n006"=>"Human_BloodElfLieutenant_Shield_Diffuse_diff",
+            "n01Y"=>"Human_HighElfDragonhawkRider_Shield_Diffuse_diff",
+            "o005"=>"Orc_GromHellscream_Flag_Diffuse_diff",
+            "u002"=>"Undead_SkeletonWarrior_Shield_Diffuse_diff",
+            _=>null
+        };
+        string bodyKey=model.raw is "hrif" or "h0A2"?"h05C":model.raw;
+        foreach(var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+            var materials=renderer.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<materials.Length;i++){
+                var original=materials[i];
+                if(!original||!original.mainTexture||original.shader.name!="CastleFight/ReforgedUnit")continue;
+                if(!heraldryMaterials.TryGetValue(original,out var replacement)){
+                    string name=original.mainTexture.name;
+                    bool shield=shieldTexture!=null&&name.StartsWith(shieldTexture,StringComparison.OrdinalIgnoreCase);
+                    Texture2D texture;
+                    if(shield)texture=AuthoredIcon("ReforgedHeraldry",model.raw+"-shield","ReforgedHeraldry-",true);
+                    else{
+                        string key=name.IndexOf("Main2_Diffuse",StringComparison.OrdinalIgnoreCase)>=0?bodyKey+"-crew":bodyKey;
+                        bool body=name.IndexOf("Main_Diffuse",StringComparison.OrdinalIgnoreCase)>=0||key!=bodyKey;
+                        if(name.IndexOf("Garithos",StringComparison.OrdinalIgnoreCase)>=0)
+                            body=name.IndexOf("rider_main",StringComparison.OrdinalIgnoreCase)>=0;
+                        if(bodyKey=="h074"&&!body){
+                            string piece=name.IndexOf("Hair_Diffuse",StringComparison.OrdinalIgnoreCase)>=0?"hair":
+                                name.IndexOf("Cape_Diffuse",StringComparison.OrdinalIgnoreCase)>=0?"cape":
+                                name.IndexOf("Sword_Diffuse",StringComparison.OrdinalIgnoreCase)>=0?"sword":null;
+                            if(piece!=null){key=bodyKey+"-"+piece;body=true;}
+                        }
+                        texture=body?AuthoredIcon("ReforgedPaint",key,"ReforgedPaint-",true):null;
+                    }
+                    if(texture){
+                        replacement=new Material(original){mainTexture=texture};
+                        if(bodyKey=="h074")replacement.SetTexture("_EmissionMap",Texture2D.blackTexture);
+                        if(shield){
+                            var normal=AuthoredIcon("ReforgedHeraldry",model.raw+"-normal","ReforgedHeraldry-",true,true);
+                            if(normal)replacement.SetTexture("_NormalMap",normal);
+                        }
+                    }
+                    heraldryMaterials.Add(original,replacement);
+                }
+                if(!replacement)continue;
+                materials[i]=replacement;
+                changed=true;
+            }
+            if(changed)renderer.sharedMaterials=materials;
+        }
+    }
+
     void DressBattleActor(PcModel model,int team,bool builder){
+        RepairHydraUv(model);
+        DressReforgedArt(model);
+        DressFactionPaint(model,team,builder);
         if(!model||SpectatorSceneReady||team!=0) return;
         var item=EquippedOutfit(matchRace,builder);
         if(item!=null&&item["model"]==null&&ApplyDye(model,item))return;
@@ -386,6 +447,9 @@ public sealed partial class PcGame {
     }
 
     void DisposeOutfits(){
+        ClearFactionPaint();
+        foreach(var material in heraldryMaterials.Values)if(material)Destroy(material);
+        heraldryMaterials.Clear();
         if(!wardrobeArt.TryGetValue(this,out var art)) return;
         ClearCrimsonSeal();
         ReleaseRitualArt(art.crimson,art.crimsonImport,art.crimsonMaterials);

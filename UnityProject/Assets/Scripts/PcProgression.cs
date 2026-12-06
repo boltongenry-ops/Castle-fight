@@ -34,9 +34,9 @@ public sealed partial class PcGame {
     }
 
     internal static JArray ExpertChallengeCatalog()=>new JArray(
-        ExpertDefinition(WinterTrialDefinition(),"Выживите в метели и остановите Ледяную королеву.","Метель замедляет ваших бойцов, а каждые 10 секунд одного сковывает лёд. При первом падении замок вмерзает в лёд, и Джайна уничтожает вашу армию. Остановите королеву, чтобы снова атаковать замок."),
+        ExpertDefinition(WinterTrialDefinition(),"Выживите в метели и остановите Ледяную королеву.","Метель замедляет ваших бойцов, а каждые 10 секунд одного сковывает лёд. При первом падении замок вмерзает в лёд, и Вельрана уничтожает вашу армию. Остановите королеву, чтобы снова атаковать замок."),
         ExpertDefinition(ChoirDefinition(),"После падения замка пробуждается надгробие.","На 4:00 начинается Восстание. Из могил в дымке выходят гули. После подготовки десятина отнимает 6% текущего здоровья бойцов каждые 15 секунд. По призрачному некрополю промахиваются 20% атак. При 50% здоровья босса могилы откроются у вашего замка. Падение замка пробуждает надгробие. Выдержите 90 секунд общего наступления и разрушьте его."),
-        ExpertDefinition(HordeDefinition(),"После гибели цитадели Юрнеро штурмует ваш замок.",$"Уничтожьте цитадель Орды. Багровый Юрнеро с 5000 HP появится у вашего замка. У него божественная броня и {HumanMatch.YurneroDamage} урона Хаоса за удар. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Юрнеро."),
+        ExpertDefinition(HordeDefinition(),"После гибели цитадели Каржар штурмует ваш замок.",$"Уничтожьте цитадель Кряжа. Багровый Каржар с 5000 HP появится у вашего замка. У него божественная броня и {HumanMatch.YurneroDamage} урона Хаоса за удар. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Каржара."),
         ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
         ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.",$"Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP и божественной бронёй. За атаку она выпускает до {HumanMatch.HydraTargets} ядовитых снарядов по разным целям. Каждый наносит {HumanMatch.HydraDamage} урона Хаоса и замедляет цель. Победите гидру, чтобы завершить бой."),
         ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition(),EluneExpertDefinition());
@@ -62,7 +62,7 @@ public sealed partial class PcGame {
         if(shop)OpenWorkshop();
     }
     void BeginChallenge(JObject row,int chosenRace=-1){
-        if(row==null)return;EndChallenge();
+        if(row==null||!RequireReforgedModels())return;EndChallenge();
         int player=chosenRace>=0?chosenRace:Array.IndexOf(ProgressRaces,(string)row["race"]);
         int enemy=Array.IndexOf(ProgressRaces,(string)row["opponent"]);
         if(!RaceStaged(player)||!RaceStaged(enemy)){Notice("Раса пока недоступна");return;}
@@ -91,7 +91,7 @@ public sealed partial class PcGame {
         string avatarItem=identity==null?AccountEquipment("avatar"):
             HasNetworkProfile?(string)identity["equipped"]?["avatar"]??"":(string)identity["equipped"]??"";
         var row=progression.Item(avatarItem);
-        var cosmetic=row==null?null:ContentResources.Load<Texture2D>("RaceIcon-"+(string)row["asset"]);
+        var cosmetic=row==null?null:RaceEmblem((string)row["asset"]);
         if(cosmetic)return cosmetic;
         var image=AccountAvatar(identity);
         return image?image:unitIcons.FirstOrDefault();
@@ -267,7 +267,7 @@ public sealed partial class PcGame {
         }else{
             yield return PrepareDesktopMatch(a,b,generation);
             foreach(int race in races.Skip(2).Distinct())if(race!=a&&race!=b){
-                if(race==BlackHand.Race)yield return BlackHandArt.Open();
+                if(race==BlackHand.Race)yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
                 LoadDesktopRace(race);
             }
         }
@@ -319,7 +319,7 @@ public sealed partial class PcGame {
             var stage=new Rect(342,132,596,53);
             AtlasSurface(stage,true);
             string line=duoTransition=="elune"?"Луна раскалывается":duoTransition=="elune-queen"?"Последняя охота Следопытки":duoTransition=="winter"?"Ледяная королева пробуждается":
-                duoTransition=="horde"?"Юрнеро выходит на бой":"Великий Квак взывает к ливню";
+                duoTransition=="horde"?"Каржар выходит на бой":"Великий Квак взывает к ливню";
             FitBossText(new Rect(stage.x+16,stage.y+5,stage.width-32,43),line,heading,23);
         }
         if(match.QuackActive){DrawQuackHud();return;}

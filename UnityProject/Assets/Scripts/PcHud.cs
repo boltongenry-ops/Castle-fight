@@ -353,9 +353,16 @@ public sealed partial class PcGame {
         }
     }
     void DrawMinimap() {
-        var rect=HudMap;Fill(rect,new Color(.025f,.035f,.025f));if(minimapTerrain)Source(hordeMinimap?hordeMinimap:winterMinimap?winterMinimap:minimapTexture,new Rect(0,52,256,153),rect);
+        var rect=HudMap;Fill(rect,new Color(.025f,.035f,.025f));if(minimapTerrain){
+            if(amberPass.Visible&&amberPass.Overview)GUI.DrawTexture(rect,amberPass.Overview,ScaleMode.StretchToFill);
+            else Source(hordeMinimap?hordeMinimap:winterMinimap?winterMinimap:minimapTexture,new Rect(0,52,256,153),rect);
+        }
         DrawMinimapFog(rect);
         Func<Vector2,Vector2> point=p=>new Vector2(rect.x+(p.x+204.8f)/409.6f*rect.width,rect.y+(p.y+3584f/30)/(7168f/30)*rect.height);
+        if(minimapTerrain&&amberPass.Visible)for(int side=0;side<2;side++){
+            var castle=point(match.BattleCastlePosition(side));
+            Fill(new Rect(castle.x-2,castle.y-2,4,4),side==0?new Color(.38f,.63f,1f):new Color(1f,.39f,.30f));
+        }
         foreach(var hut in match.Huts.Where(h=>SpectatorSceneReady||!FogActive||HumanMatch.SameSide(0,h.team)||fogKnownHuts.Contains(h.id))){var p=point(hut.position);Fill(new Rect(p.x-2,p.y-2,4,4),HumanMatch.SameSide(0,hut.team)?new Color(.25f,.55f,1):Color.red);}
         foreach(var unit in match.Units)if(unit.hp>0&&!match.Hidden(unit)&&CanSeeUnit(unit)){var p=point(unit.position);Fill(new Rect(p.x-1,p.y-1,3,3),HumanMatch.SameSide(0,unit.team)?(minimapTeamColors?new Color(.35f,.65f,1):Color.green):new Color(1,.2f,.1f));}
         var worker=point(match.Builders[0].position);Border(new Rect(worker.x-3,worker.y-3,7,7),Color.green,1);
@@ -376,14 +383,22 @@ public sealed partial class PcGame {
             portraitCamera.clearFlags=CameraClearFlags.SolidColor;portraitCamera.backgroundColor=new Color(.055f,.043f,.025f);portraitCamera.enabled=false;
             portraitTexture=new RenderTexture(256,256,16);portraitCamera.targetTexture=portraitTexture;Camera.main.cullingMask&=~(1<<31);
         }
-        string portraitKey=demonTwin?"demonic-twin-"+prefab.name:prefab.name;
+        var subject=SelectedUnit;
+        string trialPaint=builderSelected?null:TrialUnitPaint(subject);
+        string portraitKey=(demonTwin?"demonic-twin-":"")+prefab.name+(trialPaint==null?"":"/"+trialPaint);
         if(portraitRaw!=portraitKey) {
             if(portraitModel){portraitModel.gameObject.SetActive(false);Destroy(portraitModel.gameObject);}
             portraitModel=Instantiate(prefab,portraitStage.transform).GetComponent<PcModel>();portraitRaw=portraitKey;
-            var subject=SelectedUnit;
+            DressTrialUnitPaint(portraitModel,trialPaint);
             if(builderSelected||subject!=null)DressBattleActor(portraitModel,builderSelected?0:subject.team,builderSelected);
-            else if(SelectedHut is HumanMatch.Hut hut)DressPrimarchSurfaces(portraitModel,hut.team);
-            if(demonTwin&&portraitModel.appearanceKey!="pepe")ApplyDemonicTwinAtlas(portraitModel);
+            else if(SelectedHut is HumanMatch.Hut hut){
+                DressBuildingPaint(portraitModel,hut.team,match.Lines[hut.kind].building);
+                DressPrimarchSurfaces(portraitModel,hut.team);
+            }
+            if(demonTwin){
+                if(portraitModel.appearanceKey=="pepe")DressDemonTwinPaint(portraitModel);
+                else ApplyDemonicTwinAtlas(portraitModel);
+            }
             foreach(var tr in portraitModel.GetComponentsInChildren<Transform>())tr.gameObject.layer=31;
             portraitModel.transform.localRotation=Quaternion.identity;
             portraitModel.SamplePose();var head=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"Bone_Head",StringComparison.OrdinalIgnoreCase));
@@ -416,12 +431,10 @@ public sealed partial class PcGame {
                 portraitCamera.transform.LookAt(point);
             }
             else if(portraitModel.reforged&&portraitModel.raw=="h016") {
-                // The rider's frontal camera is occluded by the Gryphon's wing.
-                // Frame the mounted actor until a dedicated rider portrait is imported.
-                var bounds=portraitModel.BodyBounds();float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
-                var riderHead=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"Head Ref",StringComparison.OrdinalIgnoreCase));
-                var point=riderHead?riderHead.position:bounds.center;
-                portraitCamera.transform.position=point+new Vector3(size*.7f,size*.15f,size*1.65f);portraitCamera.transform.LookAt(point);
+                var riderHead=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"bone_head",StringComparison.OrdinalIgnoreCase));
+                var point=riderHead?riderHead.position:portraitModel.BodyBounds().center;
+                point+=Vector3.up*.21f;
+                portraitCamera.transform.position=point+new Vector3(1.02f,.23f,1.34f);portraitCamera.transform.LookAt(point);
             }
             else if(SelectedUnit!=null&&new[]{"n00I","n00J","n00K"}.Contains(portraitModel.raw)) {
                 // Murloc heads and spines extend well outside the humanoid head framing.
@@ -432,7 +445,13 @@ public sealed partial class PcGame {
                 var anchor=portraitModel.GetComponentsInChildren<Transform>().FirstOrDefault(t=>string.Equals(t.name,"Head Ref",StringComparison.OrdinalIgnoreCase));
                 float span=Mathf.Clamp(Mathf.Max(face.size.x,face.size.y),.28f,.7f);var point=anchor?anchor.position+Vector3.up*span*.2f:face.center;float distance=Mathf.Max(1.6f,span*3.3f);
                 // The Reforged Footman holds his shield in front of the frontal portrait camera.
-                var offset=portraitModel.raw=="hfoo"?new Vector3(-distance*.625f,span*.6f,distance):new Vector3(0,span*.03f,distance);
+                var offset=portraitModel.raw switch{
+                    "hfoo"=>new Vector3(-distance*.625f,span*.6f,distance),
+                    "h03B"=>new Vector3(distance*.68f,span*.34f,distance*.68f),
+                    "hmtm"=>new Vector3(distance*.13f,span*.05f,distance),
+                    _=>new Vector3(0,span*.03f,distance)
+                };
+                if(portraitModel.raw=="hmtm")point-=Vector3.up*span*.42f;
                 portraitCamera.transform.position=point+offset;portraitCamera.transform.LookAt(point);
                 Debug.Log("CF_REFORGED_PORTRAIT raw="+portraitModel.raw+" head="+face.center+" size="+face.size+" camera="+portraitCamera.transform.position);
             }

@@ -137,6 +137,8 @@ public sealed partial class PcGame {
         int kind=Array.FindIndex(match.Lines,l=>l.unit==raw);
         var prefab=kind>=0?RaceModel(1,kind,false):null;if(!prefab)return null;
         var actor=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
+        if(match.FuneralChoir)DressTrialUnitPaint(actor,"choir");
+        DressBattleActor(actor,1,false);
         actor.transform.position=World(point);actor.Face(look,true);actor.Play("Stand");return actor;
     }
     void PrepareChoirNightLighting(){

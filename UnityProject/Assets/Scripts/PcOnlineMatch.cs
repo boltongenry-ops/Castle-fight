@@ -40,6 +40,11 @@ public sealed partial class PcGame {
     }
     void NetworkLoad(JObject packet){
         failedNetworkLoad=(JObject)packet.DeepClone();networkLoadError="";
+        if(!testing&&!HdModels.Active){
+            PrepareReforged();
+            FailNetworkLoad("Дождитесь загрузки игровых ресурсов и повторите подключение.");
+            return;
+        }
         StartCoroutine(GuardNetworkLoad(packet["challenge"]?.Type==JTokenType.String?ExpertDuoVersus(packet):NetworkVersus(packet)));
     }
     void NetworkLoadCore(JObject packet) {
@@ -142,7 +147,10 @@ public sealed partial class PcGame {
                 var prefab=enhanced?RosterNativePrefab(track.rosterArt,(string)row["path"],((int?)row["t"]??0)==networkSlot?0:1):ClassicOnlineMissile(row);
                 if(prefab) {
                     obj=Instantiate(prefab,visuals.transform);
+                    track.nativeModel=obj.GetComponent<ClassicProjectileModel>();
                     if(enhanced)PolishProjectile(obj,track.rosterArt);
+                    if(HdArt040&&track.nativeModel)
+                        track.nativeModel.UsePalette(HdMissilePalette(track.rosterArt,(string)row["path"]));
                 }
                 else {
                     if(enhanced)continue;

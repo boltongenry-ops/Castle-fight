@@ -269,7 +269,7 @@ public sealed partial class PcGame {
         if(batch)batch.Begin();
         bool textureEffects=HumanFx.batch&&HumanFx.batch.HasRaceSpells;
         foreach(var p in match.Pulses){
-            if(p.fx==null)continue;
+            if(p.fx==null||hdStyledPulses.Contains(p.id))continue;
             if(textureEffects&&Art036.rendered.Contains(p.id)&&RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None)continue;
             if(p.fx.StartsWith("seal:",System.StringComparison.Ordinal)){
                 if(ShowPulse036(p)&&DrawSealPulse(p))Art036.rendered.Add(p.id);

@@ -140,7 +140,7 @@ public sealed partial class PcGame {
             if(RosterVisible(camera,position))WinterOrb(fx,position,time+orb.id*.10f);
         }
         foreach(var pulse in match.Pulses) {
-            if(!HumanMatch.NorthernNaturePulse(pulse.fx)||!ShowPulse036(pulse))continue;
+            if(!HumanMatch.NorthernNaturePulse(pulse.fx)||!ShowLegacyPulse036(pulse))continue;
             var ground=World(pulse.position);
             if(!HumanScreenVisible(camera,ground,.36f))continue;
             DrawNorthernNaturePulse(fx,pulse,ground);

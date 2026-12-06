@@ -20,7 +20,7 @@ public sealed partial class PcGame {
     int NetworkRaceCount=>(networkServerRaces??networkRaceNames.Take(15).ToArray()).Length;
     string profileName="",profilePassword="",rememberedAccountName="";JObject networkProfile;
     readonly string[] networkRaceNames={"Human Alliance","Orcish Horde","Naga Faction","Nature Force","Chaos Legions","Northern Realms","Mech Coalition","Undead Forces","Corrupted Conglomerate","Elementals' Universe","Night Elfs","Elven Union","Ultimate Builder","Nerubian Swarm","Pandaren Order","Centaur Khanates","Pepe Brotherhood","Black Hand"};
-    readonly string[] networkRaceLabels={"Люди","Орки","Наги","Природа","Хаос","Северяне","Механизмы","Нежить","Осквернённые","Элементали","Ночные эльфы","Союз эльфов","Высший строитель","Нерубы","Пандарены","Кентавры","Пепе","Чёрная Рука"};
+    static readonly string[] networkRaceLabels=FactionDisplay.Races;
     void PollLobby() {
         if(profilePending&&profileDeadline>0&&Time.realtimeSinceStartup>profileDeadline){profilePending=false;directoryStatus="Сервис профилей не ответил. Повторите вход";}TickRecovery();UpdateSocial();if(network==null)return;
         if(directoryLoading&&Time.realtimeSinceStartup>=directoryDeadline){network.Dispose();network=null;directoryLoading=false;directoryReady=false;directoryStatus="Сервер не ответил вовремя";return;}

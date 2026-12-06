@@ -290,7 +290,7 @@ public sealed partial class PcGame {
         EnterRoom("join",room);
     }
     static int RankIndex(int wins){int i=0;while(i<5&&wins>=RankThresholds[i+1])i++;return i;}
-    Texture2D FrontendTexture(ref Texture2D texture,string name){if(!texture){string file=Path.Combine(MobileContent.MediaRoot,"Frontend",name);if(File.Exists(file)){texture=new Texture2D(2,2,TextureFormat.RGBA32,false);texture.LoadImage(File.ReadAllBytes(file));texture.filterMode=FilterMode.Bilinear;}}return texture;}
+    Texture2D FrontendTexture(ref Texture2D texture,string name){if(!texture){string file=MobileContent.Media("Frontend/"+name);if(File.Exists(file)){texture=new Texture2D(2,2,TextureFormat.RGBA32,false);texture.LoadImage(File.ReadAllBytes(file));texture.filterMode=FilterMode.Bilinear;}}return texture;}
     System.Collections.IEnumerator LoadMobileFrontendArt(){
         if(!Application.isMobilePlatform)yield break;
         foreach(string name in new[]{"castle-fight-logo.png","rank-emblems.png","victory-emblem.png"}){

@@ -11,6 +11,23 @@ public sealed class ClassicProjectileModel:MonoBehaviour {
     static JObject sourceClips;JObject clipTimes;NativeMapEmitter[] emitters;string activeClip;
     public int BillboardCount=>billboards?.Count??0;
     public float BillboardAlignment(Camera camera)=>billboards==null?1:billboards.Alignment(camera);
+
+    internal void UsePalette(Color tint){
+        if(appearance)appearance.SetEffectTint(tint);
+        var block=new MaterialPropertyBlock();
+        foreach(var renderer in GetComponentsInChildren<Renderer>(true)){
+            if(appearance&&renderer is SkinnedMeshRenderer)continue;
+            var material=renderer.sharedMaterial;
+            if(!material)continue;
+            string property=material.HasProperty("_TintColor")?"_TintColor":
+                material.HasProperty("_Tint")?"_Tint":material.HasProperty("_Color")?"_Color":null;
+            if(property==null)continue;
+            renderer.GetPropertyBlock(block);
+            block.SetColor(property,material.GetColor(property)*tint);
+            renderer.SetPropertyBlock(block);
+            block.Clear();
+        }
+    }
     void Awake(){
         emitters=GetComponentsInChildren<NativeMapEmitter>();foreach(var emitter in emitters)emitter.density=Application.isMobilePlatform?.5f:1;
         if(sourceClips==null)sourceClips=JObject.Parse(ProjectileClipData.Json);clipTimes=sourceClips[key] as JObject;

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using GLTFast;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace CastleFight {
@@ -12,23 +13,98 @@ internal static class BlackHandArt {
     static readonly string[] names={"Footman","Sergeant","Captain","SiegeEngine","Crossbow","HeavyCrossbow","Warlock","Pikeman","Halberdier","Inquisitor","Headsman"};
     static readonly int[][] roleIndices={new[]{0},new[]{1},new[]{2},new[]{11,12,13,14},new[]{3},new[]{4},new[]{9},new[]{5},new[]{6},new[]{10},new[]{7,8}};
     static readonly GameObject[,] fighters=new GameObject[15,2];
+    static readonly GameObject[,] legionFighters=new GameObject[15,2];
+    static readonly string[] legionNames={"Infantry","Captain","Captain","Archer","Archer","Knight","Knight",null,null,"Cleric","Cleric","Golem","Venom","Fire","Curse"};
     static readonly List<GltfImport> imports=new List<GltfImport>();
     static GameObject library;
     internal static bool Ready {get;private set;}
-    public static GameObject Fighter(int row,int team)=>row>=0&&row<fighters.GetLength(0)?fighters[row,team]:null;
-    public static IEnumerator Open() {
+    internal static bool LegionReady {get;private set;}
+    internal static string LegionName(int row)=>row>=0&&row<legionNames.Length?legionNames[row]:null;
+    public static GameObject Fighter(int row,int team,bool legion=false)=>row>=0&&row<fighters.GetLength(0)?(legion?legionFighters:fighters)[row,team]:null;
+    public static IEnumerator Open(Shader hdShader) {
         if(library){while(!Ready)yield return null;yield break;}
         library=new GameObject("Black Legion model templates");
         library.SetActive(false);
         UnityEngine.Object.DontDestroyOnLoad(library);
+        var legionShader=hdShader?hdShader:Shader.Find("CastleFight/NativeUnit");
         for(int row=0;row<names.Length;row++){
             byte[] data=ReadAsset(names[row]);
             if(data==null)continue;
             var task=Import(row,data);while(!task.IsCompleted)yield return null;
             if(task.IsFaulted)Debug.LogWarning("Black Legion "+names[row]+": "+task.Exception.GetBaseException().Message);
         }
+        foreach(string name in legionNames.Where(name=>name!=null&&name!="Golem").Distinct()){
+            byte[] data=ReadAsset("Legion/"+name);
+            if(data==null)continue;
+            var task=ImportLegion(name,data,Enumerable.Range(0,legionNames.Length).Where(i=>legionNames[i]==name).ToArray(),legionShader);
+            while(!task.IsCompleted)yield return null;
+            if(task.IsFaulted)Debug.LogWarning("Yalorol "+name+": "+task.Exception.GetBaseException().Message);
+        }
+        byte[] golem=ReadAsset("Legion/Golem");
+        if(golem!=null){
+            var roles=Enumerable.Range(11,4).Where(i=>!legionFighters[i,0]||!legionFighters[i,1]).ToArray();
+            var task=ImportLegion("Golem",golem,roles,legionShader);while(!task.IsCompleted)yield return null;
+            if(task.IsFaulted)Debug.LogWarning("Yalorol Golem: "+task.Exception.GetBaseException().Message);
+        }
+        LegionReady=Enumerable.Range(0,legionNames.Length).All(row=>legionNames[row]==null||legionFighters[row,0]&&legionFighters[row,1]);
         yield return BlackHandBuildings.Open(library.transform);
         Ready=true;
+    }
+
+    static async Task ImportLegion(string name,byte[] data,int[] roles,Shader shader) {
+        var json=JObject.Parse(System.Text.Encoding.UTF8.GetString(data,20,BitConverter.ToInt32(data,12)));
+        var profile=json["extras"]["legionAppearance"];
+        string key="yalorol-"+name+"_ref";
+        var importer=new GltfImport();
+        if(!await importer.LoadGltfBinary(data,importSettings:new ImportSettings{AnimationMethod=AnimationMethod.Legacy,GenerateMipMaps=true})){
+            importer.Dispose();throw new InvalidDataException("GLB");
+        }
+        imports.Add(importer);
+        var clips=importer.GetAnimationClips();
+        if(!new[]{"Stand","Walk","Attack","Death"}.All(p=>clips.Any(c=>c.name.StartsWith(p,StringComparison.Ordinal))))
+            throw new InvalidDataException("Missing battle animation");
+        if(!shader)throw new InvalidDataException("Missing unit shader");
+        var primitives=(JArray)json["meshes"][0]["primitives"];
+        NativeAppearance.AddOptionalProfiles(new JObject{[key]=profile.DeepClone()}.ToString());
+        Texture2D Texture(JToken token)=>token==null?null:importer.GetTexture(token is JObject?(int)token["index"]:(int)token);
+        for(int team=0;team<2;team++){
+            var materials=primitives.Select(p=>{
+                var src=json["materials"][(int)p["material"]];var pbr=src["pbrMetallicRoughness"];
+                var mat=new Material(shader){name=name,mainTexture=Texture(pbr?["baseColorTexture"])};
+                var normal=Texture(src["normalTexture"]);if(normal&&mat.HasProperty("_NormalMap")){mat.SetTexture("_NormalMap",normal);mat.SetFloat("_HasNormal",1);}
+                var orm=Texture(pbr?["metallicRoughnessTexture"]);if(orm&&mat.HasProperty("_ORMMap")){mat.SetTexture("_ORMMap",orm);mat.SetFloat("_HasORM",1);}
+                var glow=Texture(src["emissiveTexture"]);if(glow&&mat.HasProperty("_EmissionMap"))mat.SetTexture("_EmissionMap",glow);
+                var mask=Texture(src["extras"]?["teamColorMask"]);if(mask&&mat.HasProperty("_TeamMask"))mat.SetTexture("_TeamMask",mask);
+                mat.SetColor("_TeamColor",team==0?new Color(.14f,.38f,.94f):new Color(.86f,.10f,.07f));
+                mat.SetFloat("_Cutoff",(float?)src["alphaCutoff"]??.001f);
+                mat.renderQueue=2450;
+                return mat;
+            }).ToArray();
+            foreach(int role in roles){
+                var root=new GameObject("Yalorol "+name+" "+role+" "+team);
+                root.transform.SetParent(library.transform,false);
+                var model=new GameObject("Model");model.transform.SetParent(root.transform,false);
+                if(!await importer.InstantiateMainSceneAsync(model.transform))throw new InvalidDataException("mesh");
+                var skin=model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();
+                if(skin.sharedMesh.subMeshCount!=materials.Length)throw new InvalidDataException("Surface count mismatch");
+                skin.sharedMaterials=materials;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(role>=11){
+                    model.transform.localScale=Vector3.one*(role==11?.63f:name=="Golem"?.79f:.49f);
+                    if(role>=12){
+                        var hand=skin.bones.FirstOrDefault(bone=>bone&&bone.name=="bone_hand_right");
+                        var socket=new GameObject("Elemental aura").transform;
+                        socket.SetParent(hand?hand:model.transform,false);
+                        if(!hand)socket.localPosition=Vector3.up*2.35f;
+                        MountAmmoFx(model.transform,role,socket);
+                    }
+                }
+                var view=root.AddComponent<PcModel>();
+                view.raw="bU"+role.ToString("00");view.appearanceKey=key;view.reforged=true;
+                view.animatedRoot=model;view.clips=clips;
+                legionFighters[role,team]=root;
+            }
+        }
+        Debug.Log("CF_YALOROL_IMPORTED "+name+" roles="+string.Join(",",roles));
     }
     static GameObject builderLibrary;
     static readonly GameObject[] builders=new GameObject[2];
@@ -94,9 +170,9 @@ internal static class BlackHandArt {
         return ammoMaterials[slot]=new Material(Shader.Find("Sprites/Default")){mainTexture=texture};
     }
 
-    static void MountAmmoFx(Transform model,int role) {
+    static void MountAmmoFx(Transform model,int role,Transform anchor=null) {
         // Object01 is the socket at the end of Arm1/Arm2/Arm3 on the siege rig.
-        var socket=model.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Object01");
+        var socket=anchor?anchor:model.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Object01");
         bool venom=role==12, fire=role==13;
         for(int layer=0;layer<2;layer++){
             bool accent=layer==1;
@@ -108,14 +184,19 @@ internal static class BlackHandArt {
             main.loop=true;main.prewarm=true;main.maxParticles=accent?8:18;
             main.simulationSpace=ParticleSystemSimulationSpace.Local;
             main.scalingMode=ParticleSystemScalingMode.Hierarchy;
-            main.startLifetime=accent?.75f:1.05f;main.startSpeed=0;
-            main.startSize=accent?(fire?.04f:.09f):(fire?.26f:.32f);
-            var shape=ps.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.075f;
+            main.startLifetime=accent?.75f:venom?1.15f:fire?.75f:1.35f;main.startSpeed=0;
+            main.startSize=accent?(fire?.04f:.09f):(fire?.26f:venom?.32f:.46f)*(anchor?1.45f:1f);
+            var shape=ps.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=anchor?.42f:.075f;
             var emit=ps.emission;emit.rateOverTime=accent?7:16;
             var drift=ps.velocityOverLifetime;drift.enabled=true;drift.space=ParticleSystemSimulationSpace.World;
             drift.x=new ParticleSystem.MinMaxCurve(-.12f,.12f);
             drift.y=new ParticleSystem.MinMaxCurve(accent?.55f:.38f,fire?1.3f:.78f);
             drift.z=new ParticleSystem.MinMaxCurve(-.12f,.12f);
+            if(!venom&&!fire){
+                drift.orbitalY=.75f;
+                var expand=ps.sizeOverLifetime;expand.enabled=true;
+                expand.size=new ParticleSystem.MinMaxCurve(1,new AnimationCurve(new Keyframe(0,.35f),new Keyframe(1,1)));
+            }
             var tint=ps.colorOverLifetime;tint.enabled=true;
             var gradient=new Gradient();
             Color start=venom?new Color(.72f,1,.12f):fire?new Color(1,.94f,.28f):new Color(.67f,.26f,1);

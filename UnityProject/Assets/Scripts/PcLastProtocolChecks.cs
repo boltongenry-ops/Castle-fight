@@ -25,7 +25,8 @@ public sealed partial class PcGame {
         yield return RecoveryWait(()=>protocolIntro&&!versusActive,"VS loads the boss and routes to the intro",50);
         if(match!=null&&match.LastProtocol){
             Check(protocolActor&&protocolWires.All(w=>w)&&protocolCircles.Count==9&&!FogActive,"Intro shows the boss, powered wires and mine positions");
-            Check(protocolReskinnedMaterials>0&&protocolArmorAtlas&&protocolChassisAtlas,"Both custom Terminator atlases bind to the cinematic model");
+            Check(protocolReskinnedMaterials>0&&(protocolActor.reforged||protocolArmorAtlas&&protocolChassisAtlas),
+                "The cinematic Terminator uses its custom atlases");
             Check(bossSoundtrack&&bossSoundtrack.clip&&bossSoundtrack.clip.name==ProtocolBossTrack&&bossSoundtrack.clip.length>89&&
                 bossSoundtrack.isPlaying&&bossSoundtrack.loop&&bossSoundtrack.volume>.99f,"Krang’s Battle starts at cinematic volume and loops");
             var introFrames=new List<float>();

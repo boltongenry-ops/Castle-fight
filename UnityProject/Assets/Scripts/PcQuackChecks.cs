@@ -62,8 +62,8 @@ public sealed partial class PcGame {
             yield break;
         }
         Check(quackKing&&quackGuards.Count(guard=>guard)==3&&quackEmoji&&quackReveal,"Opening has the Great Quack, guards and both generated textures");
-        Check(!greatQuackTemplate&&quackKing&&quackKing.clips.Length>0,
-            "Epochal opening uses the original Great Quack presentation");
+        Check(greatQuackTemplate&&quackKing&&quackKing.clips.Length>0,
+            "Epochal opening uses the dedicated animated Great Quack");
         Check(quackCroak&&quackCroak.frequency==24000&&quackCroak.length>.5f,"Speech has the recorded croak");
         Check(quackHudFrame&&quackHudFrame.width>quackHudFrame.height*3,"The frog-medallion banner is loaded");
         Check(bossSoundtrack&&bossSoundtrack.isPlaying&&bossSoundtrack.loop&&bossSoundtrack.clip.name==EpochalBossTrack&&

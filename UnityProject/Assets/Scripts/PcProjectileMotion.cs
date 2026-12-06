@@ -11,6 +11,7 @@ public sealed partial class PcGame {
         public int orcTarget=-1;
         public float rosterCutoff=1;
         public bool soulBolt,hitscan,checkedNative;
+        public ClassicProjectileModel nativeModel;
         public int randomiusRace=-1;
         public Vector3 randomiusOrigin;
         public RangedArt rosterArt,extraTexture;
@@ -47,7 +48,7 @@ public sealed partial class PcGame {
             bool visible=projectileRender>=track.born&&(!onlineMatch||!onlineFog||FogVisible(new Vector2(pose.position.x,-pose.position.z)));
             if(track.rosterArt!=null&&HasAuthoredHumanFx) {
                 if(visible&&!track.hitscan&&projectileRender>=track.orcImpact) {
-                    var classic=obj.GetComponent<ClassicProjectileModel>();
+                    var classic=track.nativeModel;
                     if(classic==null)visible=false;
                     else classic.Play(true);
                 }
@@ -56,10 +57,10 @@ public sealed partial class PcGame {
             }
             bool authored=HasAuthoredHumanFx&&track.Authored;
             bool hd=false;
-            if(visible&&!authored&&HdArt040&&HdModels.ShotPaths.TryGetValue(pair.Key,out var path)){
-                var layers=HdLayers040(HdMissileKey040(path));
+            if(visible&&!authored&&track.rosterArt==null&&!track.nativeModel&&
+                HdArt040&&HdModels.ShotPaths.TryGetValue(pair.Key,out var path)){
                 float elapsed=float.IsNegativeInfinity(track.born)?projectileRender:projectileRender-track.born;
-                hd=DrawHdLayers040(layers,pose.position,elapsed,angle:HdShotAngle040(pose.position,pose.rotation*Vector3.forward),flight:true);
+                hd=DrawHdFlight040(null,path,pose.position,pose.rotation*Vector3.forward,elapsed);
             }
             obj.SetActive(visible&&!hd&&!authored);
         }

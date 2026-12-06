@@ -121,7 +121,7 @@ public sealed partial class HumanMatch {
     }
     public bool Cast(Unit source,string id,int targetId=-1) {
         if(source==null||source.hp<=0||source.stun>0||Disabled(source)||Silenced(source)||!HasSpell(source,id))return false;var cfg=Abilities[id];if(cfg==null)return false;string kind=(string)cfg["kind"];var target=FindUnit(targetId);
-        if(id=="BH09"||id=="BH10"){if(!ResolveBlackHandTithe(source,target,id=="BH10"))return false;}
+        if(kind=="blackhand_tithe"){if(!ResolveBlackHandTithe(source,target,id=="BH10"))return false;}
         else if(NerubNets.Contains(id)){if(!CastNerubNet(source,cfg))return false;}
         else if(FinalActive.Contains(kind)){if(!(kind.StartsWith("nerub_",StringComparison.Ordinal)?CastNerub(source.team,source.position,cfg,source,null,target):CastPanda(source.team,source.position,cfg,source,null,target)))return false;}
         else if(id=="A01G"){if(!CastChaosCurse(source,target))return false;}
@@ -150,7 +150,7 @@ public sealed partial class HumanMatch {
         } else if(kind=="heal") {
             if(!Valid(target,source.team,cfg,true)||Vector2.Distance(target.position,source.position)>F(cfg,"range")||target.hp>=target.maxHp)return false;
             float previousHp=target.hp;
-            Heal(target,F(cfg,"power"),id=="A03K"?"heal_direct":id is "A004" or "A0BT"?"nature:heal":null,source);
+            Heal(target,F(cfg,"power"),id=="A03K"?"heal_direct":id is "A004" or "A0BT"?"nature:heal":id is "BH09" or "BH10"?"blackhand:heal":null,source);
             if(id=="A0CG"&&target.hp>previousHp) {
                 ElvenBeam(source,target,"FAERIE");
                 PulseAt(target.position,1.35f,Color.green,"",1.24f,"night:faerie_heal",target.id,source);
@@ -166,7 +166,7 @@ public sealed partial class HumanMatch {
                     PulseAt(echo.position,1.4f,Color.yellow,"",.78f,"orc:support",echo.id,source);
                 }}}
         } else if(kind=="resurrect") {
-            if(Raise(source.team,source.position,F(cfg,"area"),(int?)cfg["count"]??1,((string)cfg["targets"]??"").Contains("organic"))==0)return false;PulseAt(source.position,2,Color.yellow,"",4.567f,"resurrect_caster");
+            if(Raise(source.team,source.position,F(cfg,"area"),(int?)cfg["count"]??1,((string)cfg["targets"]??"").Contains("organic"))==0)return false;PulseAt(source.position,2,Color.yellow,"",4.567f,"resurrect_caster",visualSource:source);
         } else if(kind=="warlock_blast") {
             if(source.warlockPhase>=0||!Valid(target,source.team,cfg,false)||Flying(target)||Vector2.Distance(source.position,target.position)>F(cfg,"range"))return false;
             var center=target.position;using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(Valid(u,source.team,cfg,false)&&!Flying(u)&&Vector2.Distance(u.position,center)<=F(cfg,"area"))DamageUnit(u,F(cfg,"power"),source.team);
@@ -174,15 +174,15 @@ public sealed partial class HumanMatch {
         } else if(kind=="human_prayer") {
             if(!Units.Any(v=>Valid(v,source.team,Abilities["A0I1"],true)&&v.hp<v.maxHp&&Vector2.Distance(source.position,v.position)<=F(cfg,"range")))return false;
             foreach(var v in Units.Where(v=>Valid(v,source.team,Abilities["A0I1"],true)&&Vector2.Distance(source.position,v.position)<=15).ToArray()){Heal(v,50);v.mana=Mathf.Min(v.maxMana,v.mana+50);}
-            QueueHumanJob035(new HumanJob {kind="prayer_buff",team=source.team,center=source.position,left=.1f,count=1+(int)(Roll()*3)});Prayers++;PulseAt(source.position,15,new Color(1,.9f,.5f),"Молитва",1.5f,"human:prayer");
+            QueueHumanJob035(new HumanJob {kind="prayer_buff",source=source.id,team=source.team,center=source.position,left=.1f,count=1+(int)(Roll()*3)});Prayers++;PulseAt(source.position,15,new Color(1,.9f,.5f),"Молитва",1.5f,"human:prayer",visualSource:source);
         } else return false;
         BattleAudio.For(this)?.Spell(id,source.position);source.mana-=F(cfg,"mana");source.castPause=Mathf.Max(source.castPause,id=="A0CG"?1.2f:kind=="warlock_blast"?.35f:F(cfg,"cast_pause",.2f));source.finalCastPose=(string)cfg["animation"];source.pose=source.finalCastPose??"Spell";SpellsCast++;return true;
     }
     public void Heal(Unit u,float amount)=>Heal(u,amount,null);
     void Heal(Unit u,float amount,string fx,Unit visualSource=null){if(u==null||u.hp<=0)return;if(u.effects.Any(e=>e.id=="BHJu"&&e.left>0))amount*=.5f;float healed=Mathf.Min(amount,u.maxHp-u.hp);if(healed<=0)return;u.hp+=healed;Heals++;PulseAt(u.position,1,Color.green,"+"+Mathf.RoundToInt(healed),fx==null?.8f:1.833f,fx,fx==null?-1:u.id,visualSource);}
-    public int Raise(int team,Vector2 center,float radius,int count,bool organic) {
+    public int Raise(int team,Vector2 center,float radius,int count,bool organic,Unit visualSource=null) {
         var bodies=Corpses.Where(c=>Lines[c.unit.kind].unit!="nN04"&&c.unit.team==team&&Vector2.Distance(c.unit.position,center)<=radius&&(!organic||Organic(c.unit))).Take(count).ToArray();
-        foreach(var c in bodies){var old=c.unit;var fresh=Spawn(team,old.kind,old.position);fresh.onRoad=true;foreach(var id in old.abilities)Grant(fresh,id);fresh.armor=old.armor;fresh.maxHp=old.maxHp;fresh.hp=fresh.maxHp;Corpses.Remove(c);old.deadAge=100;Resurrections++;PulseAt(fresh.position,2,Color.yellow,"Воскрешение",2.367f,"resurrect",fresh.id);}return bodies.Length;
+        foreach(var c in bodies){var old=c.unit;var fresh=Spawn(team,old.kind,old.position);fresh.onRoad=true;foreach(var id in old.abilities)Grant(fresh,id);fresh.armor=old.armor;fresh.maxHp=old.maxHp;fresh.hp=fresh.maxHp;Corpses.Remove(c);old.deadAge=100;Resurrections++;PulseAt(fresh.position,2,Color.yellow,"Воскрешение",2.367f,"resurrect",fresh.id,visualSource);}return bodies.Length;
     }
     void TickHumanJobs(float dt) {
         var scheduled035=SimulationState035.Get(this).reference?null:HumanQueue035().Advance(dt);
@@ -190,9 +190,9 @@ public sealed partial class HumanMatch {
             if(scheduled035==null){job.left-=dt;if(job.left>.00001f)continue;}humanJobs.Remove(job);
             if(job.kind=="prayer_buff") {
                 foreach(var u in Units)if(Valid(u,job.team,Abilities["A0I2"],true)&&Vector2.Distance(u.position,job.center)<=15)ApplyEffect(u,"A0I2");
-                QueueHumanJob035(new HumanJob {kind="prayer_raise",team=job.team,center=job.center,left=.1f,count=job.count});
+                QueueHumanJob035(new HumanJob {kind="prayer_raise",source=job.source,team=job.team,center=job.center,left=.1f,count=job.count});
             } else if(job.kind=="prayer_raise") {
-                if(Corpses.Any(c=>c.unit.team==job.team&&Organic(c.unit)&&Vector2.Distance(c.unit.position,job.center)<=15))Raise(job.team,job.center,F(Abilities["A0I4"],"area"),job.count,true);
+                if(Corpses.Any(c=>c.unit.team==job.team&&Organic(c.unit)&&Vector2.Distance(c.unit.position,job.center)<=15))Raise(job.team,job.center,F(Abilities["A0I4"],"area"),job.count,true,FindUnit(job.source));
             } else {
                 var source=FindUnit(job.source);if(source==null||source.stun>0)continue;
                 string id=job.kind=="paladin_raise"?"A03H":Lines[source.kind].unit=="h03C"?"A03I":"A03M";

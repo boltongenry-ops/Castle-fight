@@ -219,7 +219,7 @@ public sealed partial class PcGame {
         GUI.color=tint;
     }
 
-    bool AtlasButton(string id,Rect rect,string caption,bool primary=false,int icon=-1,bool parchment=false){
+    bool AtlasButton(string id,Rect rect,string caption,bool primary=false,int icon=-1,bool parchment=false,Texture2D artwork=null){
         bool hover=GUI.enabled&&rect.Contains(Event.current.mousePosition);
         Color bg=primary?(hover?new Color(.94f,.83f,.61f):AtlasPaper):
             hover?new Color(.18f,.25f,.19f):new Color(.087f,.133f,.103f);
@@ -232,7 +232,10 @@ public sealed partial class PcGame {
             GUI.color=tint;
         }else AtlasPanel(rect,bg,hover||primary?AtlasGold:new Color(.39f,.36f,.26f));
         var labelRect=rect;
-        if(icon>=0&&campaignIcons){
+        if(artwork){
+            GUI.DrawTexture(new Rect(rect.x+13,rect.center.y-14,28,28),artwork,ScaleMode.ScaleToFit,true);
+            labelRect=new Rect(rect.x+38,rect.y,rect.width-40,rect.height);
+        }else if(icon>=0&&campaignIcons){
             DrawAtlasIcon(icon,new Rect(rect.x+13,rect.center.y-14,28,28),parchment);
             labelRect=new Rect(rect.x+38,rect.y,rect.width-40,rect.height);
         }
@@ -318,6 +321,10 @@ public sealed partial class PcGame {
     }
 
     static Rect MainFooterButton(int index)=>new Rect(132+index*189,651,174,46);
+    Texture2D MainMenuIcon(string key)=>AuthoredIcon("MainMenuIcons",key,"MainMenuIcon-");
+    bool MainNavigationButton(string key,int index,string caption)=>
+        AtlasButton("main."+key,MainFooterButton(index),caption,artwork:MainMenuIcon(key));
+
     void DrawCampaignMenu(){
         PrepareCampaignArtwork();
         EnsureCampaignStyles();
@@ -328,11 +335,12 @@ public sealed partial class PcGame {
         if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение")){choosingBotRace=false;page=Page.Setup;}
         if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания"))OpenProgression(false);
         if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра"))OpenNetwork();
+        DrawReforgedMenuDownload();
 
-        if(AtlasButton("main.viewer",MainFooterButton(0),"Карта")){page=Page.Viewer;controls.Focus("west");}
-        if(AtlasButton("main.quit",MainFooterButton(1),"Выход"))Application.Quit();
-        if(AtlasButton("main.guide",MainFooterButton(4),"Учебник",icon:5))OpenGuide();
-        if(AtlasButton("main.settings",MainFooterButton(5),"Настройки",icon:4))OpenSettings();
+        if(MainNavigationButton("viewer",0,"Карта")){page=Page.Viewer;controls.Focus("west");}
+        if(MainNavigationButton("quit",1,"Выход"))Application.Quit();
+        if(MainNavigationButton("guide",4,"Учебник"))OpenGuide();
+        if(MainNavigationButton("settings",5,"Настройки"))OpenSettings();
         GUI.Label(new Rect(532,702,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
             new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=AtlasInk}});
     }
@@ -402,10 +410,10 @@ public sealed partial class PcGame {
                 Text(415,232,680,48,"Друзья подключаются из списка друзей. Выключение сразу завершает просмотр.",small);
                 break;
             case 3:
-                if(AtlasSetting(0,"settings.models","Модели бойцов",HdModels.Draft?"Reforged":"Классические")){
+                if(AtlasSetting(0,"settings.models","Модели бойцов",HdModels.Active?"Reforged":"Скачать Reforged")){
                     MapArt.Panel=false;HdModels.Panel=true;
                 }
-                if(AtlasSetting(1,"settings.map","Оформление карты",MapArt.Draft?"Reforged":"Классическая")){
+                if(AtlasSetting(1,"settings.map","Оформление карты",MapEditionLabel)){
                     MapArt.Panel=true;HdModels.Panel=true;
                 }
                 if(MobileContent.Active||SettingsLayout035.PreviewMobile){

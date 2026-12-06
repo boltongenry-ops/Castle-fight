@@ -199,6 +199,7 @@ public partial class PcGame {
         if(!prefab)return null;
         var actor=Instantiate(prefab,sealActors.transform).GetComponent<PcModel>();
         if(!actor)return null;
+        DressBattleActor(actor,1,false);
         actor.transform.position=World(position);
         actor.transform.localScale*=1.24f;
         actor.Face(new Vector2(-.40f,1),true);
@@ -211,6 +212,7 @@ public partial class PcGame {
         var demon=DemonTwinForm(actor.raw);
         if(demon){
             var replacement=Instantiate(demon,actor.transform.position,actor.transform.rotation,sealActors.transform).GetComponent<PcModel>();
+            DressDemonTwinPaint(replacement);
             replacement.transform.localScale*=1.24f;
             actor.gameObject.SetActive(false);
             Destroy(actor.gameObject);
@@ -517,6 +519,10 @@ public partial class PcGame {
         if(code=="n02K")sealWarriorForm=model;else sealSorcererForm=model;
     }
 
+    void DressDemonTwinPaint(PcModel view){
+        DressTrialPaint(view,"twins",view.raw=="n02K"?"DemonTwinWarrior":"DemonTwinSorcerer");
+    }
+
     void DisposeDemonTwinArt(){
         ReleaseRitualArt(sealWarriorForm.template,sealWarriorForm.importer,sealWarriorForm.materials);
         ReleaseRitualArt(sealSorcererForm.template,sealSorcererForm.importer,sealSorcererForm.materials);
@@ -525,9 +531,9 @@ public partial class PcGame {
     GameObject DemonicTwinPrefab(int team,string code){
         team=HumanMatch.SideOf(team);
         if(chaosPack&&raceIndices[4].TryGetValue(code,out int chaosRow))
-            return CatalogModel(4,team,chaosRow,code,false,true);
+            return CatalogModel(4,team,chaosRow,code,false);
         if(!ultimatePack||!raceIndices[12].TryGetValue(code,out int ultimateRow))return null;
-        return MobileContent.Active?UltimateModel034(team,ultimateRow,false):CatalogModel(12,team,ultimateRow,code,false,true);
+        return CatalogModel(12,team,ultimateRow,code,false);
     }
 
     void LoadDemonicTwinAtlases(){
@@ -537,6 +543,11 @@ public partial class PcGame {
 
     void ApplyDemonicTwinAtlas(PcModel view){
         if(view.DemonicTwinSkin)return;
+        if(view.reforged){
+            view.SetEffectTint(new Color(1.13f,.64f,.69f));
+            view.DemonicTwinSkin=true;
+            return;
+        }
         LoadDemonicTwinAtlases();
         var atlas=view.raw=="n02L"?sealCasterAtlas:view.raw=="n02K"?sealBladeAtlas:null;
         if(!atlas)return;

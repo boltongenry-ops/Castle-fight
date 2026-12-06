@@ -1,0 +1,68 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace CastleFight {
+internal static class DesktopRefreshAssets {
+    const string Manifest = "Frontend/Refresh053.json";
+    static string root;
+
+    internal static string PathFor(string relative,string installed) {
+        if(root==null||!relative.StartsWith("Frontend/",StringComparison.Ordinal))return installed;
+        string cached=Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar));
+        return File.Exists(cached)?cached:installed;
+    }
+
+    internal static IEnumerator Open(Action<float> progress) {
+        if(Application.isMobilePlatform)yield break;
+        string manifest=Path.Combine(Application.streamingAssetsPath,Manifest);
+        if(!File.Exists(manifest))yield break;
+        JObject config=JObject.Parse(File.ReadAllText(manifest));
+        string digest=(string)config["sha256"];
+        long length=(long)config["size"];
+        string url=(string)config["url"];
+        string folder=Path.Combine(Application.persistentDataPath,"VisualPacks",digest);
+        string stamp=Path.Combine(folder,"verified");
+        if(File.Exists(stamp)&&File.ReadAllText(stamp)==digest){root=folder;yield break;}
+        Directory.CreateDirectory(folder);
+        string zip=Path.Combine(folder,"art.zip");
+        using(var request=UnityWebRequest.Get(url)){
+            request.downloadHandler=new DownloadHandlerFile(zip){removeFileOnAbort=true};
+            request.timeout=1200;
+            var download=request.SendWebRequest();
+            while(!download.isDone){progress(Mathf.Clamp01((float)request.downloadedBytes/length)*.9f);yield return null;}
+            if(request.result!=UnityWebRequest.Result.Success){Debug.LogWarning("Castle Fight visuals: "+request.error);yield break;}
+        }
+        var staging=Task.Run(()=>Unpack(zip,folder,digest,length));
+        while(!staging.IsCompleted){progress(.94f);yield return null;}
+        if(staging.IsFaulted){Debug.LogWarning("Castle Fight visuals: "+staging.Exception.GetBaseException().Message);yield break;}
+        root=folder;
+        progress(1);
+        Debug.Log("CF_DESKTOP_VISUALS_READY "+digest);
+    }
+
+    static void Unpack(string zip,string folder,string digest,long length) {
+        try {
+            using(var file=File.OpenRead(zip))using(var sha=SHA256.Create()) {
+                string actual=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+                if(file.Length!=length||actual!=digest)throw new InvalidDataException("Invalid visual archive checksum");
+            }
+            string prefix=folder+Path.DirectorySeparatorChar;
+            using(var archive=ZipFile.OpenRead(zip))foreach(var entry in archive.Entries){
+                string path=Path.GetFullPath(Path.Combine(folder,entry.FullName));
+                if(!entry.FullName.StartsWith("Frontend/",StringComparison.Ordinal)||!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Invalid visual archive path");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                entry.ExtractToFile(path,true);
+            }
+            File.WriteAllText(Path.Combine(folder,"verified"),digest);
+        } finally {File.Delete(zip);}
+    }
+}
+}

@@ -72,7 +72,7 @@ public sealed partial class PcGame {
     }
 
     bool ApplyAbyssSkin(PcModel view){
-        if(view.reforged)return false;
+        if(view.reforged)return DressTrialPaint(view,"abyss");
         int tile=AbyssSkinIndex(view.raw);
         if(tile<0)return false;
         LoadAbyssSkins();
@@ -86,6 +86,7 @@ public sealed partial class PcGame {
                 var material=materials[i];
                 if(!material||!body||material.shader.name!="CastleFight/NativeUnit"||
                     material.mainTexture!=body&&tile!=6)continue;
+                if(material.mainTexture==abyssSkins[tile]){dressed=true;continue;}
                 var key=(material,tile);
                 if(!abyssSkinMaterials.TryGetValue(key,out var replacement)){
                     replacement=new Material(material){name=material.name+" Abyss",mainTexture=abyssSkins[tile]};

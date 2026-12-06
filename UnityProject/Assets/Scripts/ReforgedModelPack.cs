@@ -24,6 +24,7 @@ public sealed class ReforgedModelPack {
     readonly List<AssetBundle> bundles=new List<AssetBundle>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
     readonly HashSet<string> verifiedHashes=new HashSet<string>(StringComparer.Ordinal);
+    readonly Dictionary<string,long> checkedWriteTimes=new Dictionary<string,long>(StringComparer.Ordinal);
     string[] optionalProfiles=Array.Empty<string>();
     sealed class ArtPack040 {
         public const string Release="https://github.com/boltongenry-ops/Castle-fight/releases/download/v0.40.0/";
@@ -52,6 +53,7 @@ public sealed class ReforgedModelPack {
     bool canceled;
     public bool Preferred,Draft,Panel;
     public bool Busy {get;private set;}
+    internal bool Downloading {get;private set;}
     public int Revision {get;private set;}
     public int RenderRevision;
     public long Bytes {get;private set;}
@@ -67,10 +69,43 @@ public sealed class ReforgedModelPack {
     string Platform=>Application.isMobilePlatform?Android:Windows;
     string IndexPath=>Path.Combine(cache,Platform+".json");
     string ArtIndexPath=>Path.Combine(cache,"art040-"+Platform+".json");
+    string ReceiptPath=>Path.Combine(cache,"checked-files.json");
 
     public void SetCache(string settingsPath){
         cache=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath)),"reforged-models-v1");
         Art.HasDownloadFiles=CachedDownloads().Any();
+        checkedWriteTimes.Clear();
+        try{
+            if(File.Exists(ReceiptPath))foreach(var stamp in JObject.Parse(File.ReadAllText(ReceiptPath)).Properties())
+                if(stamp.Name.Length==64&&stamp.Name.All(Uri.IsHexDigit)&&stamp.Value.Type==JTokenType.Integer)
+                    checkedWriteTimes[stamp.Name]=(long)stamp.Value;
+        }catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is Newtonsoft.Json.JsonException||e is OverflowException){
+            checkedWriteTimes.Clear();
+        }
+    }
+
+    static long WriteStamp(string path){
+        try{return File.GetLastWriteTimeUtc(path).Ticks;}
+        catch(IOException){return 0;}
+        catch(UnauthorizedAccessException){return 0;}
+    }
+
+    bool WasChecked(PackFile file,string path)=>checkedWriteTimes.TryGetValue(file.Hash,out long saved)&&saved!=0&&
+        Length(path)==file.Size&&WriteStamp(path)==saved;
+
+    void MarkChecked(PackFile file,string path){
+        verifiedHashes.Add(file.Hash);
+        checkedWriteTimes[file.Hash]=WriteStamp(path);
+    }
+
+    void SaveCheckedFiles(){
+        if(checkedWriteTimes.Count==0)return;
+        string temporary=ReceiptPath+".tmp";
+        try{
+            File.WriteAllText(temporary,JObject.FromObject(checkedWriteTimes).ToString(Newtonsoft.Json.Formatting.None));
+            if(File.Exists(ReceiptPath))File.Replace(temporary,ReceiptPath,null);
+            else File.Move(temporary,ReceiptPath);
+        }catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){Delete(temporary);}
     }
 
     IEnumerable<string> CachedDownloads(){
@@ -91,7 +126,8 @@ public sealed class ReforgedModelPack {
         Select(false);
         Preferred=wanted;
         verifiedHashes.Clear();
-        bool removed=Delete(IndexPath)&Delete(ArtIndexPath);
+        checkedWriteTimes.Clear();
+        bool removed=Delete(IndexPath)&Delete(ArtIndexPath)&Delete(ReceiptPath)&Delete(ReceiptPath+".tmp");
         foreach(var path in CachedDownloads())removed&=Delete(path);
         Art.HasDownloadFiles=CachedDownloads().Any();
         broken=false;
@@ -112,6 +148,7 @@ public sealed class ReforgedModelPack {
     }
 
     internal bool Contains(string raw,int team)=>Active&&bundles.Any(pack=>pack.Contains(Address(raw,team)));
+    internal bool HasArt(string address)=>Active&&artBundle&&artBundle.Contains(address);
     internal T Asset<T>(string address) where T:UnityEngine.Object{
         if(!Active)return null;
         if(artBundle&&artBundle.Contains(address))return artBundle.LoadAsset<T>(address);
@@ -182,24 +219,25 @@ public sealed class ReforgedModelPack {
         try{files=Parse(File.ReadAllText(IndexPath));}catch(IOException){yield break;}catch(UnauthorizedAccessException){yield break;}
         if(files==null||files.Any(file=>Length(FileFor(file))!=file.Size)){broken=true;Status="Пакет отсутствует или повреждён";yield break;}
         Busy=true;canceled=false;Total=Bytes=files.Sum(file=>file.Size);
-        try{yield return Open(files);if(Active)yield return OpenCachedArt();}finally{Busy=false;}
+        try{yield return Open(files);if(Active)yield return OpenCachedArt();}finally{Busy=false;SaveCheckedFiles();}
     }
 
     IEnumerator Open(List<PackFile> files){
         var opened=new List<AssetBundle>();
+        int cachedCount=0;
         try {
             foreach(var file in files){
                 if(canceled||!Preferred)yield break;
-                if(!verifiedHashes.Contains(file.Hash)){
-                    Status="Проверяем пакет моделей";
+                string path=FileFor(file);
+                if(!WasChecked(file,path)){
                     var hash=Task.Run(()=>Valid(FileFor(file),file));
                     while(!hash.IsCompleted){if(canceled)yield break;yield return null;}
                     if(hash.IsFaulted||!hash.Result){broken=true;Status="Пакет повреждён. Скачайте его заново.";yield break;}
-                    verifiedHashes.Add(file.Hash);
-                }
+                    MarkChecked(file,path);
+                }else cachedCount++;
                 Status="Подключаем модели";
-                var open=AssetBundle.LoadFromFileAsync(FileFor(file));yield return open;
-                if(!open.assetBundle){broken=true;Status="Не удалось открыть пакет моделей";yield break;}
+                var open=AssetBundle.LoadFromFileAsync(path);yield return open;
+                if(!open.assetBundle){checkedWriteTimes.Remove(file.Hash);broken=true;Status="Не удалось открыть пакет моделей";yield break;}
                 opened.Add(open.assetBundle);
             }
             if(canceled||!Preferred)yield break;
@@ -207,7 +245,7 @@ public sealed class ReforgedModelPack {
                 broken=true;Status="Каталог материалов Reforged повреждён";yield break;
             }
             bundles.AddRange(opened);opened.Clear();Revision++;Status="Модели Reforged готовы";
-            Debug.Log("CF_REFORGED_MODELS_READY platform="+Platform+" size="+Total);
+            Debug.Log("CF_REFORGED_MODELS_READY platform="+Platform+" size="+Total+" trusted="+cachedCount+"/"+files.Count);
         } finally {foreach(var pack in opened)pack.Unload(true);}
     }
 
@@ -221,8 +259,11 @@ public sealed class ReforgedModelPack {
 
     public IEnumerator Download(bool explicitRequest,string localArt=null){
         if(!explicitRequest||!Draft||Busy)yield break;
-        if(!Installed)yield return Transfer(true,Release);
-        if(Installed&&!canceled&&!ArtInstalled){
+        if(Installed){
+            if(!Active)yield return OpenCached();
+            if(!Installed&&!canceled)yield return Transfer(true,Release);
+        }else yield return Transfer(true,Release);
+        if(Active&&!canceled&&!ArtInstalled){
             string source=Directory.Exists(localArt)?new Uri(Path.GetFullPath(localArt)+Path.DirectorySeparatorChar).AbsoluteUri:ArtPack040.Release;
             yield return TransferArt(source);
         }
@@ -230,7 +271,7 @@ public sealed class ReforgedModelPack {
 
     internal IEnumerator TransferArt(string release){
         if(!Draft||Busy||!Installed||artBundle)yield break;
-        Busy=true;canceled=false;Bytes=Total=0;
+        Busy=true;Downloading=true;canceled=false;Bytes=Total=0;
         try{
             using(var request=UnityWebRequest.Get(release+"reforged-art-"+Platform+".json")){
                 request.timeout=20;
@@ -250,7 +291,7 @@ public sealed class ReforgedModelPack {
             }
             if(Active)yield return OpenCachedArt();
             else Status="HD-материалы скачаны. Нажмите «Применить».";
-        }finally{Busy=false;if(canceled)Status="Загрузка остановлена. Можно продолжить позже.";}
+        }finally{Busy=false;Downloading=false;SaveCheckedFiles();if(canceled)Status="Загрузка остановлена. Можно продолжить позже.";}
     }
 
     IEnumerator OpenCachedArt(){
@@ -261,11 +302,11 @@ public sealed class ReforgedModelPack {
         catch(UnauthorizedAccessException){yield break;}
         if(files==null||files.Count!=1){Delete(ArtIndexPath);yield break;}
         var file=files[0];
-        if(!verifiedHashes.Contains(file.Hash)){
+        if(!WasChecked(file,FileFor(file))){
             var verified=Task.Run(()=>Valid(FileFor(file),file));
             while(!verified.IsCompleted){if(canceled||!Active)yield break;yield return null;}
             if(verified.IsFaulted||!verified.Result){Delete(ArtIndexPath);yield break;}
-            verifiedHashes.Add(file.Hash);
+            MarkChecked(file,FileFor(file));
         }
         var request=AssetBundle.LoadFromFileAsync(FileFor(file));yield return request;
         var bundle=request.assetBundle;
@@ -281,7 +322,7 @@ public sealed class ReforgedModelPack {
     }
     internal IEnumerator Transfer(bool explicitRequest,string release){
         if(!explicitRequest||!Draft||Busy||Active)yield break;
-        Busy=true;canceled=false;Bytes=Total=0;Status="Проверяем пакет Reforged";
+        Busy=true;Downloading=true;canceled=false;Bytes=Total=0;Status="Загрузка ресурсов Reforged";
         try {
             if(!CreateCache()){Status="Не удалось создать папку для моделей";yield break;}
             string json;
@@ -302,11 +343,12 @@ public sealed class ReforgedModelPack {
                 if(canceled||!verifiedHashes.Contains(file.Hash))yield break;
                 completed+=file.Size;
             }
+            Downloading=false;
             if(!SaveIndex(json)){Status="Не удалось сохранить каталог моделей";yield break;}
             broken=false;
             if(Preferred)yield return Open(files);
             else Status="Модели скачаны. Нажмите «Применить».";
-        } finally{Busy=false;if(canceled)Status="Загрузка остановлена. Можно продолжить позже.";}
+        } finally{Busy=false;Downloading=false;SaveCheckedFiles();if(canceled)Status="Загрузка остановлена. Можно продолжить позже.";}
     }
 
     bool CreateCache(){try{Directory.CreateDirectory(cache);return true;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}}
@@ -322,11 +364,13 @@ public sealed class ReforgedModelPack {
         string final=FileFor(index),partial=final+".part";
         Art.HasDownloadFiles=true;
         verifiedHashes.Remove(index.Hash);
+        if(WasChecked(index,final)){Bytes=prior+index.Size;verifiedHashes.Add(index.Hash);yield break;}
+        checkedWriteTimes.Remove(index.Hash);
         if(Length(final)==index.Size){
             var verify=Task.Run(()=>Valid(final,index));
             while(!verify.IsCompleted&&!canceled)yield return null;
             if(canceled)yield break;
-            if(!verify.IsFaulted&&verify.Result){Bytes=prior+index.Size;verifiedHashes.Add(index.Hash);yield break;}
+            if(!verify.IsFaulted&&verify.Result){Bytes=prior+index.Size;MarkChecked(index,final);yield break;}
         }
         if(!Delete(final)){Status="Нет доступа к файлу моделей";yield break;}
         long start=Length(partial);
@@ -367,12 +411,12 @@ public sealed class ReforgedModelPack {
     }
 
     IEnumerator VerifyPartial(PackFile index,string partial,string final,long prior){
-        Status="Проверяем скачанный файл";Bytes=prior+Length(partial);
+        Bytes=prior+Length(partial);
         var verify=Task.Run(()=>Valid(partial,index));
         while(!verify.IsCompleted&&!canceled)yield return null;
         if(canceled)yield break;
         if(verify.IsFaulted||!verify.Result){Delete(partial);Status="Файл не прошёл проверку. Повторите загрузку.";yield break;}
-        if(Put(partial,final))verifiedHashes.Add(index.Hash);
+        if(Put(partial,final))MarkChecked(index,final);
         else Status="Не удалось сохранить модели. Проверьте свободное место.";
     }
 }

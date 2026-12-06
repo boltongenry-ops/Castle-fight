@@ -37,7 +37,7 @@ public sealed partial class HumanMatch {
         var lines=(JArray)catalog["lines"];
         var row=(JObject)lines.OfType<JObject>().First(l=>(string)l["unit"]=="n014").DeepClone();
         row["building"]=WinterQueenLine;row["unit"]=WinterQueenRaw;
-        row["name"]=row["unitName"]="Джайна · Ледяная королева";
+        row["name"]=row["unitName"]="Вельрана · Ледяная королева";
         row["category"]="boss";row["base"]=false;row["allowed"]=false;row["slots"]=1;
         var stats=(JObject)row["stats"];
         stats["base"]="Hjai";stats["hp"]=WinterQueenHealth;stats["armor"]=WinterQueenArmor;

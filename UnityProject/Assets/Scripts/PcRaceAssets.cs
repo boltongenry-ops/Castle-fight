@@ -41,7 +41,7 @@ public sealed partial class PcGame {
 
     IEnumerator PrepareDesktopMatch(int player,int opponent,int generation){
         ClearMatch();
-        if(player==BlackHand.Race||opponent==BlackHand.Race)yield return BlackHandArt.Open();
+        if(player==BlackHand.Race||opponent==BlackHand.Race)yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
         if(DiscardRaceAssets(player,opponent))SweepRaceAssets();
         if(raceAssetSweep!=null&&!raceAssetSweep.isDone)yield return raceAssetSweep;
         foreach(int race in player==opponent?new[]{player}:new[]{player,opponent}){
@@ -75,6 +75,7 @@ public sealed partial class PcGame {
         bool released=DiscardRaceAssets();
         if(!released&&!hadContent)return;
         ClearPortraits();
+        ClearFactionPaint();
         if(MobileContent.Active&&!MobileContent.Current.Busy)MobileContent.Current.ReleaseRaceBundles();
         SweepRaceAssets();
     }

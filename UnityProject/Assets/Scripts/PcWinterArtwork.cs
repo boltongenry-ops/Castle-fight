@@ -111,14 +111,17 @@ public sealed partial class PcGame {
         WinterGradient(new Rect(0,464,1280,175),false,new Color(.012f,.022f,.039f,.98f));
         var portrait=new Rect(52,177,233,302);
         Fill(portrait,WinterInk);
-        var playerArt=VersusLeftArt;
-        if(playerArt)GUI.DrawTexture(portrait,playerArt,ScaleMode.ScaleAndCrop);
+        var playerArt=VersusLeftArt(out bool isArtemius);
+        if(isArtemius)VersusPainting(portrait,playerArt,false,ArtemiusVersusFocus);
+        else if(playerArt)GUI.DrawTexture(portrait,playerArt,ScaleMode.ScaleAndCrop);
         else if(RaceEmblem(versusA) is Texture emblem&&emblem)GUI.DrawTexture(portrait,emblem,ScaleMode.ScaleToFit);
         Border(portrait,WinterLine,1);
         Text(45,495,350,44,VersusLeftTitle,new GUIStyle(label){wordWrap=true,fontSize=23});
         Text(294,278,134,89,"VS",new GUIStyle(title){fontSize=62,alignment=TextAnchor.MiddleCenter,normal={textColor=WinterBlue}});
         Text(588,495,570,65,moonVersus?EluneTitle:sealVersus?SealTitle:quackVersus?QuackTitle:abyssVersus?"Дыхание Бездны":protocolVersus?"Последний протокол":hordeVersus?"Проклятая Орда":choirVersus?"Погребальный хор":"Вечная зима",new GUIStyle(raceTitleStyle){fontSize=quackVersus?38:48,normal={textColor=Color.white}});
-        Text(594,570,605,44,moonVersus?"Тёмная следопытка · Ночные эльфы":sealVersus?"Близнецы Печати · Легионы Хаоса":quackVersus?"Великий Квак · Болотное братство":abyssVersus?"Королева глубин · Наги":protocolVersus?"Терминатор · Коалиция механизмов":hordeVersus?"Алый вождь · Орда":choirVersus?"Верховный некромант · Нежить":"Ледяная королева · Северные королевства",label);
+        string boss=moonVersus?"Тёмная следопытка":sealVersus?"Близнецы Печати":quackVersus?"Великий Квак":
+            abyssVersus?"Королева глубин":protocolVersus?"Терминатор":hordeVersus?"Алый вождь":choirVersus?"Верховный некромант":"Ледяная королева";
+        Text(594,570,605,44,FitAtlasLabel(boss+" · "+RaceTitle(versusB),605,label),label);
         Fill(new Rect(0,637,1280,83),new Color(.009f,.017f,.029f,.98f));
         DrawVersusLoading(sealVersus?HumanMatch.SealEmber:quackVersus?QuackGreen:abyssVersus?AbyssAccent:protocolVersus?ProtocolGold:hordeVersus?HordeAccent:WinterBlue);
         float fade=1-Mathf.SmoothStep(0,1,Mathf.Clamp01(winterVersusReveal/.8f));

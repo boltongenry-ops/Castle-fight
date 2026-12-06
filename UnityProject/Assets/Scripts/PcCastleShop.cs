@@ -4,7 +4,12 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
     bool selectedCastle;int selectedItem=-1;public Texture2D castleIcon;
-    Texture2D ItemArt(string id){int index=Array.IndexOf(itemIds,id);return index>=0?HdIcon(itemIcons[index]):null;}
+    Texture2D ItemArt(string id){
+        var icon=AuthoredShopIcon(id);
+        if(icon)return icon;
+        int index=Array.IndexOf(itemIds,id);
+        return index>=0?HdIcon(itemIcons[index]):null;
+    }
     internal static Rect ProjectCastleShopBounds(Camera camera,Bounds bounds,float padding){
         Vector2 min=new Vector2(float.MaxValue,float.MaxValue),max=new Vector2(float.MinValue,float.MinValue);bool visible=false;
         for(int i=0;i<8;i++){
@@ -29,7 +34,8 @@ public sealed partial class PcGame {
     }
     void SelectCastle(bool focus=true){ClearGroupSelection();selectedCastle=true;builderSelected=false;selectedHut=selectedUnit=-1;selectedItem=chosen=-1;targetedSpell=null;moveOrder=buildMenu=showRange=false;if(focus)controls.FocusWorld(World(HumanMatch.CastlePosition(0)),48);Notice("Замок · магазин предметов. F1 — строитель");}
     void DrawCastleCard() {
-        if(castleIcon)GUI.DrawTexture(BattlePortraitRect,HdIcon(castleIcon));
+        var shop=AuthoredShopIcon("castle-shop");
+        if(shop||castleIcon)GUI.DrawTexture(BattlePortraitRect,shop?shop:HdIcon(castleIcon),ScaleMode.ScaleToFit);
         float healthLimit=SpectatorSceneReady?Mathf.Max(match.CastleHp[0],HumanMatch.F(spectatorChallenge,"player_castle_hp",HumanMatch.F(spectatorChallenge,"castle_hp",HumanMatch.CastleMax))):match.CastleHealthLimit(0);
         string title=SpectatorSceneReady?"Замок игрока":"Замок · магазин";
         if(CommandDeskHud){
@@ -55,7 +61,8 @@ public sealed partial class PcGame {
             if(ArtButton("shop.buy."+id,rect,ItemArt(id),counter,tip)){if(onlineMatch)NetworkCommand(PcServerReplica.BuyItem(i));else{bool bought=match.BuyItem(0,i,out var why);Notice(bought?"Куплено: "+item["name"]:why);}}
             if(error!="")Fill(new Rect(rect.x,rect.y,rect.width,rect.height-16),new Color(0,0,0,.45f));
         }
-        if(ArtButton("builder.buy-rescue",Slot(3,0),Extra("rescue"),"+","Дополнительный спасительный удар\n1000 золота")){if(onlineMatch)NetworkCommand(PcServerReplica.Command("buy_rescue"));else Notice(match.BuyRescue(0)?"Получен дополнительный заряд":"Нужно 1000 свободного золота");}
+        if(ArtButton("builder.buy-rescue",Slot(3,0),Extra("rescue"),"+",
+            "Дополнительный спасительный удар\n1000 золота",artScale:ScaleMode.StretchToFill)){if(onlineMatch)NetworkCommand(PcServerReplica.Command("buy_rescue"));else Notice(match.BuyRescue(0)?"Получен дополнительный заряд":"Нужно 1000 свободного золота");}
         if(ArtButton("shop.back",Slot(3,2),CommandIcon(8),"F1","Вернуться к рабочему"))FocusBuilder();
     }
     void DrawItemInventory() {

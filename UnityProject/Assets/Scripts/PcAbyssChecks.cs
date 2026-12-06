@@ -41,8 +41,8 @@ public sealed partial class PcGame {
             yield return RecoveryWait(()=>abyssIntroTime>=6.15f&&abyssIntro,"The last guard is reached",10);
             Check(abyss.portal.changed==abyss.portal.witnesses.Count&&abyss.portal.witnesses.Select(actor=>actor.crossedAt).Distinct().Count()==4,
                 "Every actor mutates at a distinct wave-contact time");
-            Check(abyssSkins!=null&&abyssSkins.Length==8&&abyssSkins.All(texture=>texture)&&abyssSkinMaterials.Count>=4,
-                "The original UVs use the new boss-only textures");
+            Check(abyss.portal.witnesses.All(actor=>ApplyAbyssSkin(actor.view)),
+                "Each staged creature uses its matched mutation atlas");
             var visualCheck=new[]{"n00J","n00X","n00H","n004","n007","n00S","n01P","n00W"};
             foreach(var raw in visualCheck){
                 int kind=Array.FindIndex(match.Lines,line=>line.unit==raw);

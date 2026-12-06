@@ -109,7 +109,7 @@ public sealed partial class PcGame {
         if(yurneroCracks)Destroy(yurneroCracks);
         yurneroCracks=null;yurneroFaults=null;yurneroScene=false;accumulator=0;
         controls.FocusWorld(center,43);UpdateFog(true);
-        Notice("Победите Юрнеро, чтобы спасти замок");
+        Notice("Победите Каржара, чтобы спасти замок");
     }
 
     void DrawYurneroScene(){
@@ -117,7 +117,7 @@ public sealed partial class PcGame {
         Fill(new Rect(0,643,1280,77),Color.black);
         float flash=Mathf.Clamp01(1-Mathf.Abs(yurneroAge-YurneroRevealAt)/.23f)*.29f;
         if(flash>0)Fill(new Rect(0,62,1280,581),new Color(1,.22f,.065f,flash));
-        Text(42,647,760,45,yurneroAge<YurneroRevealAt?"Земля содрогается":"Юрнеро · Багровый клинок",heading);
+        Text(42,647,760,45,yurneroAge<YurneroRevealAt?"Земля содрогается":"Каржар · Багровый клинок",heading);
         if(LobbyButton("expert.yurnero.skip",new Rect(992,646,247,50),"Пропустить"))yurneroSkip=true;
     }
 

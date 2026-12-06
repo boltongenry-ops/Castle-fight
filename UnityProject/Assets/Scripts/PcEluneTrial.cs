@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 
 namespace CastleFight {
 public sealed partial class PcGame {
-    const string EluneTitle="Последняя ночь Элуны";
+    const string EluneTitle="Раскол Серебряной Луны";
     const float EluneIntroDuration=14.5f;
     static readonly Rect EluneHud=new Rect(218,29,432,112);
     bool moonScene,moonSplitScene,moonQueenScene,moonVersus,moonShotReleased,moonLighting;
@@ -107,12 +107,12 @@ public sealed partial class PcGame {
         _=>null
     };
 
-    void StyleMoonActor(PcModel view){
-        if(!view||moonStyled.Contains(view)||moonAtlases.Count<MoonAtlasKeys.Length||!moonUnitShader)return;
+    void StyleMoonActor(PcModel view,bool huntress=false){
+        if(!view||moonStyled.Contains(view)||!view.reforged&&(moonAtlases.Count<MoonAtlasKeys.Length||!moonUnitShader))return;
         moonStyled.Add(view);
         view.transform.localScale*=1.10f;
         if(view.reforged||view.raw=="e00A"){
-            view.SetEffectTint(new Color(.82f,.90f,1));
+            if(!DressTrialUnitPaint(view,huntress?"huntress":"elune"))view.SetEffectTint(new Color(.82f,.90f,1));
             return;
         }
         foreach(var skin in view.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
@@ -201,7 +201,7 @@ public sealed partial class PcGame {
         yield return PrepareAstralVisuals();
         var shader=moonGroundShader;
         if(moonDiskShader)moonSurface.shader=moonDiskShader;
-        if(moonRanger)StyleMoonActor(moonRanger);
+        if(moonRanger)StyleMoonActor(moonRanger,true);
         if(generation!=versusSerial||!shader||!shader.isSupported)yield break;
         foreach(Transform root in controls.sceneryRoot.transform.parent){
             if(!root.name.StartsWith("Terrain",StringComparison.Ordinal))continue;
@@ -350,7 +350,7 @@ public sealed partial class PcGame {
         var prefab=kind>=0?RaceModel(1,kind,false):null;
         if(prefab){
             moonRanger=Instantiate(prefab,moonRangerPoint,Quaternion.identity,moonActors.transform).GetComponent<PcModel>();
-            StyleMoonActor(moonRanger);moonRanger.transform.localScale*=1.7f;moonRanger.Face(new Vector2(-.3f,-1),true);moonRanger.Play("Stand");
+            StyleMoonActor(moonRanger,true);moonRanger.transform.localScale*=1.7f;moonRanger.Face(new Vector2(-.3f,-1),true);moonRanger.Play("Stand");
         }
         LockMoonCamera();
         UpdateMoonCinematic(false);
@@ -507,7 +507,7 @@ public sealed partial class PcGame {
         Fill(new Rect(0,0,1280,90),Color.black);Fill(new Rect(0,600,1280,120),Color.black);
         string text=moonQueenScene?"Следопытка выходит на последнюю охоту":
             moonSplitScene?(moonSceneAge<2?"Последняя луна":"Луна расколота. Начинается звездопад"):
-            moonSceneAge<2.8f?"Стрела, которая погасит небо":moonSceneAge<6.4f?"К сердцу луны":"Наступает последняя ночь Элуны";
+            moonSceneAge<2.8f?"Стрела, которая погасит небо":moonSceneAge<6.4f?"К сердцу луны":"Луна раскалывается";
         FitBossText(new Rect(45,624,990,54),text,heading,27);
         if(LobbyButton("elune.skip",new Rect(1090,643,155,38),"Пропустить"))FinishMoonCinematic();
         float flash=moonSplitScene?Mathf.Max(0,1-Mathf.Abs(moonSceneAge-3.2f)/.27f):0;

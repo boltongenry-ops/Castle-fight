@@ -17,6 +17,10 @@ internal enum RaceSpellLook {
 internal static class RemainingRaceSpellArt {
     internal static RaceSpellLook Pulse(string id) {
         switch(id) {
+        case "legion:venom":return RaceSpellLook.Venom;
+        case "legion:fire":return RaceSpellLook.HellFire;
+        case "legion:curse":return RaceSpellLook.RavenMist;
+        case "legion:stone":return RaceSpellLook.HoofDust;
         case "naga_quake":case "naga:split":return RaceSpellLook.ReefWave;
         case "naga_wave_impact":case "naga-wave-front":case "naga_purge":case "naga:ward":return RaceSpellLook.Tide;
         case "naga_charm":case "naga:spawn":return RaceSpellLook.Coral;

@@ -83,7 +83,7 @@ public sealed partial class PcGame {
         ExpireOrcNets(state.orcNets,state.orcExpired,frame);
         ExpireOrcNets(state.orcNetFlights,state.orcExpired,frame);
         foreach(var p in match.Pulses) {
-            if(!IsAuthoredOrcPulse(p.fx)||!ShowPulse036(p))continue;
+            if(!IsAuthoredOrcPulse(p.fx)||!ShowLegacyPulse036(p))continue;
             var point=World(p.position);
             if(!HumanScreenVisible(camera,point,.33f))continue;
             DrawOrcPulse(fx,p,point);

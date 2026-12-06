@@ -12,6 +12,8 @@ public sealed partial class PcGame {
         if(reforgedIcons==null){reforgedIcons=new Dictionary<string,Texture2D>();foreach(var icon in ContentResources.LoadAll<Texture2D>("ReforgedIcons"))reforgedIcons[icon.name]=icon;Debug.Log("CF_REFORGED_ICONS loaded="+reforgedIcons.Count);}
         return reforgedIcons.TryGetValue(original.name,out var replacement)?replacement:original;
     }
-    Texture2D HdActorIcon(string raw)=>HdModels.Active&&!string.IsNullOrEmpty(raw)?HdModels.Icon(ReforgedModelPack.PortraitAddress(raw)):null;
+    Texture2D ReforgedPaintPortrait(string raw)=>HdModels.Active?AuthoredIcon("ReforgedPortraits",raw=="e00J"?"e007":raw,"ReforgedPortrait-"):null;
+    Texture2D HdActorIcon(string raw)=>HdModels.Active&&!string.IsNullOrEmpty(raw)?
+        ReforgedPaintPortrait(raw)??HdModels.Icon(ReforgedModelPack.PortraitAddress(raw)):null;
 }
 }

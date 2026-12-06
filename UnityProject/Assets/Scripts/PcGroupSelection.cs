@@ -53,6 +53,8 @@ public sealed partial class PcGame {
         string actor=match.Lines[kind].unit;
         var primarch=team==0&&PrimarchEquipped?PrimarchUnitArt(actor):null;
         if(primarch)return primarch;
+        var repaint=ReforgedPaintPortrait(actor);
+        if(repaint)return repaint;
         var insect=NerubFighterIcon(actor);
         if(insect)return insect;
         if(actor==HumanMatch.NerubSiegeUnit)return CombatIcon(false,"siege");
@@ -71,7 +73,7 @@ public sealed partial class PcGame {
         if(MobileContent.Active&&race==12)return UltimateIcon034(index);
         if(pack)return pack.buildingIcons[index];
         if(race==BlackHand.Race){
-            var clanPortrait=BlackHandUi.Fighter(actor);
+            var clanPortrait=BlackHandUi.Fighter(actor,LocalLegion);
             if(clanPortrait)return clanPortrait;
             index=BlackHand.ArtRow(index);
         }

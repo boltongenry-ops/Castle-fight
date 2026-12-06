@@ -30,7 +30,7 @@ public sealed partial class HumanMatch {
         var source=rows.OfType<JObject>().First(row=>(string)row["unit"]==(orc?"o005":"n01P"));
         var boss=(JObject)source.DeepClone();
         boss["building"]=boss["unit"]=orc?YurneroRaw:HydraRaw;
-        boss["name"]=boss["unitName"]=orc?"Юрнеро · Багровый клинок":"Гидра Бездны";
+        boss["name"]=boss["unitName"]=orc?"Каржар · Багровый клинок":"Гидра Бездны";
         boss["category"]="boss";boss["base"]=false;boss["allowed"]=false;boss["slots"]=0;
         boss["abilities"]=new JArray();boss["buildingStats"]=new JObject();
         rows.Add(boss);
@@ -51,7 +51,7 @@ public sealed partial class HumanMatch {
         var abilities=(JObject)result["abilities"];
         if(orc){
             abilities[YurneroMirror]=new JObject{["id"]=YurneroMirror,["name"]="Зеркальные образы",["kind"]="expert_boss",["cd"]=20,
-                ["description"]="Два образа живут 12 секунд, имеют по 1000 HP и наносят 40% урона Юрнеро."};
+                ["description"]="Два образа живут 12 секунд, имеют по 1000 HP и наносят 40% урона Каржара."};
             abilities[YurneroWhirl]=new JObject{["id"]=YurneroWhirl,["name"]="Вихрь клинков",["kind"]="expert_boss",["cd"]=16,
                 ["description"]="5 секунд наносит всем врагам вокруг по 40 урона в секунду. Накладывает кровотечение: по 14 урона в секунду на 5 секунд."};
         }else{

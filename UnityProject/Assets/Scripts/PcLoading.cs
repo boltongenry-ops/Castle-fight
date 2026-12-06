@@ -5,6 +5,7 @@ namespace CastleFight {
 public sealed partial class PcGame {
     Texture2D loadingBackground,loadingSiege;
     float? loadingPreviewTime;
+    float refreshArtProgress=-1;
     void StartLoadingArt(){
         if(Application.isMobilePlatform){ContentLoadingScreen.LoadEmbeddedArt();return;}
         var art=Path.Combine(Application.streamingAssetsPath,"Frontend");
@@ -12,7 +13,7 @@ public sealed partial class PcGame {
         loadingSiege=ReadCampaignTexture(Path.Combine(art,"CampaignCastleBody.png"));
     }
     void DrawLoadingScreen()=>ContentLoadingScreen.Draw(loadingBackground,loadingSiege,warcraftFont,
-        "Готовим карту и модели…",-1,"",false,startup:true);
+        refreshArtProgress>=0?"Готовим новые модели и оформление…":"Готовим карту и модели…",refreshArtProgress,"",false,startup:true);
 
     void DisposeLoadingArt(){
         if(loadingBackground)Destroy(loadingBackground);

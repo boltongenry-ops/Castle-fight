@@ -101,6 +101,7 @@ public sealed partial class PcGame {
         if(!prefab)return null;
         var actor=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
         if(!actor)return null;
+        if(code==HumanMatch.QuackKingBuilding)DressTrialUnitPaint(actor,"quack");
         actor.transform.position=World(point);
         actor.transform.localScale*=scale;
         actor.Face(Vector2.left,true);

@@ -44,7 +44,7 @@ public sealed partial class PcGame {
     }
 
     IEnumerator OpenBlackHandGuide(){
-        yield return BlackHandArt.Open();
+        yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
         guideLoading=false;
         if(page==Page.Guide&&BlackHandArt.Ready)GuideChooseRace(BlackHand.Race);
         else if(page==Page.Guide)Notice("Не удалось открыть материалы Клана Чёрной Руки");
@@ -94,6 +94,8 @@ public sealed partial class PcGame {
     Texture2D GuideIcon(int kind)=>HdIcon(CatalogBuildingIcon(guideRace,kind,guideAuthority.Lines[kind].building));
     Texture2D GuideUnitIcon(int kind){
         var actor=guideAuthority.Lines[kind].unit;
+        var repaint=ReforgedPaintPortrait(actor);
+        if(repaint)return repaint;
         var insect=NerubFighterIcon(actor);
         if(insect)return insect;
         var icon=HdModels.Icon(ReforgedModelPack.IconAddress("Unit-"+actor));
@@ -103,7 +105,7 @@ public sealed partial class PcGame {
         if(guideRace==0&&kind<unitIcons.Length)icon=unitIcons[kind];
         if(guideRace==PepeContent.Race)icon=PepeContent.FighterIcon(actor);
         if(guideRace==15)icon=CentaurUnitIcon(actor);
-        if(guideRace==BlackHand.Race)icon=BlackHandUi.Fighter(actor);
+        if(guideRace==BlackHand.Race)icon=BlackHandUi.Fighter(actor,LocalLegion);
         return icon?icon:GuideIcon(kind);
     }
 
@@ -262,7 +264,7 @@ public sealed partial class PcGame {
         Text(nameX,nameY,details.xMax-nameX,71,GuideRaceName(race),raceTitleStyle);
         float summary=nameY+73;
         DrawRaceDescription(new Rect(details.x,summary,details.width,details.yMax-summary),
-            AllRaceLore[RaceOfUnity(race)],guideLore,ref guideTextScroll);
+            race==BlackHand.Race&&LocalLegion?BlackHand.LegionLore:AllRaceLore[RaceOfUnity(race)],guideLore,ref guideTextScroll);
         if(openButton&&Button("guide.feature",new Rect(rect.x+23,rect.yMax-55,rect.width-46,42),"Открыть записи",true))
             GuideChooseRace(race);
     }

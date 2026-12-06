@@ -305,7 +305,7 @@ public sealed partial class PcGame {
             return;
         }
         if(kind=="avatar"){
-            var icon=ContentResources.Load<Texture2D>("RaceIcon-"+(string)row["asset"]);
+            var icon=RaceEmblem((string)row["asset"]);
             if(icon)GUI.DrawTexture(frame,icon,ScaleMode.ScaleToFit,true);
             return;
         }

@@ -8,6 +8,7 @@ public sealed class PcModel : MonoBehaviour {
     internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
+    AnimationState rosterSpell;
     public bool SetEffectTint(Color? tint){
         if(!appearance)return false;
         appearance.SetEffectTint(tint);
@@ -70,10 +71,40 @@ public sealed class PcModel : MonoBehaviour {
         if(raw=="h01O"&&!reforged)PrepareSoulTower();
         Play("Stand");
     }
-    void OnDisable()=>restorePose=true;
+    void OnDisable(){
+        restorePose=true;
+        SampleRosterSpell(null,0);
+    }
+    internal void SampleRosterSpell(string requested,float age){
+        if(!player)return;
+        var state=string.IsNullOrEmpty(requested)||!player.GetClip(requested)?null:player[requested];
+        if(state!=null&&age>=state.length)state=null;
+        if(rosterSpell!=null&&rosterSpell!=state)rosterSpell.enabled=false;
+        rosterSpell=state;
+        if(state==null)return;
+        state.layer=1;
+        state.wrapMode=WrapMode.ClampForever;
+        state.speed=0;
+        state.enabled=true;
+        state.time=Mathf.Max(0,age);
+        state.weight=Mathf.Min(Mathf.Clamp01(age/.07f),Mathf.Clamp01((state.length-age)/.13f));
+    }
+    internal void PlayStride(string requested,float movementSpeed,float stride){
+        if(!player||!player.isActiveAndEnabled)return;
+        AnimationClip clip=Choose(requested);
+        if(!clip)return;
+        float cyclesPerSecond=Mathf.Min(raw=="h00C"?2.95f:3.40f,
+            Mathf.Max(0,movementSpeed)/(stride*Mathf.Max(.01f,transform.localScale.x)));
+        PlayClip(requested,clip,clip.length*cyclesPerSecond,0);
+    }
+
     public void Play(string requested,float speed=1,int attackSerial=0) {
         if(particleOnly||!player||!player.isActiveAndEnabled)return;var clip=Choose(requested);
         if(!clip)return;
+        PlayClip(requested,clip,speed,attackSerial);
+    }
+
+    void PlayClip(string requested,AnimationClip clip,float speed,int attackSerial){
         player[clip.name].speed=speed;
         bool once=requested.StartsWith("Attack")||requested.StartsWith("Spell")||requested.StartsWith("Birth"),terminal=requested.StartsWith("Death");
         if(!restorePose&&pose==requested&&(!once||attackSerial==previousAttack))return;
@@ -91,9 +122,10 @@ public sealed class PcModel : MonoBehaviour {
     static string[] Tokens(string value)=>(value??"").ToLowerInvariant().Split(new[]{' ', '-',','},StringSplitOptions.RemoveEmptyEntries);
     AnimationClip Choose(string requested) {
         var required=Tokens(requested);var properties=Tokens(animationProperties);
-        return clips.Select(c=>new {clip=c,parts=Tokens(c.name)}).Where(v=>required.All(v.parts.Contains))
+        var candidates=raw is "h074" or "h03C" or "h03B"?clips.Where(c=>c.name!="Spell Prayer"&&c.name!="Spell Raise"):clips;
+        return candidates.Select(c=>new {clip=c,parts=Tokens(c.name)}).Where(v=>required.All(v.parts.Contains))
             .OrderByDescending(v=>properties.Count(v.parts.Contains)*100-v.parts.Count(p=>!int.TryParse(p,out _)&&!required.Contains(p)&&!properties.Contains(p))*10).Select(v=>v.clip).FirstOrDefault()
-            ??clips.FirstOrDefault(c=>c.name.StartsWith(requested.Split(' ')[0],StringComparison.OrdinalIgnoreCase));
+            ??candidates.FirstOrDefault(c=>c.name.StartsWith(requested.Split(' ')[0],StringComparison.OrdinalIgnoreCase));
     }
     public void SamplePose(){if(player)player.Sample();}
     public AnimationClip StandClip()=>Choose("Stand");

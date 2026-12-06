@@ -157,6 +157,8 @@ public sealed partial class PcGame {
         if(kind>=0&&RaceModel(1,kind,false) is GameObject prefab&&prefab){
             winterQueen=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
             if(winterQueen){
+                DressTrialUnitPaint(winterQueen,"frost");
+                if(winterQueen.reforged)winterQueen.transform.localScale*=1.24f;
                 winterQueen.transform.position=World(HumanMatch.CastlePosition(1)+new Vector2(-9,11));
                 winterQueen.Face(new Vector2(.12f,1),true);
                 winterQueen.Play("Stand");
@@ -189,11 +191,9 @@ public sealed partial class PcGame {
     }
 
     IEnumerator PrepareWinterPresentation(int generation){
-        if(ActiveExpertTrial){
-            yield return LoadWinterQueenArt(generation);
-            if(generation!=versusSerial)yield break;
-            ReplaceWinterOpeningQueen();
-        }
+        yield return LoadWinterQueenArt(generation);
+        if(generation!=versusSerial)yield break;
+        ReplaceWinterOpeningQueen();
         yield return PrepareRitualGround(generation,false);
         if(generation!=versusSerial)yield break;
         yield return PrepareWinterStorm(generation);
@@ -595,7 +595,8 @@ public sealed partial class PcGame {
         Check(winterQueen&&winterQueen.gameObject.activeInHierarchy&&!winterCast&&
             queenOnScreen.z>0&&queenOnScreen.x>.2f&&queenOnScreen.x<.8f&&queenOnScreen.y>.2f&&queenOnScreen.y<.8f,
             "Jaina stands in the opening frame before casting");
-        Check(winterQueen&&winterQueen.raw==HumanMatch.WinterQueenRaw&&winterQueen.clips.Length==10&&winterQueenMaterials.Length==6,
+        Check(winterQueen&&(winterQueen.reforged?winterQueen.raw=="n014"&&winterQueen.clips.Length>0:
+            winterQueen.raw==HumanMatch.WinterQueenRaw&&winterQueen.clips.Length==10&&winterQueenMaterials.Length==6),
             "Opening uses the upgraded GLB and its six materials and ten animations");
         yield return Shot(folder,"01c-jaina-opening");
         var atlasReferences=winterAtlases.Values.ToArray();

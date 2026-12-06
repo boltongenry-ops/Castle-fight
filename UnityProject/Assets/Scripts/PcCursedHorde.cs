@@ -42,8 +42,9 @@ public sealed partial class PcGame {
     AudioClip hordeDrums,hordeHorn;
     int lastHordeBeat;
     bool hordeIntroTurned;
-    readonly Dictionary<PcModel,(Vector3 scale,List<(Renderer renderer,MaterialPropertyBlock original)> blocks)> hordeTints=
-        new Dictionary<PcModel,(Vector3,List<(Renderer,MaterialPropertyBlock)>)>();
+    readonly Dictionary<PcModel,(Vector3 scale,List<(Renderer renderer,MaterialPropertyBlock original)> blocks,
+        (Renderer renderer,Material[] materials)[] surfaces)> hordeTints=
+        new Dictionary<PcModel,(Vector3,List<(Renderer,MaterialPropertyBlock)>,(Renderer,Material[])[])>();
     readonly Dictionary<PcModel,GameObject> hordeFlasks=new Dictionary<PcModel,GameObject>();
     readonly Dictionary<Texture,Texture2D> hordeAtlases=new Dictionary<Texture,Texture2D>();
     readonly List<(MeshRenderer renderer,MaterialPropertyBlock original)> hordeGround=
@@ -203,6 +204,8 @@ public sealed partial class PcGame {
         if(!red){
             if(!hordeTints.TryGetValue(view,out var saved))return;
             view.transform.localScale=saved.scale;
+            if(saved.surfaces!=null)foreach(var entry in saved.surfaces)
+                if(entry.renderer)entry.renderer.sharedMaterials=entry.materials;
             if(!view.SetEffectTint(null))foreach(var item in saved.blocks)if(item.renderer)item.renderer.SetPropertyBlock(item.original);
             hordeTints.Remove(view);
             return;
@@ -211,7 +214,14 @@ public sealed partial class PcGame {
         var scale=view.transform.localScale;
         view.transform.localScale=scale*HordeRedScale;
         var blocks=new List<(Renderer,MaterialPropertyBlock)>();
-        if(view.SetEffectTint(HordeTint)){hordeTints[view]=(scale,blocks);return;}
+        var surfaces=view.reforged&&view.raw is "o002" or "o003" or "o005"
+            ?view.GetComponentsInChildren<Renderer>(true).Select(renderer=>(renderer,renderer.sharedMaterials)).ToArray()
+            :null;
+        bool painted=surfaces!=null&&DressTrialPaint(view,"horde");
+        if(view.SetEffectTint(painted?new Color(1.07f,.88f,.86f):HordeTint)){
+            hordeTints[view]=(scale,blocks,painted?surfaces:null);
+            return;
+        }
         foreach(var renderer in view.GetComponentsInChildren<Renderer>(true)){
             var material=renderer.sharedMaterial;
             if(!material)continue;
@@ -222,7 +232,7 @@ public sealed partial class PcGame {
             if(material.HasProperty(HordeNativeTint))tint.SetColor(HordeNativeTint,HordeTint);
             renderer.SetPropertyBlock(tint);blocks.Add((renderer,original));
         }
-        hordeTints[view]=(scale,blocks);
+        hordeTints[view]=(scale,blocks,painted?surfaces:null);
     }
 
     Transform HordeProp(PrimitiveType shape,Vector3 position,Vector3 scale,Material material){
@@ -630,7 +640,7 @@ public sealed partial class PcGame {
         var icon=HordeStatusArt(HumanMatch.HordeRageId);
         if(icon)GUI.DrawTexture(new Rect(HordeHud.x+7,HordeHud.y+8,45,45),icon,ScaleMode.ScaleToFit);
         if(ExpertCastleHidden){
-            Text(HordeHud.x+59,HordeHud.y+4,205,27,"Багровый Юрнеро",hudText);
+            Text(HordeHud.x+59,HordeHud.y+4,205,27,"Каржар · Багровый клинок",hudText);
             Text(HordeHud.x+59,HordeHud.y+29,205,24,Mathf.CeilToInt(ExpertFinalBossHp)+" / "+HumanMatch.YurneroHealth+" HP",hudSmall);
             return;
         }

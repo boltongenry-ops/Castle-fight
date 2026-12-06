@@ -50,11 +50,28 @@ public sealed partial class PcGame {
         orcDecorPrefabs.Clear();reforgedNetPrefab=reforgedAirNetPrefab=wispMeshPrefab=null;
         if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);
     }
-    void DrawRefFx(string name,Vector3 position,float time,float modelScale=1,float angle=0,Camera targetCamera=null,int layer=0,float opacity=1){var camera=targetCamera?targetCamera:Camera.main;if(!camera||!reforgedFx.TryGetValue(name,out var art)&&(!EnsureHdSheet040(name)||!reforgedFx.TryGetValue(name,out art)))return;var viewport=camera.WorldToViewportPoint(position);if(viewport.z<=0||viewport.x<-.3f||viewport.x>1.3f||viewport.y<-.3f||viewport.y>1.3f)return;var cfg=art.info;var centre=cfg.Centre;position+=new Vector3(centre.X,centre.Z,-centre.Y)*(modelScale/30f);float size=2*cfg.HalfSize*modelScale/30f;var matrix=Matrix4x4.TRS(position,camera.transform.rotation*Quaternion.AngleAxis(angle,Vector3.forward),Vector3.one*size);
-        if(cfg.Loops&&!cfg.Static){float a=Mathf.Repeat(time/cfg.Duration,1);float weight=.5f-.5f*Mathf.Cos(a*2*Mathf.PI);DrawFxFrame(art,matrix,a,weight*opacity,camera,layer);DrawFxFrame(art,matrix,Mathf.Repeat(a+.5f,1),(1-weight)*opacity,camera,layer);}
-        else DrawFxFrame(art,matrix,cfg.Static?0:Mathf.Clamp01(time/cfg.Duration),opacity,camera,layer);
+    void DrawRefFx(string name,Vector3 position,float time,float modelScale=1,float angle=0,Camera targetCamera=null,int layer=0,float opacity=1,Color? tint=null){
+        var camera=targetCamera?targetCamera:Camera.main;
+        if(!camera||!reforgedFx.TryGetValue(name,out var art)&&(!EnsureHdSheet040(name)||!reforgedFx.TryGetValue(name,out art)))return;
+        var viewport=camera.WorldToViewportPoint(position);
+        if(viewport.z<=0||viewport.x<-.3f||viewport.x>1.3f||viewport.y<-.3f||viewport.y>1.3f)return;
+        var cfg=art.info;
+        var centre=cfg.Centre;
+        position+=new Vector3(centre.X,centre.Z,-centre.Y)*(modelScale/30f);
+        float size=2*cfg.HalfSize*modelScale/30f;
+        var matrix=Matrix4x4.TRS(position,camera.transform.rotation*Quaternion.AngleAxis(angle,Vector3.forward),Vector3.one*size);
+        var color=tint??(HdArt040?HdSheetPalette(name):Color.white);
+        if(cfg.Loops&&!cfg.Static){
+            float phase=Mathf.Repeat(time/cfg.Duration,1);
+            if(Application.isMobilePlatform)DrawFxFrame(art,matrix,phase,opacity,camera,layer,color);
+            else{
+                float weight=.5f-.5f*Mathf.Cos(phase*2*Mathf.PI);
+                DrawFxFrame(art,matrix,phase,weight*opacity,camera,layer,color);
+                DrawFxFrame(art,matrix,Mathf.Repeat(phase+.5f,1),(1-weight)*opacity,camera,layer,color);
+            }
+        }else DrawFxFrame(art,matrix,cfg.Static?0:Mathf.Clamp01(time/cfg.Duration),opacity,camera,layer,color);
     }
-    void DrawFxFrame(FxArt art,Matrix4x4 matrix,float progress,float alpha,Camera camera,int layer){if(alpha<=.001f)return;var cfg=art.info;int n=cfg.Columns*cfg.Rows;int frame=Mathf.Min(n-1,Mathf.FloorToInt(progress*n));int column=frame%cfg.Columns,row=frame/cfg.Columns;fxBlock.SetVector("_MainTex_ST",new Vector4(1f/cfg.Columns,1f/cfg.Rows,column/(float)cfg.Columns,1f-(row+1)/(float)cfg.Rows));fxBlock.SetColor("_Color",new Color(1,1,1,alpha));Graphics.DrawMesh(reforgedFxQuad,matrix,art.material,layer,camera,0,fxBlock,ShadowCastingMode.Off,false);}
+    void DrawFxFrame(FxArt art,Matrix4x4 matrix,float progress,float alpha,Camera camera,int layer,Color tint){if(alpha<=.001f)return;var cfg=art.info;int n=cfg.Columns*cfg.Rows;int frame=Mathf.Min(n-1,Mathf.FloorToInt(progress*n));int column=frame%cfg.Columns,row=frame/cfg.Columns;fxBlock.SetVector("_MainTex_ST",new Vector4(1f/cfg.Columns,1f/cfg.Rows,column/(float)cfg.Columns,1f-(row+1)/(float)cfg.Rows));tint.a*=alpha;fxBlock.SetColor("_Color",tint);Graphics.DrawMesh(reforgedFxQuad,matrix,art.material,layer,camera,0,fxBlock,ShadowCastingMode.Off,false);}
     string NativeMissileFx(HumanMatch.Shot s){
         if(s.kind==5)return "net_missile";if(s.kind==6)return "steal_missile";if(s.kind==7)return "acid_missile";string path=(s.weapon?.missile??"").ToLowerInvariant();
         if(path.Contains("mortarmissile"))return "mortar_missile";if(path.Contains("demolishermissile"))return "catapult_missile";if(path.Contains("cannontowermissile"))return "cannon_missile";if(path.Contains("gryphonridermissile"))return "gryphon_missile";if(path.Contains("vengeancemissile"))return "vengeance_missile";if(path.Contains("bloodelfball"))return "bloodelf_missile";if(path.Contains("axemissile"))return "axe_missile";return null;

@@ -47,7 +47,7 @@ public sealed partial class PcGame {
             row=raceIndices[13][building?"hNB1":"hNP2"];
         if(race==13&&raw==HumanMatch.NerubDevourBuilding)
             row=raceIndices[13]["hNV3"];
-        if(race==BlackHand.Race){if(!building&&row>=15)return null;var model=building?BlackHandBuildings.Model(row,team):BlackHandArt.Fighter(row,team);if(model)return model;row=BlackHand.ArtRow(row);}
+        if(race==BlackHand.Race){if(!building&&row>=15)return null;var model=building?BlackHandBuildings.Model(row,team):BlackHandArt.Fighter(row,team,LocalLegion);if(model)return model;row=BlackHand.ArtRow(row);}
         var pack=Pack(race);var arr=pack?(building?pack.buildings:pack.units):(building?buildingModels:unitModels);
         int count=arr.Length/2;
         if(raw=="h008"&&row>=count)return building?OptionalModel(buildingModels[team*(buildingModels.Length/2)+SharedChestRow],team):null;
@@ -55,37 +55,53 @@ public sealed partial class PcGame {
         var modelPrefab=arr[team*count+row];
         return classic?modelPrefab:OptionalModel(modelPrefab,team);
     }
-    readonly Dictionary<string,Texture2D> authoredBuildingIcons=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
-    Texture2D AuthoredBuildingIcon(string raw){
+    readonly Dictionary<string,Texture2D> authoredIcons=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
+    Texture2D AuthoredBuildingIcon(string raw)=>AuthoredIcon("AuthoredBuildingIcons",raw,"AuthoredBuilding-");
+    Texture2D AuthoredShopIcon(string raw)=>AuthoredIcon("AuthoredShopIcons",raw,"AuthoredShop-");
+    Texture2D AuthoredIcon(string folder,string raw,string prefix,bool mipmaps=false,bool linear=false){
         if(string.IsNullOrEmpty(raw))return null;
-        if(authoredBuildingIcons.TryGetValue(raw,out var icon))return icon;
-        var asset=Resources.Load<TextAsset>("AuthoredBuildingIcons/"+raw);
+        string key=folder+"/"+raw;
+        if(authoredIcons.TryGetValue(key,out var icon))return icon;
+        var asset=Resources.Load<TextAsset>(key);
         byte[] png=null;
         if(asset){
             png=asset.bytes;
             Resources.UnloadAsset(asset);
         }else if(!Application.isMobilePlatform){
-            var path=MobileContent.Media("Frontend/AuthoredBuildingIcons/"+raw+".png");
+            var path=MobileContent.Media("Frontend/"+key+".png");
             if(File.Exists(path))png=File.ReadAllBytes(path);
         }
         if(png!=null){
-            icon=new Texture2D(2,2,TextureFormat.RGBA32,false){name="AuthoredBuilding-"+raw,wrapMode=TextureWrapMode.Clamp};
+            icon=new Texture2D(2,2,TextureFormat.RGBA32,mipmaps,linear){name=prefix+raw,wrapMode=TextureWrapMode.Clamp,
+                filterMode=mipmaps?FilterMode.Trilinear:FilterMode.Bilinear};
             if(!ImageConversion.LoadImage(icon,png,true)){
                 Destroy(icon);
                 icon=null;
             }
         }
-        authoredBuildingIcons.Add(raw,icon);
+        authoredIcons.Add(key,icon);
         return icon;
     }
     void DisposeAuthoredBuildingIcons(){
-        foreach(var icon in authoredBuildingIcons.Values)if(icon)Destroy(icon);
-        authoredBuildingIcons.Clear();
+        foreach(var icon in authoredIcons.Values)if(icon)Destroy(icon);
+        authoredIcons.Clear();
+    }
+    void DisposeAuthoredIcons(string prefix){
+        foreach(var key in authoredIcons.Keys.Where(key=>key.StartsWith(prefix,StringComparison.Ordinal)).ToArray()){
+            var icon=authoredIcons[key];
+            if(icon)Destroy(icon);
+            authoredIcons.Remove(key);
+        }
     }
     Texture2D CatalogBuildingIcon(int race,int row,string raw){
+        if(race==BlackHand.Race&&LocalLegion&&row is >=12 and <=14){
+            var branch=BlackHandUi.Fighter("bU"+row,true);
+            if(branch)return branch;
+        }
         if(race==RandomiusRace&&EquippedSuite(RandomiusRace)?.Id==RandomiusOutfitId&&RandomiusBuildingIcon(raw) is Texture2D styled&&styled)
             return styled;
-        if(raw==HumanMatch.NerubSiegeBuilding)return NerubIcon("Building-"+raw)??CombatIcon(false,"siege");if(raw==HumanMatch.NerubDevourBuilding)return NerubIcon("Building-"+raw)??ContentResources.Load<Texture2D>("NerubianBuildingIcon/hNV3");var generated=AuthoredBuildingIcon(raw);if(generated)return generated;if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
+        var generated=AuthoredBuildingIcon(raw);if(generated)return generated;
+        if(raw==HumanMatch.NerubSiegeBuilding)return NerubIcon("Building-"+raw)??CombatIcon(false,"siege");if(raw==HumanMatch.NerubDevourBuilding)return NerubIcon("Building-"+raw)??ContentResources.Load<Texture2D>("NerubianBuildingIcon/hNV3");if(race==BlackHand.Race){var icon=BlackHandBuildings.Icon(row);if(icon)return icon;row=BlackHand.ArtRow(row);}var revised=ContentResources.Load<Texture2D>("NerubianBuildingIcon/"+raw);if(revised)return revised;if(MobileContent.Active&&race==12)return UltimateIcon034(row);var pack=Pack(race);var icons=pack?pack.buildingIcons:buildingIcons;return raw=="h008"&&row>=icons.Length?buildingIcons[SharedChestRow]:icons[row];}
     Texture2D BuilderBuildingIcon(int kind){
         var outfit=OutfitBuildingArt(match.Lines[kind].building);
         return outfit?outfit:HdIcon(MatchBuildingIcon(kind));

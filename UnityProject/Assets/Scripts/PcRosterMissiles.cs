@@ -76,7 +76,7 @@ public sealed partial class PcGame {
                     flight.native.transform.position=endPoint;
                     FinishRosterNative(flight,RosterVisible(camera,endPoint));
                 }
-                DrawRosterImpact(fx,camera,art,endPoint,age-duration);
+                if(!DrawRosterHdImpact(art,endPoint,age-duration))DrawRosterImpact(fx,camera,art,endPoint,age-duration);
                 continue;
             }
             float p=Mathf.Clamp01(age/Mathf.Max(.001f,duration));
@@ -90,6 +90,8 @@ public sealed partial class PcGame {
             var direction=p>.002f?head-tail:Arc(flight.start,endPoint,arc,.04f)-head;
             if(!FogVisible(new Vector2(tail.x,-tail.z)))tail=head;
             bool original=PresentRosterNative(flight,shot,art,head,direction,true);
+            if(HdArt040&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom))
+                original|=DrawHdFlight040(art,shot.weapon.missile,head,direction,age);
             DrawRosterMissile(fx,art,head,tail,direction,time+shot.id*.14f,original);
         }
 
@@ -120,7 +122,8 @@ public sealed partial class PcGame {
                 continue;
             }
             if(projectileRender>=track.orcImpact) {
-                DrawRosterImpact(fx,camera,art,pose.position,projectileRender-track.orcImpact);
+                if(!DrawRosterHdImpact(art,pose.position,projectileRender-track.orcImpact))
+                    DrawRosterImpact(fx,camera,art,pose.position,projectileRender-track.orcImpact);
                 continue;
             }
             if(track.rosterCutoff<1&&projectileRender-track.born>=track.orcFlight*track.rosterCutoff)continue;
@@ -130,6 +133,10 @@ public sealed partial class PcGame {
             if(direction.sqrMagnitude<.0001f)direction=pose.rotation*Vector3.forward;
             if(!FogVisible(new Vector2(tail.x,-tail.z)))tail=pose.position;
             bool original=onlineProjectiles.TryGetValue(pair.Key,out var source)&&source&&source.activeSelf;
+            if(HdArt040&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom)){
+                HdModels.ShotPaths.TryGetValue(pair.Key,out string path);
+                original|=DrawHdFlight040(art,path,pose.position,direction,projectileRender-track.born);
+            }
             DrawRosterMissile(fx,art,pose.position,tail,direction,time+pair.Key*.14f,original);
         }
     }
@@ -146,12 +153,30 @@ public sealed partial class PcGame {
                 flight.native=Instantiate(prefab,visuals.transform);
                 PolishProjectile(flight.native,art);
                 flight.classic=flight.native.GetComponent<ClassicProjectileModel>();
+                if(HdArt040&&flight.classic)flight.classic.UsePalette(HdMissilePalette(art,shot.weapon.missile));
                 flight.model=flight.native.GetComponent<PcModel>();
             }
         }
         if(!flight.native)return false;
         PlaceRosterModel(flight.native,flight.model,flight.classic,position,direction);
         return true;
+    }
+
+    bool DrawRosterHdImpact(RangedArt art,Vector3 point,float age){
+        var camera=Camera.main;
+        if(!HdArt040||!camera||!RosterVisible(camera,point))return false;
+        string sheet=art.shape switch {
+            MissileShape.Ember or MissileShape.Rocket or MissileShape.Shell or MissileShape.Boulder=>"incinerate",
+            MissileShape.Ice or MissileShape.FrostBreath=>"slow",
+            MissileShape.Venom or MissileShape.Spore=>"acid",
+            MissileShape.Water=>"naga_wave_impact",
+            MissileShape.Spark or MissileShape.Soul or MissileShape.Orb=>"boltimpact",
+            _=>null
+        };
+        const float lifetime=.48f;
+        if(sheet==null||age>=lifetime)return false;
+        return DrawHdSheet040(sheet,point,Mathf.Max(0,age),Mathf.Clamp(art.width,.72f,1.4f),
+            tint:HdMissilePalette(art,null),opacity:1-Mathf.SmoothStep(0,1,age/lifetime));
     }
 
     static void PlaceRosterModel(GameObject native,PcModel model,ClassicProjectileModel classic,Vector3 position,Vector3 forward) {

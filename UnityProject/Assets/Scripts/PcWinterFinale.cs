@@ -27,7 +27,7 @@ public sealed partial class PcGame {
     Vector3 winterFinaleField;
 
     IEnumerator LoadWinterQueenArt(int generation){
-        if(winterQueenTemplate)yield break;
+        if(winterQueenTemplate||WinterRoyalHdModel(1))yield break;
         byte[] bytes=null;
         var asset=Resources.Load<TextAsset>("WinterBattle/WinterQueen");
         if(asset){bytes=asset.bytes;Resources.UnloadAsset(asset);}
@@ -79,7 +79,7 @@ public sealed partial class PcGame {
     }
 
     async Task<(GameObject,GltfImport,Material[])> ImportRitualActor(byte[] bytes,string raw,string title,
-        float scale,float height,float yaw,bool spellPose,bool mipmaps=false,bool staticPose=false){
+        float scale,float height,float yaw,bool spellPose,bool mipmaps=false,bool staticPose=false,bool singleAnimationRoot=false){
         var importer=new GltfImport();
         var materials=new List<Material>();
         var library=new GameObject(title+" model template");
@@ -90,7 +90,13 @@ public sealed partial class PcGame {
                 throw new InvalidDataException("GLB import failed");
             var animated=new GameObject("Rig");
             animated.transform.SetParent(library.transform,false);
-            if(!await importer.InstantiateMainSceneAsync(animated.transform))throw new InvalidDataException("Missing scene");
+            // Keep the glTFast legacy player on the same transform as PcModel's
+            // player. Multi-root glTF scenes otherwise get a second player.
+            var instantiated=singleAnimationRoot
+                ?await importer.InstantiateMainSceneAsync(new GameObjectInstantiator(importer,animated.transform,
+                    settings:new InstantiationSettings{SceneObjectCreation=SceneObjectCreation.Never}))
+                :await importer.InstantiateMainSceneAsync(animated.transform);
+            if(!instantiated)throw new InvalidDataException("Missing scene");
             var root=new GameObject(title);
             root.transform.SetParent(library.transform,false);
             animated.transform.SetParent(root.transform,false);
@@ -157,19 +163,24 @@ public sealed partial class PcGame {
         importer?.Dispose();
     }
 
+    GameObject WinterRoyalHdModel(int team)=>HdModels.Active?HdModels.Model("n014",HumanMatch.SideOf(team)):null;
+
     GameObject WinterRoyalModel(int team){
+        var hd=WinterRoyalHdModel(team);
+        if(hd)return hd;
         if(winterQueenTemplate)return winterQueenTemplate;
         int kind=Array.FindIndex(match.Lines,line=>line.unit=="n014");
         return kind>=0?RaceModel(team,kind,false):null;
     }
 
     void ReplaceWinterOpeningQueen(){
-        if(!winterQueenTemplate||!winterQueen)return;
+        if(!winterQueenTemplate||!winterQueen||winterQueen.reforged)return;
         var point=winterQueen.transform.position;
         var facing=winterQueen.transform.rotation;
         winterQueen.gameObject.SetActive(false);
         Destroy(winterQueen.gameObject);
         winterQueen=Instantiate(winterQueenTemplate,point,facing,visuals.transform).GetComponent<PcModel>();
+        DressTrialUnitPaint(winterQueen,"winter");
         winterQueen.Play("Stand");
     }
 
@@ -220,7 +231,7 @@ public sealed partial class PcGame {
         Fill(new Rect(0,644,1280,76),Color.black);
         float flash=Mathf.Max(0,1-Mathf.Abs(winterFinaleAge-.74f)/.22f)*.38f;
         if(flash>0)Fill(new Rect(0,63,1280,581),new Color(.69f,.88f,1,flash));
-        Text(43,650,1160,53,winterFinaleShattered?"Джайна идёт на вашу базу":"Ледяная королева · Последний приговор",heading);
+        Text(43,650,1160,53,winterFinaleShattered?"Вельрана идёт на вашу базу":"Ледяная королева · Последний приговор",heading);
     }
 
     bool WinterIceVisible=>SpectatorSceneReady?(bool?)spectatorBoss?["frozen"]==true:match.WinterCastleFrozen;

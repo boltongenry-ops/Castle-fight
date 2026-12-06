@@ -6,7 +6,7 @@ namespace CastleFight {
 public sealed partial class PcGame {
 
     IEnumerator PrepareMobileRoom(string action,string code){MobileContent.Current.Begin();yield return MobileContent.Current.EnsureRace(networkRace);MobileContent.Current.Ready();EnterRoomCore(action,code);}
-    void SetNetworkReady(bool ready){if(MobileContent.Active&&ready){StartCoroutine(PrepareMobileReady());return;}SendNetwork(new Newtonsoft.Json.Linq.JObject{["type"]="ready",["ready"]=ready});}
+    void SetNetworkReady(bool ready){if(ready&&!RequireReforgedModels())return;if(MobileContent.Active&&ready){StartCoroutine(PrepareMobileReady());return;}SendNetwork(new Newtonsoft.Json.Linq.JObject{["type"]="ready",["ready"]=ready});}
     IEnumerator PrepareMobileReady(){
         MobileContent.Current.Begin();
         var players=networkRoom?["players"] as Newtonsoft.Json.Linq.JArray;
@@ -28,7 +28,7 @@ public sealed partial class PcGame {
     IEnumerator PrepareMobileRace(int race){
         if(!MobileContent.Active)yield break;
         yield return MobileContent.Current.EnsureRace(race);
-        if(race==BlackHand.Race)yield return BlackHandArt.Open();
+        if(race==BlackHand.Race)yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
         if(race==0||race==BlackHand.Race)yield break;
         if(race==PepeContent.Race)AssignPack(race,PepeContent.Load<PcRacePack>(PepeContent.Pack));
         else if(race==12){yield return PrepareUltimateShell034();}else if(!Pack(race)){yield return MobileContent.Current.LoadAsync<PcRacePack>(MobileContent.RaceResources[race],value=>AssignPack(race,value));if(!Pack(race))throw new InvalidOperationException("Missing downloaded race "+race);}

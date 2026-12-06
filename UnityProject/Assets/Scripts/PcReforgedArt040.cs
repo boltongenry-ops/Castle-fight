@@ -35,37 +35,41 @@ public sealed partial class PcGame {
         return true;
     }
 
-    bool DrawHdSheet040(string key,Vector3 point,float elapsed,float scale=1,float angle=0){
+    bool DrawHdSheet040(string key,Vector3 point,float elapsed,float scale=1,float angle=0,Color? tint=null,float opacity=1){
         if(!EnsureHdSheet040(key))return false;
-        DrawRefFx(key,point,elapsed,scale,angle);
+        DrawRefFx(key,point,elapsed,scale,angle,opacity:opacity,tint:tint);
         return true;
     }
 
-    bool DrawHdLayers040(JArray layers,Vector3 point,float elapsed,float scale=1,float angle=0,bool flight=false){
+    bool DrawHdLayers040(JArray layers,Vector3 point,float elapsed,float scale=1,float angle=0,bool flight=false,Color? tint=null){
         if(layers==null)return false;
         bool drawn=false;
         foreach(var layer in layers){
             var emitter=(string)layer["emitter"]??"";
             if(flight&&(emitter.IndexOf("death",StringComparison.OrdinalIgnoreCase)>=0||emitter.IndexOf("birth",StringComparison.OrdinalIgnoreCase)>=0))continue;
-            drawn|=DrawHdSheet040((string)layer["key"],point,elapsed,scale,angle);
+            drawn|=DrawHdSheet040((string)layer["key"],point,elapsed,scale,angle,tint);
         }
         return drawn;
     }
 
     bool TryPlaceHdArt040(string id,string key,int team,Vector3 point,Vector2 direction=default,float elapsed=-1,
-        string locomotion=null,float walkRate=1){
+        string locomotion=null,float walkRate=1,Color? tint=null,float size=1){
         if(!HdArt040||string.IsNullOrEmpty(key)||id.StartsWith("decor-",StringComparison.Ordinal))return false;
         var location=new Vector2(point.x,-point.z);
         bool visible=FogVisible(location);
         var forward=new Vector3(direction.x,0,-direction.y);
-        if(locomotion==null&&visible&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?match.Elapsed:elapsed,angle:HdShotAngle040(point,forward),flight:forward.sqrMagnitude>.001f))return true;
+        var camera=Camera.main;
+        if(!visible||!camera||!HumanScreenVisible(camera,point,.30f))
+            return HdLayers040(key)!=null||HdModels.HasArt("fx-geometry/"+key+"/"+team);
+        if(locomotion==null&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?match.Elapsed:elapsed,size,HdShotAngle040(point,forward),forward.sqrMagnitude>.001f,tint))return true;
         var prefab=HdGeometry040(key,team);
         if(!prefab)return false;
-        if(!visible)return true;
         string instance=key+"/"+team+"/"+id;
         if(!HdModels.LiveEffects.TryGetValue(instance,out var model)||!model){
             model=Instantiate(prefab,visuals.transform).GetComponent<ClassicProjectileModel>();
             HdModels.LiveEffects[instance]=model;
+            model.transform.localScale*=size;
+            model.UsePalette(tint??HdSheetPalette(key));
             if(id.StartsWith("pulse-",StringComparison.Ordinal))model.PlayCast();
             else model.Play(false);
         }
@@ -130,7 +134,8 @@ public sealed partial class PcGame {
                 float size=wisp?.65f:.9f;
                 float scale=Mathf.Clamp(view.ClassicHeight*30f*size/(2f*info.HalfSize),.12f,3f);
                 point+=Vector3.up*view.ClassicHeight*(wisp?.45f:.16f);
-                DrawRefFx(key,point,elapsed,scale,targetCamera:camera,layer:layer,opacity:wisp?.6f:1);
+                var tint=wisp?JadeLight:AmberFire;
+                DrawRefFx(key,point,elapsed,scale,targetCamera:camera,layer:layer,opacity:wisp?.6f:1,tint:tint);
                 return;
             }
         }
@@ -162,33 +167,111 @@ public sealed partial class PcGame {
 
     void RenderHdPulses040(){
         var catalog=HdModels.ArtEffects;
-        if(catalog==null)return;
+        var camera=Camera.main;
+        if(catalog==null||!camera)return;
         foreach(var pulse in match.Pulses){
-            if(Art036.rendered.Contains(pulse.id)||!ShowPulse036(pulse))continue;
+            if(Art036.rendered.Contains(pulse.id)||!ShowPulse036(pulse)||pulse.age>=pulse.duration||
+                RandomiusReplacesBlink(pulse)||pulse.fx is "naga-wave-front" or "chaos:eruption:warn"||
+                pulse.fx==HumanMatch.MechFlameLineFx||pulse.fx?.StartsWith("elune:",StringComparison.Ordinal)==true||
+                pulse.fx?.StartsWith("legion:",StringComparison.Ordinal)==true||
+                pulse.fx?.StartsWith("seal:",StringComparison.Ordinal)==true)continue;
             string name=PulseFx(pulse);
             if(name==null)continue;
             var point=World(pulse.position);
             if(units.TryGetValue(pulse.visualUnitId,out var target)&&target)point=target.transform.position;
-            bool drawn=false;
-            if(name.IndexOf(':')<0&&name!="wisp"){
-                var key=ClassicCastKey036(pulse);
-                drawn=TryPlaceHdArt040("pulse-"+pulse.id+"-classic",key,0,point,elapsed:pulse.age)
-                    ||DrawHdSheet040(name=="heal_direct"?"heal":name,point,pulse.age);
+            if(!HumanScreenVisible(camera,point,.31f))continue;
+            var style=HdSpellPalette(name);
+            float scale=pulse.radius>0?Mathf.Clamp(pulse.radius*.25f,.76f,2.1f):1;
+            string reference=name=="mech:blast"?"fx_845c2620fca6":ClassicCastKey036(pulse);
+            bool drawn=TryPlaceHdArt040("pulse-"+pulse.id+"-source",reference,0,point,
+                elapsed:pulse.age,tint:style.tint,size:scale);
+            if(!drawn){
+                var parts=name.Split(':');
+                if(parts.Length==3&&catalog["spellVisuals"]?[parts[1]]?[parts[2]] is JArray effects)
+                    foreach(var effect in effects)
+                        drawn|=TryPlaceHdArt040("pulse-"+pulse.id+"-"+(string)effect["key"],(string)effect["key"],0,point,
+                            elapsed:pulse.age,tint:style.tint,size:scale);
             }
-            if(drawn)Art036.rendered.Add(pulse.id);
+            if(!drawn)drawn=DrawHdSheet040(name=="heal_direct"?"heal":name,point,pulse.age,scale,tint:style.tint);
+            if(!drawn)drawn=DrawHdSheet040(style.sheet,point,pulse.age,scale,tint:style.tint,
+                opacity:1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(pulse.duration*.55f,pulse.duration,pulse.age)));
+            // Sandstorms and area boundaries use world-space geometry. The HD
+            // atlas gives the cast a brief highlight over that ground effect.
+            if(drawn&&style.sheet!="tornado"){Art036.rendered.Add(pulse.id);hdStyledPulses.Add(pulse.id);}
         }
     }
+
+    void RenderHdStatusArt040(){
+        var camera=Camera.main;
+        if(!HdArt040||!camera)return;
+        foreach(var unit in match.Units){
+            if(unit.hp<=0||unit.effects.Count==0||!units.TryGetValue(unit.id,out var view)||!ShowUnitArt036(unit,view))continue;
+            var feet=view.transform.position;
+            if(!HumanScreenVisible(camera,feet,.18f))continue;
+            float scale=Mathf.Clamp(view.ClassicHeight*.32f,.58f,1.65f);
+            int drawn=0,limit=Application.isMobilePlatform?1:2;
+            foreach(var effect in unit.effects){
+                if(effect.left<=0)continue;
+                var look=RemainingRaceSpellArt.Status(effect.id);
+                var style=HdLook(look);
+                if(style.sheet==null||look is RaceSpellLook.Web or RaceSpellLook.SandCyclone or RaceSpellLook.SandSlash)continue;
+                bool ground=look is RaceSpellLook.Corrosion or RaceSpellLook.SwampWard or RaceSpellLook.IronWard or RaceSpellLook.WarChant;
+                var center=ground?feet:EffectAnchor(unit,view,3);
+                if(DrawHdSheet040(style.sheet,center,match.Elapsed+unit.id*.07f,scale,tint:style.tint,opacity:.78f)&&++drawn>=limit)
+                    break;
+            }
+        }
+    }
+
+    readonly Dictionary<string,string> hdMissileKeys=new Dictionary<string,string>(StringComparer.Ordinal);
+    int hdMissileRevision=-1;
 
     string HdMissileKey040(string path){
         if(string.IsNullOrEmpty(path))return null;
         if(path.StartsWith("native:",StringComparison.Ordinal))return path.Substring(7);
+        if(path=="centaur:axe")return "fx_6d82ad02f70a";
+        if(hdMissileRevision!=HdModels.Revision){
+            hdMissileKeys.Clear();
+            hdMissileRevision=HdModels.Revision;
+        }
+        if(hdMissileKeys.TryGetValue(path,out var known))return known;
         var catalog=HdModels.ArtEffects;
+        string key=null;
         int separator=path.LastIndexOf(':');
         if(separator>=0&&path.Length-separator==5){
             var art=catalog?["spellVisuals"]?[path.Substring(separator+1)]?["missile"] as JArray;
-            if(art!=null&&art.Count>0)return (string)art[0]["key"];
+            if(art!=null&&art.Count>0)key=(string)art[0]["key"];
         }
-        return (string)catalog?["missilePaths"]?[ProjectilePath(path)];
+        key??=(string)catalog?["missilePaths"]?[ProjectilePath(path)];
+        if(hdMissileKeys.Count<512)hdMissileKeys[path]=key;
+        return key;
+    }
+
+    static string HdMissileFamily(RangedArt art)=>art?.shape switch {
+        MissileShape.Arrow or MissileShape.Bolt=>"fx_57860be9e4be",
+        MissileShape.Axe=>"fx_6d82ad02f70a",
+        MissileShape.Spear=>"fx_94270251cf9e",
+        MissileShape.Hammer=>"fx_614ac9db9b78",
+        MissileShape.Blade=>"fx_919fafac64c5",
+        MissileShape.Shell or MissileShape.Rocket=>"fx_0600db19e2fe",
+        MissileShape.Boulder=>"fx_ddd1f25a027d",
+        MissileShape.FrostBreath or MissileShape.Ice=>"fx_bfb1aa56c70b",
+        MissileShape.Ember=>"fx_056e0b78c920",
+        MissileShape.Venom or MissileShape.Spore=>"fx_a030aa0a203a",
+        MissileShape.Water=>"fx_8fb3d14d1d90",
+        MissileShape.Skull or MissileShape.Soul=>"fx_a12abcfd418b",
+        MissileShape.Seed=>"fx_f964cb3e759b",
+        MissileShape.Wind=>"fx_7cdb034ee9aa",
+        MissileShape.Orb or MissileShape.Wisp or MissileShape.Spark=>"fx_0ae025fb66fb",
+        _=>null
+    };
+
+    bool DrawHdFlight040(RangedArt art,string path,Vector3 position,Vector3 forward,float elapsed){
+        if(!HdArt040)return false;
+        var layers=HdLayers040(HdMissileKey040(path))??HdLayers040(HdMissileFamily(art));
+        if(layers==null)return false;
+        float size=art==null?1:Mathf.Clamp(art.width,.74f,1.42f);
+        return DrawHdLayers040(layers,position,elapsed,size,HdShotAngle040(position,forward),true,HdMissilePalette(art,path));
     }
 
     static float HdShotAngle040(Vector3 point,Vector3 direction){
@@ -203,17 +286,19 @@ public sealed partial class PcGame {
         if(!HdArt040||view.VisualHit)return false;
         var point=view.transform.position;
         if(!FogVisible(new Vector2(point.x,-point.z)))return false;
-        string key=ClassicWeaponKey(shot)??HdMissileKey040(shot.weapon?.missile);
+        var art=match.RosterProjectile(shot);
+        string key=HdMissileKey040(shot.weapon?.missile)??ClassicWeaponKey(shot)??HdMissileFamily(art);
+        var tint=HdMissilePalette(art,shot.weapon?.missile);
         if(shot.kind==1||shot.kind==4){
             if(!ShowBeam036(shot))return false;
             point=PcShotView.Position(shot,1,World);
         }
         var direction=shot.end-shot.start;
-        if(DrawHdLayers040(HdLayers040(key),point,shot.age,angle:HdShotAngle040(point,new Vector3(direction.x,0,-direction.y)),flight:shot.kind!=1&&shot.kind!=4))return true;
+        if(DrawHdLayers040(HdLayers040(key),point,shot.age,angle:HdShotAngle040(point,new Vector3(direction.x,0,-direction.y)),flight:shot.kind!=1&&shot.kind!=4,tint:tint))return true;
         var alias=NativeMissileFx(shot);
         if(shot.kind==1)alias="rifle_impact";
         if(shot.kind==4)alias="boltimpact";
-        return DrawHdSheet040(alias,point,shot.age);
+        return DrawHdSheet040(alias,point,shot.age,tint:tint);
     }
 }
 }

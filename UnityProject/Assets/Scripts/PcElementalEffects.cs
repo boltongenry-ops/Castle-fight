@@ -59,7 +59,7 @@ public sealed partial class PcGame {
             if(elementalAttachments.TryGetValue("projectile-"+shot.id,out var model))model.transform.localScale=Vector3.one*HumanMatch.F(elementalFxIndex["decorProfiles"]?[raw],"scale",1);
         }
         foreach(var wave in match.ElementalWaves)if(FogVisible(wave.origin+wave.direction*wave.distance))PlaceElemental(wanted,"wave-"+wave.id,(string)elementalFxIndex["visuals"]?["A0CN"]?["missile"]?[0]?["key"],wave.team,World(wave.origin+wave.direction*wave.distance)+Vector3.up,wave.direction);
-        foreach(var pulse in match.Pulses){if(!ShowPulse036(pulse))continue;if(!(pulse.fx??"").StartsWith("elemental:"))continue;var split=pulse.fx.Split(':');if(split.Length!=3)continue;int i=0;JArray art=elementalFxIndex["visuals"]?[split[1]]?[split[2]] as JArray;
+        foreach(var pulse in match.Pulses){if(!ShowLegacyPulse036(pulse))continue;if(!(pulse.fx??"").StartsWith("elemental:"))continue;var split=pulse.fx.Split(':');if(split.Length!=3)continue;int i=0;JArray art=elementalFxIndex["visuals"]?[split[1]]?[split[2]] as JArray;
             if(art==null&&split[1]=="A0DY")art=elementalFxIndex["visuals"]?["A0CN"]?["buff"] as JArray;
             if(art==null)continue;foreach(var row in art){string id="pulse-"+pulse.id+"-"+i++;PlaceElemental(wanted,id,(string)row["key"],0,World(pulse.position),elapsed:pulse.age);MarkPulse036(pulse.id,wanted,id);}}
         foreach(string id in elementalAttachments.Keys.Where(id=>!wanted.Contains(id)).ToArray()){if(elementalAttachments[id])Destroy(elementalAttachments[id].gameObject);elementalAttachments.Remove(id);}

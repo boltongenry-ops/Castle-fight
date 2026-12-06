@@ -458,21 +458,19 @@ public sealed partial class PcGame {
         yield return Action("settings.tab.3");
         Check(campaignSettingsTab==3,"The resource tab opens");
         yield return Action("settings.models");
-        yield return Action("models.reforged");
-        Check(HdModels.Draft&&!HdModels.Preferred&&!HdModels.Busy,"Choosing HD models only changes the draft");
+        Check(HdModels.Draft&&HdModels.Preferred,"The resources panel uses Reforged models");
         yield return Shot(folder,"23-campaign-hd-models");
         yield return Action("models.map");
         yield return Action("map.reforged");
         Check(MapArt.Draft&&!MapArt.Preferred&&!MapArt.Busy,"Choosing Reforged map only changes the draft");
         yield return Shot(folder,"24-campaign-hd-map");
         yield return Action("map.models");
-        yield return Action("models.classic");
-        Check(!HdModels.Draft&&MapArt.Draft,"The model and map styles are independent");
+        Check(HdModels.Draft&&MapArt.Draft,"The model and map styles are independent");
         yield return Action("models.back");
         yield return Action("settings.map");
         yield return Action("map.classic");
         yield return Action("map.back");
-        Check(!MapArt.Draft&&!HdModels.Draft,"Both styles can return to classic");
+        Check(!MapArt.Draft&&HdModels.Draft,"The independent map style can return to classic");
         SettingsLayout035.PreviewMobile=true;
         yield return Shot(folder,"12-campaign-resources-mobile");
         SettingsLayout035.PreviewMobile=false;
@@ -491,12 +489,12 @@ public sealed partial class PcGame {
         yield return Action("map.back");
         yield return Action("settings.apply");
         var saved=JObject.Parse(File.ReadAllText(settingsPath));
-        Check((string)saved["mapStyle"]=="reforged"&&(string)saved["modelStyle"]=="classic",
+        Check((string)saved["mapStyle"]=="reforged"&&(string)saved["modelStyle"]=="reforged",
             "Applying settings writes independent map and model preferences to disk");
         yield return Action("main.settings");
         yield return Action("settings.tab.3");
         yield return Action("settings.map");
-        Check(MapArt.Draft&&!HdModels.Draft,"Reopening settings restores the chosen map and classic models");
+        Check(MapArt.Draft&&HdModels.Draft,"Reopening settings restores the chosen map and Reforged models");
         yield return Action("map.classic");
         yield return Action("map.back");
         yield return Action("settings.apply");

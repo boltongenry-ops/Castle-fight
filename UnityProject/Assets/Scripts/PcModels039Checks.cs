@@ -9,17 +9,13 @@ public sealed partial class PcGame {
     IEnumerator ExerciseModels039(){
         string folder=BattleLab.Arg("--pc-results");Directory.CreateDirectory(folder);
         string relay=BattleLab.Arg("--pc-reforged-fixture");
-        Check(!HdModels.Preferred&&!HdModels.Active&&!HdModels.Installed,"Old hdTextures setting does not opt in or load Reforged");
-        Check(!MenuBuilder(0).GetComponent<PcModel>().reforged,"Default race preview uses classic model");
+        Check(HdModels.Preferred&&!HdModels.Active&&!HdModels.Installed,"Reforged is selected on an installation without the package");
         yield return Action("main.settings");yield return Action("settings.tab.3");yield return Action("settings.models");
-        yield return HdModels.Transfer(true,relay);
-        Check(!HdModels.Busy&&!HdModels.Installed,"Download refused before selecting Reforged");
-        yield return Action("models.reforged");
         yield return HdModels.Transfer(false,relay);
-        Check(!HdModels.Installed&&!HdModels.Active,"Selecting Reforged does not download or activate it");
+        Check(!HdModels.Installed&&!HdModels.Active,"Package remains absent before the download button");
         yield return Shot(folder,"01-model-settings");
         yield return Action("models.back");yield return Action("settings.apply");
-        Check(HdModels.Preferred&&!HdModels.Active,"Applying the option without a package stays classic");
+        Check(HdModels.Preferred&&!HdModels.Active,"Saving settings retains the required model selection");
         yield return Action("main.settings");yield return Action("settings.tab.3");yield return Action("settings.models");
         yield return HdModels.Transfer(true,relay);
         Check(HdModels.Installed&&HdModels.Active&&HdModels.Bytes==HdModels.Total,"Explicit download verifies and activates the model package");
@@ -50,19 +46,22 @@ public sealed partial class PcGame {
         int kind=match.Kind("h000");
         var hut=QaBuild(kind,7,15);var unit=match.Spawn(0,kind,match.Builders[0].position+Vector2.right*4);
         RenderMatch();
-        Check(builders.All(p=>p&&p.reforged)&&castleViews.All(p=>p&&p.reforged)&&huts[hut.id].reforged&&units[unit.id].reforged,
-            "Live actors, buildings and castles use Reforged on the normal render path");
+        Check(builders.All(p=>p&&p.reforged)&&huts[hut.id].reforged&&units[unit.id].reforged,
+            "Live builders, troops and supported buildings use Reforged on the normal render path");
+        Check(amberPass.Citadels.Ready?castleViews.All(p=>!p):castleViews.All(p=>p&&p.reforged),
+            "Custom citadels take priority over the shared Reforged castle");
         Check(CommandIcon(0)==HdActorIcon(BuilderRaw)&&GroupIcon(unit)==HdActorIcon(match.Lines[unit.kind].unit),
             "Builder shortcut and group selection show the corresponding HD portraits");
         options.fogOfWar=false;FocusBuilder();controls.FocusWorld(World(unit.position),39);
         yield return Shot(folder,"02-reforged-battle");
 
         page=Page.Pause;yield return Action("pause.settings");yield return Action("settings.tab.3");yield return Action("settings.models");
-        yield return Action("models.classic");yield return Action("models.back");yield return Action("settings.apply");
+        yield return Action("models.back");yield return Action("settings.apply");
         RenderMatch();
-        Check(!HdModels.Active&&HdModels.Installed&&!huts[hut.id].reforged&&!units[unit.id].reforged&&castleObjects[0].activeSelf,
-            "Classic mode restores the same live match and keeps the downloaded file");
-        page=Page.Match;yield return Shot(folder,"03-classic-battle");
+        Check(HdModels.Active&&HdModels.Installed&&huts[hut.id].reforged&&units[unit.id].reforged,
+            "Saving settings retains the HD models in an active match");
+        page=Page.Match;
+        HdModels.Select(false);
         HdModels.Select(true);yield return HdModels.OpenCached();
         Check(HdModels.Active,"An installed package mounts from disk without a network transfer");
         HdModels.Select(false);

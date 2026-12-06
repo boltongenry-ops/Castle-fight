@@ -74,7 +74,11 @@ public sealed partial class PcGame {
         Fill(new Rect(0,0,1280,720),new Color(0,0,0,.85f));LobbyPanel(new Rect(300,205,680,310));
         Text(330,225,610,48,"НЕ УДАЛОСЬ ЗАГРУЗИТЬ БОЙ",new GUIStyle(heading){fontSize=25});
         Text(330,285,610,100,networkLoadError,label);
-        if(LobbyButton("network.load.retry",new Rect(330,422,298,54),"Повторить",true)&&failedNetworkLoad!=null&&network!=null&&network.Connected){networkLoadError="";NetworkLoad(failedNetworkLoad);}
+        bool needModels=!testing&&!HdModels.Active;
+        if(LobbyButton("network.load.retry",new Rect(330,422,298,54),needModels?"Загрузка ресурсов":"Повторить",true)){
+            if(needModels)RequireReforgedModels();
+            else if(failedNetworkLoad!=null&&network!=null&&network.Connected){networkLoadError="";NetworkLoad(failedNetworkLoad);}
+        }
         if(LobbyButton("network.load.leave",new Rect(650,422,298,54),"Выйти из комнаты")){StopDirectory();BeginDirectory();}
     }
     // Unity normally logs an iterator exception and silently abandons loading.

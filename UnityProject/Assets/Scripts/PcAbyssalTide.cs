@@ -101,6 +101,7 @@ public sealed partial class PcGame {
         if(kind<0||!(RaceModel(1,kind,false) is GameObject prefab)||!prefab)return null;
         var actor=Instantiate(prefab,abyss.actors.transform).GetComponent<PcModel>();
         if(!actor)return null;
+        DressBattleActor(actor,1,false);
         actor.transform.position=World(point);
         actor.transform.localScale*=size;
         actor.Face(Vector2.left,true);
@@ -372,7 +373,6 @@ public sealed partial class PcGame {
     }
 
     void StyleAbyssActor(PcModel view,HumanMatch.Unit unit){
-        if(!match.AbyssDeepForm(unit))return;
         var raw=match.Lines[unit.kind].unit;
         DressAbyssActor(view,match.AbyssSeaHunter(unit)||raw=="n01P"?1.34f:raw=="n007"?1.30f:1.24f);
     }

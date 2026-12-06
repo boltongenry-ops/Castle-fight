@@ -227,7 +227,7 @@ public sealed partial class PcGame {
             fx.Spray(end,shot.age,Cyan,8,2f,shot.duration);
         }
         foreach(var p in match.Pulses) {
-            if(!IsAuthoredHumanPulse(p.fx)||!ShowPulse036(p))continue;
+            if(!IsAuthoredHumanPulse(p.fx)||!ShowLegacyPulse036(p))continue;
             var point=World(p.position);
             if(!HumanScreenVisible(camera,point,.33f))continue;
             units.TryGetValue(p.visualUnitId,out var target);

@@ -65,7 +65,7 @@ public sealed partial class PcGame {
 
     void RenderAuthoredUndeadFx(BattleVfxBatch fx,Camera camera,float time,float alpha) {
         foreach(var pulse in match.Pulses) {
-            if(!HumanMatch.AuthoredUndeadPulse(pulse.fx)||!ShowPulse036(pulse))continue;
+            if(!HumanMatch.AuthoredUndeadPulse(pulse.fx)||!ShowLegacyPulse036(pulse))continue;
             var center=World(pulse.position);
             if(!HumanScreenVisible(camera,center,.32f))continue;
             DrawUndeadPulse(fx,pulse,center);

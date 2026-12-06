@@ -162,7 +162,7 @@ public sealed partial class PcGame {
         foreach(var p in match.Pulses) {
             if(RandomiusReplacesBlink(p)){Art036.rendered.Add(p.id);continue;}
             var look=RemainingRaceSpellArt.Pulse(p.fx);
-            if(look==RaceSpellLook.None||p.duration<=0||p.age>=p.duration||!ShowPulse036(p))continue;
+            if(look==RaceSpellLook.None||p.duration<=0||p.age>=p.duration||!ShowLegacyPulse036(p))continue;
             var point=World(p.position);
             float radius=p.radius;
             if(p.visualUnitId>0&&units.TryGetValue(p.visualUnitId,out var target)&&target) {
@@ -230,6 +230,10 @@ public sealed partial class PcGame {
         float cloudHeight=1.48f+r*.48f;
         float clock=age+seed*.73f;
         bool mobile=Application.isMobilePlatform;
+        if(id.StartsWith("legion:",StringComparison.Ordinal)){
+            PaintLegionImpact(fx,look,p,r,t,clock,fade,seed,mobile);
+            return;
+        }
         if(id.StartsWith("steppe:",StringComparison.Ordinal)) {
             PaintSteppeSpell(fx,look,p,r,age,duration,clock,fade,id);
             return;
@@ -300,6 +304,32 @@ public sealed partial class PcGame {
             Plumes(fx,look,p,r,cloudHeight,clock,fade,mobile?2:4);
             Burst(fx,look,p,r,t,fade,mobile?6:11);
             break;
+        }
+    }
+
+    static void PaintLegionImpact(BattleVfxBatch fx,RaceSpellLook look,Vector3 position,float radius,float progress,float clock,float fade,int seed,bool mobile){
+        float spread=radius*(.21f+.71f*progress);
+        switch(look){
+            case RaceSpellLook.Venom:
+                Plumes(fx,look,position,spread,1.35f,clock,fade,mobile?4:7);
+                Particles(fx,look,position,spread,.82f,clock,fade,mobile?6:11);
+                break;
+            case RaceSpellLook.HellFire:
+                Flames(fx,look,position,spread,3.8f*(1-progress*.45f),clock,fade,mobile?4:7);
+                Burst(fx,look,position,radius,progress,fade,mobile?7:13);
+                fx.Glow(position+Vector3.up*.62f,spread*.55f,1.3f,Ember,fade*(1-progress)*.65f,0,0);
+                break;
+            case RaceSpellLook.RavenMist:
+                for(int i=0;i<(mobile?4:7);i++){
+                    var direction=Radial(seed*.36f+i*2.39996f+progress*1.6f);
+                    var center=position+direction*spread*.68f+Vector3.up*(.8f+1.3f*progress);
+                    Veil(fx,look,center,1.26f+1.1f*progress,2.4f,clock+i*.21f,fade*.9f);
+                }
+                break;
+            default:
+                Plumes(fx,look,position,spread,1.14f,clock,fade,mobile?3:6);
+                Burst(fx,look,position,radius,progress,fade,mobile?6:10);
+                break;
         }
     }
 

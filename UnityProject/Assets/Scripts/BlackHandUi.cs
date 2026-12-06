@@ -14,9 +14,9 @@ internal static class BlackHandUi {
     public static Texture2D Versus()=>Texture("Versus");
     public static Texture2D Aspect(int index)=>Texture(index==0?"AspectIron":"AspectSiege");
 
-    public static Texture2D Ability(string id) {
+    public static Texture2D Ability(string id,bool legion=false) {
         if(id=="BHBz")return Texture("Berserk");
-        if(id=="BHBr")return Fighter("bU04");
+        if(id=="BHBr")return Fighter("bU04",legion);
         if(id=="BHKn")return Ability("BH15");
         if(id=="BHIr")return Aspect(0);
         if(string.IsNullOrEmpty(id)||id.Length!=4||id[0]!='B'||id[1]!='H')return null;
@@ -28,15 +28,23 @@ internal static class BlackHandUi {
             index=19+status;
         }
         if(index>=26)return null;
+        if(legion&&index is >=9 and <=14){
+            var icon=Texture("Legion/"+BlackHandArt.LegionName(index)+"Icon");
+            if(icon)return icon;
+        }
         if(skills==null)skills=Atlas("SkillIcons",7,4,96,26);
         return skills?[index];
     }
 
-    public static Texture2D Fighter(string actor) {
+    public static Texture2D Fighter(string actor,bool legion=false) {
         if(string.IsNullOrEmpty(actor)||actor.Length!=4||actor[0]!='b'||actor[1]!='U'||
            !char.IsDigit(actor[2])||!char.IsDigit(actor[3]))return null;
         int index=(actor[2]-'0')*10+actor[3]-'0';
         if(index>=15)return null;
+        if(legion&&BlackHandArt.LegionName(index) is string name){
+            var portrait=Texture("Legion/"+name+"Icon");
+            if(portrait)return portrait;
+        }
         if(fighters==null)fighters=Atlas("FighterIcons",5,3,128,15);
         return fighters?[index];
     }

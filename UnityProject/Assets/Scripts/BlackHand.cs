@@ -9,11 +9,12 @@ public static class BlackHand {
     internal static bool IsStatus(string id)=>id=="BHW1"||id=="BHW2"||id=="BHPs"||id=="BHCr"||
         id=="BHTx"||id=="BHJu"||id=="BHSl"||id=="BHKn";
     public const int Race = 17;
+    internal const string LegionLore="Легионеры и капитаны держат строй, лучники простреливают ряды, рыцари вскрывают передовую, а клирики поддерживают раненых. Кузня выпускает осадного голема. Её можно развить по одной из трёх печатей: яд, огонь или проклятие.";
     // The prototype shares the human bootstrap art on both platforms.
     static readonly int[] art = {0,11,14,1,12,0,11,4,15,5,5,2,2,13,13,6,4,10,8,9};
     public static int ArtRow(int row) => art[row];
 
-    public static JObject Catalog(string human) {
+    public static JObject Catalog(string human,bool legion=false) {
         var data = JObject.Parse(human);
         var templates = (JArray)data["lines"];
         var lines = new JArray();
@@ -128,7 +129,72 @@ public static class BlackHand {
         Status("BHJu","Последний суд",0,"magic","Получаемое лечение снижено на 50%.");
         Status("BHSl","Вороновы путы",0,"magic","Скорость передвижения снижена на 35%.");
         lines.Add(templates[9].DeepClone());
+        if(legion)ApplyLegion(data,lines);
         return data;
+    }
+
+    static void ApplyLegion(JObject data,JArray lines) {
+        data["abilities"]["BHPs"]["name"]="Разъедающий яд";
+        data["abilities"]["BHCr"]["name"]="Печать разлома";
+        data["aspects"][1]["description"]="Бойцы наносят на 15% больше урона обычными атаками по зданиям и замку. Радиус осадного удара големов и гигантов увеличивается со 180 до 210.";
+        void Rename(int role,string building,string fighter,string name,string text) {
+            lines[role]["name"]=building;
+            lines[role]["unitName"]=fighter;
+            var skill=data["abilities"]["BH"+role.ToString("00")];
+            skill["name"]=name;
+            skill["description"]=text;
+        }
+        Rename(0,"Караульный двор","Легионер","Щит караула","С вероятностью 15% полностью блокирует входящий обычный удар ближнего боя.");
+        Rename(1,"Двор капитанов","Капитан легиона","Стойка капитана","Раз в 7 с блокирует 55% урона одного обычного удара ближнего боя.");
+        Rename(2,"Ставка легиона","Маршал Печати","Удар щитом","");
+        Rename(3,"Галерея лучников","Лучник легиона","Сквозная стрела","Каждая четвёртая стрела пронзает ещё одного врага за целью и наносит ему 40% урона.");
+        Rename(4,"Двор стрелков","Старший лучник","Тяжёлая стрела","Каждая третья стрела пронзает ещё одного врага за целью и наносит ему 65% урона.");
+        data["abilities"]["BHBr"]["description"]="Стрелы наносят на 35% больше урона бойцам с максимальным здоровьем от 450 HP. Действует и на пробитие.";
+        Rename(5,"Конный двор","Рыцарь легиона","Кавалерийский выпад","Раз в 8 с выпад наносит ещё 25 урона. Обычные удары с вероятностью 25% вызывают кровотечение по 9 урона в секунду на 5 с.");
+        Rename(6,"Двор тяжёлой конницы","Рыцарь Печати","Тяжёлый выпад","Раз в 7 с выпад наносит ещё 40 урона. Обычные удары с вероятностью 35% вызывают кровотечение по 14 урона в секунду на 5 с.");
+        for(int role=5;role<=6;role++){
+            var rider=lines[role]["stats"];
+            rider["speed"]=11.2f;
+            rider["walk_animation_speed"]=330;
+            rider["hp"]=role==5?315:570;
+            rider["armor"]=role==5?2:5;
+        }
+        for(int role=7;role<=8;role++){
+            lines[role]["base"]=false;
+            lines[role]["category"]="helper";
+            lines[role]["upgrades"]=new JArray();
+        }
+        Rename(9,"Часовня легиона","Клирик легиона","Полевая молитва","За 35 маны лечит раненого союзного бойца на 95 HP в радиусе 600. Перезарядка 9 с.");
+        Rename(10,"Собор Печати","Старший клирик","Клятва хранителя","За 45 маны лечит раненого союзного бойца на 150 HP в радиусе 600. Перезарядка 8 с.");
+        for(int role=9;role<=10;role++){
+            var skill=data["abilities"]["BH"+role.ToString("00")];
+            skill["kind"]="heal";
+            skill["power"]=role==9?95:150;
+            skill["range"]=20;
+            skill["cd"]=role==9?9:8;
+            skill["targets"]="air,ground,organic,friend";
+            skill["animation"]="Attack Spell";
+        }
+        Rename(11,"Кузня големов","Осадный голем","Дробящий удар","");
+        Rename(12,"Ядовитая кузня","Ядовитый гигант","Разъедающий удар","");
+        Rename(13,"Огненная кузня","Огненный гигант","Огненный разлом","");
+        Rename(14,"Проклятая кузня","Проклятый гигант","Печать разлома","");
+        for(int role=11;role<=14;role++){
+            var stats=lines[role]["stats"];
+            var weapon=stats["weapons"][0];
+            weapon["weapon_type"]="normal";
+            weapon["range"]=stats["range"]=4.5f;
+            weapon["damage_point"]=.55f;
+            weapon["backswing"]=.50f;
+            weapon["targets"]="ground,structure,ward";
+            weapon["can_ground"]=true;
+            weapon["can_air"]=false;
+            weapon["can_structure"]=true;
+            weapon["missile"]="";
+            stats["armor_type"]="heavy";
+            stats["armor"]=role==11?3:5;
+            data["abilities"]["BH"+role]["legion_siege"]=true;
+        }
     }
 }
 }
