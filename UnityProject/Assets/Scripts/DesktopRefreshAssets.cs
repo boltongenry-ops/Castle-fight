@@ -27,7 +27,7 @@ internal static class DesktopRefreshAssets {
         string digest=(string)config["sha256"];
         long length=(long)config["size"];
         string url=(string)config["url"];
-        string folder=Path.Combine(Application.persistentDataPath,"VisualPacks",digest);
+        string folder=Path.GetFullPath(Path.Combine(Application.persistentDataPath,"VisualPacks",digest));
         string stamp=Path.Combine(folder,"verified");
         if(File.Exists(stamp)&&File.ReadAllText(stamp)==digest){root=folder;yield break;}
         Directory.CreateDirectory(folder);
