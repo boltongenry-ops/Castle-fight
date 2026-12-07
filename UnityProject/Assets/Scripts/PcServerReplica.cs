@@ -20,6 +20,7 @@ public sealed class PcServerReplica {
     readonly Dictionary<int,ActorMotion> actorMotion=new Dictionary<int,ActorMotion>();
     readonly List<int> expiredMotion=new List<int>();
     int motionFrame;
+    int lastFocusSound;
     public int UnknownUnits { get; private set; }
     public int UnknownBuildings { get; private set; }
     public bool SupportsBuildingRepair { get; private set; }
@@ -149,7 +150,7 @@ public sealed class PcServerReplica {
             world.Pulses.Clear();
             foreach(var row in pulses.OfType<JObject>()){
                 var color=row["color"];
-                world.Pulses.Add(new HumanMatch.Pulse{
+                var pulse=new HumanMatch.Pulse{
                     id=(int?)row["i"]??0,position=Point(row["p"]),radius=Number(row["r"]),
                     text=(string)row["txt"],fx=(string)row["fx"],age=Number(row["age"]),duration=Number(row["duration"]),
                     visualUnitId=(int?)row["unit"]??-1,visualSourceId=(int?)row["source"]??-1,
@@ -157,7 +158,12 @@ public sealed class PcServerReplica {
                     visualStartHeight=row["origin"] is JArray origin?Number(origin[1]):0,
                     visualEndHeight=row["p"] is JArray end?Number(end[1]):0,
                     color=new Color(Number(color[0]),Number(color[1]),Number(color[2]),Number(color[3],1))
-                });
+                };
+                world.Pulses.Add(pulse);
+                if(pulse.fx==HumanMatch.PandaFocusFx&&pulse.id>lastFocusSound){
+                    lastFocusSound=pulse.id;
+                    if(pulse.age<.25f)BattleAudio.For(world)?.Spell(pulse.fx,pulse.position);
+                }
             }
         }
         if((bool?)snapshot["over"]==true){int winner=(int?)snapshot["winner"]??-1;world.Winner=winner<0||owners!=null?winner:Team(winner);}

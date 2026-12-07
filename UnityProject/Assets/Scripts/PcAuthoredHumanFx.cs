@@ -251,11 +251,19 @@ public sealed partial class PcGame {
 
     static bool IsAuthoredHumanPulse(string key)=>key is "resurrect" or "resurrect_caster" or "heal_direct"
         or "human:deflect" or "human:blast" or "human:prayer" or "human:fire" or "human:holy"
-        or "human:muster" or "human:reinforce" or HumanLightningPath;
+        or "human:muster" or "human:reinforce" or HumanLightningPath or HumanMatch.PandaFocusFx;
 
     void RenderHumanPulse(BattleVfxBatch fx,HumanMatch.Pulse p,Vector3 point,PcModel target) {
         float age=p.age, life=p.duration, fade=Fade(age,life);
         switch(p.fx) {
+        case HumanMatch.PandaFocusFx:
+            var chest=target?HumanSocket(target).chest:null;
+            if(chest)point=chest.position;
+            else if(target)point=target.transform.position+Vector3.up*Mathf.Max(.8f,target.ClassicHeight*.62f);
+            else point+=Vector3.up*1.3f;
+            Vector3 front=Vector3.Cross(fx.Right,fx.Up)*.48f;
+            PaintPandaFocusHit(fx,point-front,p);
+            break;
         case HumanLightningPath:
             var from=World(p.visualSourcePosition)+Vector3.up*p.visualStartHeight;
             var to=point+Vector3.up*p.visualEndHeight;
@@ -338,6 +346,27 @@ public sealed partial class PcGame {
             fx.Crest(point+Vector3.up*(2.5f+age*.34f),fx.Right,fx.Up,1.18f,tint,fade);
             break;
         }
+    }
+
+    static void PaintPandaFocusHit(BattleVfxBatch fx,Vector3 point,HumanMatch.Pulse pulse){
+        float age=pulse.age;
+        float opacity=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.19f,pulse.duration,age));
+        float radius=Mathf.Lerp(.83f,.44f,Mathf.SmoothStep(0,1,Mathf.Clamp01(age/.11f)));
+        Vector3 OnRing(float angle)=>point+(fx.Right*Mathf.Cos(angle)+fx.Up*Mathf.Sin(angle))*radius;
+        const int segments=20;
+        var prior=OnRing(0);
+        for(int i=1;i<=segments;i++){
+            var next=OnRing(i*Mathf.PI*2/segments);
+            fx.Stroke(prior,next,.048f,pulse.color,opacity);
+            prior=next;
+        }
+        for(int i=0;i<4;i++){
+            var axis=i==0?fx.Right:i==1?-fx.Right:i==2?fx.Up:-fx.Up;
+            fx.Stroke(point+axis*radius*.71f,point+axis*radius*1.26f,.061f,Ivory,opacity);
+        }
+        float flash=1-Mathf.Clamp01(age/.14f);
+        if(flash>0)fx.Glow(point,.38f,.38f,pulse.color,flash);
+        if(age<.30f)fx.Spray(point,age,pulse.color,Application.isMobilePlatform?4:7,3.3f,.30f);
     }
 }
 }

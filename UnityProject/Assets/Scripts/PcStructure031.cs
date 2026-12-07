@@ -41,7 +41,10 @@ public sealed partial class PcGame {
     int[] ConstructionKinds()=>match.BaseKinds.OrderBy(i=>matchRace==12?match.Lines[i].ultimateSlot:ConstructionRole(match.Lines[i])).ThenBy(i=>i).ToArray();
     int[] ConstructionPageKinds(){var order=ConstructionKinds();int size=order.Length>11?10:11;constructionPage=Mathf.Clamp(constructionPage,0,(order.Length-1)/size);return order.Skip(constructionPage*size).Take(size).ToArray();}
     GameObject CatalogModel(int race,int team,int row,string raw,bool building,bool classic=false){
-        if(!building&&!classic&&PandarenArt.Needed(race)&&PandarenArt.Model(raw) is GameObject panda&&panda)return panda;
+        bool pandarenLine=PandarenArt.Needed(race);
+        string buildingId=pandarenLine&&(raw is "pS01" or "pS02" or "pA01" or "pA02")?raw:null;
+        if(!building&&!classic&&pandarenLine&&PandarenArt.Fighter(raw) is GameObject panda&&panda)return panda;
+        if(!building&&!classic&&(race is PandarenArt.CentaurRace or 12)&&PandarenArt.CentaurFighter(raw) is GameObject centaur&&centaur)return centaur;
         if(race==10&&raw==HumanMatch.EluneQueenLine)row=raceIndices[10]["h03E"];
         if(!building&&UsesNerubArt(race)&&NerubModel(raw) is GameObject nerub&&nerub)return nerub;
         if(race==13&&raw==HumanMatch.NerubSiegeBuilding)
@@ -51,10 +54,10 @@ public sealed partial class PcGame {
         if(race==BlackHand.Race){if(!building&&row>=15)return null;var model=building?BlackHandBuildings.Model(row,team):BlackHandArt.Fighter(row,team,LocalLegion);if(model)return model;row=BlackHand.ArtRow(row);}
         var pack=Pack(race);var arr=pack?(building?pack.buildings:pack.units):(building?buildingModels:unitModels);
         int count=arr.Length/2;
-        if(raw=="h008"&&row>=count)return building?OptionalModel(buildingModels[team*(buildingModels.Length/2)+SharedChestRow],team):null;
-        if(MobileContent.Active&&race==12)return OptionalModel(UltimateModel034(team,row,building),team);
+        if(raw=="h008"&&row>=count)return building?OptionalModel(buildingModels[team*(buildingModels.Length/2)+SharedChestRow],team,true):null;
+        if(MobileContent.Active&&race==12)return OptionalModel(UltimateModel034(team,row,building),team,building,buildingId);
         var modelPrefab=arr[team*count+row];
-        return classic?modelPrefab:OptionalModel(modelPrefab,team);
+        return classic?modelPrefab:OptionalModel(modelPrefab,team,building,buildingId);
     }
     readonly Dictionary<string,Texture2D> authoredIcons=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
     Texture2D AuthoredBuildingIcon(string raw)=>AuthoredIcon("AuthoredBuildingIcons",raw,"AuthoredBuilding-");

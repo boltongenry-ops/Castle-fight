@@ -11,6 +11,7 @@ public sealed partial class HumanMatch {
     public sealed class PandaKeg {public int id,team;public Unit source;public Vector2 point,heading;public float left=12;public JObject config;}
     public sealed class NerubBirth {public int team;public Vector2 point;public float life;}
     public readonly List<PandaSplit> PandaSplits=new List<PandaSplit>();public readonly List<PandaKeg> PandaKegs=new List<PandaKeg>();public readonly List<NerubBirth> NerubBirths=new List<NerubBirth>();
+    public const string PandaFocusFx="jade:focus-hit";
     public int NerubSpawned,NerubCasts,NerubHunts,NerubScatters,NerubTransfers,PandaCasts,PandaBlasts,PandaCombos,PandaFocusHits,PandaSplitsCreated,PandaDebtDeaths;public float PandaDeferred,PandaPurified;
     static readonly string[] NerubNets={"AUW1","AUW2","AUWB","AUMW"};
     static void ConfigureNerubNets(JObject abilities){
@@ -222,7 +223,23 @@ public sealed partial class HumanMatch {
     bool ImpactFinalShot(Shot shot){if(!(shot.chaosSpell??"").StartsWith("panda_brew:",StringComparison.Ordinal))return false;PandaBlast(shot.end,shot.team,Abilities[shot.chaosSpell.Substring(11)],FindUnit(shot.sourceId));return true;}
     void PandaAfterWeapon(Unit source,Hut tower,Unit target){if(target==null||target.hp<=0||source!=null&&source.hp<=0||source==null&&(tower==null||tower.hp<=0))return;int side=source?.team??tower.team;if(target.team==side)return;string raw=source!=null?Lines[source.kind].unit:Lines[tower.kind].building;
         if(source!=null&&new[]{"nP01","nP02"}.Contains(raw)&&!Flying(target)){source.pandaHits=(source.pandaHits+1)%4;if(source.pandaHits==0){DamageUnit(target,raw=="nP01"?25:45,side,"normal",false,false,source);ApplyEffectData(source,new JObject{["id"]="APPB",["name"]="Кулачный азарт",["kind"]="buff",["duration"]=3,["haste"]=.15f},side);PulseAt(target.position,1.1f,Color.yellow,"",.35f,"jade:combo",target.id);PandaCombos++;}}
-        else if(new[]{"nP03","nP04","pT01","pT02"}.Contains(raw)){int last=source?.pandaFocus??tower.pandaFocus,hits=source?.pandaFocusHits??tower.pandaFocusHits;hits=last==target.id?hits+1:1;if(source!=null){source.pandaFocus=target.id;source.pandaFocusHits=hits;}else{tower.pandaFocus=target.id;tower.pandaFocusHits=hits;}if(hits%(source!=null?3:4)==0){if(source!=null)DamageUnit(target,Lines[source.kind].damage*.4f,side,Lines[source.kind].attack,false,false,source);else PandaBlast(target.position,side,new JObject{["id"]=raw=="pT01"?"APT1":"APT2",["kind"]="panda_tower",["targets"]="ground,air,enemy",["power"]=raw=="pT01"?35:60,["count"]=3,["area"]=5});PandaFocusHits++;}}
+        else if(raw is "nP03" or "nP04" or "pT01" or "pT02"){
+            int last=source?.pandaFocus??tower.pandaFocus,hits=source?.pandaFocusHits??tower.pandaFocusHits;
+            hits=last==target.id?hits+1:1;
+            if(source!=null){
+                source.pandaFocus=target.id;source.pandaFocusHits=hits;
+                if(hits%3!=0)return;
+                var line=Lines[source.kind];
+                if(DamageUnit(target,line.damage*.4f,side,line.attack,false,false,source)>0)
+                    PulseAt(target.position,.9f,new Color(1,.78f,.23f),"",.48f,PandaFocusFx,target.id,source);
+            }else{
+                tower.pandaFocus=target.id;tower.pandaFocusHits=hits;
+                if(hits%4!=0)return;
+                PandaBlast(target.position,side,new JObject{["id"]=raw=="pT01"?"APT1":"APT2",["kind"]="panda_tower",
+                    ["targets"]="ground,air,enemy",["power"]=raw=="pT01"?35:60,["count"]=3,["area"]=5});
+            }
+            PandaFocusHits++;
+        }
         else if(source!=null&&new[]{"nP0B","nP0C"}.Contains(raw)&&Flying(target))DamageUnit(target,Lines[source.kind].damage*.75f,side,Lines[source.kind].attack,false,false,source);
         if(raw.StartsWith("nP0",StringComparison.Ordinal)&&TeamPandaren[side]&&Aspects[side]==1&&target.effects.Any(e=>e.id=="APPH"&&e.left>0)&&Elapsed>=target.pandaRevelryAfter){target.pandaRevelryAfter=Elapsed+2;PandaBlast(target.position,side,new JObject{["id"]="APKg",["kind"]="panda_revelry",["targets"]="ground,enemy",["power"]=12,["count"]=3,["area"]=5},source);}
     }

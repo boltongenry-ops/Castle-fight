@@ -60,7 +60,8 @@ public sealed class PcModel : MonoBehaviour {
         if(raw==HumanMatch.NerubSiegeUnit&&animatedRoot)
             AcidMuzzle=animatedRoot.transform.Find("Siege Crawler rig/Hull/AcidMuzzle");
         float rosterScale=appearanceKey!=null&&appearanceKey.StartsWith("yalorol-",StringComparison.Ordinal)?
-            raw switch {"bU06"=>1.46f,"bU10"=>1.46f,_=>RosterScale(raw)}:RosterScale(raw);
+            raw switch {"bU00"=>.88f,"bU01"=>.90f,"bU02"=>.97f,"bU03"=>.89f,"bU04"=>.95f,
+                "bU06"=>1.46f,"bU10"=>1.46f,_=>RosterScale(raw)}:RosterScale(raw);
         if(rosterScale!=1f){transform.localScale*=rosterScale;godotHeight*=rosterScale;}
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;
         foreach(var animator in GetComponentsInChildren<Animator>())animator.enabled=false;
@@ -68,7 +69,7 @@ public sealed class PcModel : MonoBehaviour {
         foreach(var clip in clips)player.AddClip(clip,clip.name);
         player.cullingType=reforged?AnimationCullingType.BasedOnRenderers:AnimationCullingType.AlwaysAnimate;
         if(reforged)foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())skin.updateWhenOffscreen=false;
-        if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&appearanceKey!=PandarenArt.Appearance&&
+        if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&appearanceKey!=PandarenArt.Appearance&&appearanceKey!=PandarenArt.CentaurAppearance&&
             appearanceKey!=PcGame.NerubWeaverAppearance&&appearanceKey!=BlackHandArt.WorkerAppearance){
             appearance=animatedRoot.AddComponent<NativeAppearance>();
             appearance.Configure(string.IsNullOrEmpty(appearanceKey)?raw:appearanceKey,player);
@@ -107,6 +108,8 @@ public sealed class PcModel : MonoBehaviour {
     public void Play(string requested,float speed=1,int attackSerial=0) {
         if(particleOnly||!player||!player.isActiveAndEnabled)return;var clip=Choose(requested);
         if(!clip)return;
+        if(requested=="Spell"&&appearanceKey==PandarenArt.CentaurAppearance&&(raw is "cU06" or "cU16"))
+            speed=clip.length/.4f;
         PlayClip(requested,clip,speed,attackSerial);
     }
 

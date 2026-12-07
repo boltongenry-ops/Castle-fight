@@ -58,7 +58,10 @@ public sealed class BattleAudio : MonoBehaviour {
     }
     string Field(string table,string key,string field)=>key==null?null:(string)catalog?[table]?[key]?[field];
     public void Death(string unit,Vector2 at,bool building=false)=>Play(Field("units",unit,"death")??(building?"DeathHumanLargeBuilding":"FootmanDeath"),at);
-    public void Spell(string key,Vector2 at){if(key!=null)Play((string)catalog?["spells"]?[key]??(string)catalog?["fx"]?[key],at);}
+    public void Spell(string key,Vector2 at){
+        if(key==HumanMatch.PandaFocusFx){Play("WoodHeavyBashFlesh",at);return;}
+        if(key!=null)Play((string)catalog?["spells"]?[key]??(string)catalog?["fx"]?[key],at);
+    }
     public void Swing(string unit,Vector2 at)=>Play(Field("units",unit,"swing"),at);
     public void LocalMissile(HumanMatch.Shot shot,bool hit){
         string path=shot.weapon?.missile;

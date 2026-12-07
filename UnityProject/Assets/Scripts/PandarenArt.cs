@@ -13,30 +13,44 @@ using UnityEngine.Rendering;
 namespace CastleFight {
 internal static class PandarenArt {
     internal const int Race=14;
+    internal const int CentaurRace=15;
     internal const string Appearance="pandaren-authored";
+    internal const string CentaurAppearance="centaur-authored";
     const string Folder="PandarenArt/";
-    static readonly string[] actorIds={"hPBu","nP09","nP0A"};
+    static readonly string[] actorIds={"hPBu","nP01","nP02","nP03","nP04","nP09","nP0A"};
+    static readonly string[] centaurIds={"cBld","cU03","cU06","cU13","cU16"};
     static readonly Dictionary<string,GameObject> models=new Dictionary<string,GameObject>(StringComparer.Ordinal);
     static readonly List<GltfImport> imports=new List<GltfImport>();
     static readonly List<Material> ownedMaterials=new List<Material>();
     static GameObject library;
-    static Task loading;
+    static Task loading,centaurLoading;
 
     internal static bool Needed(int race)=>race==Race||race==12;
 
     internal static GameObject Model(string id) {
-        if(id=="pS01")id="nP09";
-        if(id=="pS02")id="nP0A";
         return id!=null&&models.TryGetValue(id,out var model)?model:null;
     }
 
-    internal static IEnumerator Prepare() {
-        var pending=loading??=Load();
-        yield return new WaitUntil(()=>pending.IsCompleted);
-        if(pending.IsFaulted)Debug.LogWarning("CF_PANDAREN_ART "+pending.Exception.GetBaseException().Message);
+    internal static GameObject Fighter(string producer)=>Model(producer switch {
+        "pB01"=>"nP01", "pB02"=>"nP02", "pA01"=>"nP03", "pA02"=>"nP04", "pS01"=>"nP09", "pS02"=>"nP0A", _=>producer
+    });
+
+    internal static GameObject CentaurFighter(string producer)=>Model(producer switch {
+        "c003"=>"cU03", "c013"=>"cU13", "c006"=>"cU06", "c016"=>"cU16", _=>null
+    });
+
+    internal static IEnumerator PrepareRaces(int player,int opponent=-1) {
+        if(Needed(player)||Needed(opponent))yield return WaitForArt(loading??=Load(actorIds));
+        if(player is CentaurRace or 12||opponent is CentaurRace or 12)
+            yield return WaitForArt(centaurLoading??=Load(centaurIds));
     }
 
-    static async Task Load() {
+    static IEnumerator WaitForArt(Task pending) {
+        yield return new WaitUntil(()=>pending.IsCompleted);
+        if(pending.IsFaulted)Debug.LogWarning("CF_RACE_ART "+pending.Exception.GetBaseException().Message);
+    }
+
+    static async Task Load(string[] ids) {
         Shader surface=Resources.Load<Shader>(Folder+"Surface");
         Shader wards=Resources.Load<Shader>(Folder+"Wards");
         if((!surface||!wards)&&!Application.isMobilePlatform){
@@ -52,10 +66,12 @@ internal static class PandarenArt {
         }
         if(!surface||!wards||!surface.isSupported||!wards.isSupported)return;
 
-        library=new GameObject("Pandaren art templates");
-        library.SetActive(false);
-        UnityEngine.Object.DontDestroyOnLoad(library);
-        foreach(string id in actorIds){
+        if(!library){
+            library=new GameObject("Authored race art templates");
+            library.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(library);
+        }
+        foreach(string id in ids){
             var data=Read(id);
             if(data==null)continue;
             try {await Import(id,data,surface,wards);}
@@ -74,7 +90,8 @@ internal static class PandarenArt {
     static async Task Import(string id,byte[] data,Shader surface,Shader wards) {
         var importer=new GltfImport();
         var materials=new List<Material>();
-        var root=new GameObject("Pandaren "+id);
+        bool centaur=id.StartsWith("c",StringComparison.Ordinal);
+        var root=new GameObject((centaur?"Centaur ":"Pandaren ")+id);
         root.transform.SetParent(library.transform,false);
         var animated=new GameObject("Rig");
         animated.transform.SetParent(root.transform,false);
@@ -88,7 +105,7 @@ internal static class PandarenArt {
                 materials.Add(name=="Jade FX material placeholder"?Ward(wards,id):Surface(surface,importer,spec,name,id));
             }
             int vfx=0;
-            bool builder=id=="hPBu";
+            bool builder=id is "hPBu" or "cBld";
             var instantiator=new GameObjectInstantiator(importer,animated.transform,
                 settings:new InstantiationSettings{SceneObjectCreation=SceneObjectCreation.Never});
             instantiator.MeshAdded+=(meshObject,_,__,meshResult,___,____,_____,______)=>{
@@ -105,21 +122,22 @@ internal static class PandarenArt {
             };
             if(!await importer.InstantiateMainSceneAsync(instantiator))
                 throw new InvalidDataException("GLB scene is empty");
-            if(!builder&&vfx!=1)throw new InvalidDataException("Expected one combined skinned ward mesh, got "+vfx);
+            if((id is "nP09" or "nP0A")&&vfx!=1)throw new InvalidDataException("Expected one combined skinned ward mesh, got "+vfx);
             var clips=importer.GetAnimationClips();
             if(clips==null||new[]{"Stand","Walk","Attack","Death"}.Any(prefix=>!clips.Any(c=>c.name.StartsWith(prefix,StringComparison.Ordinal)))||
                 builder&&!clips.Any(c=>c.name=="Stand Work"))throw new InvalidDataException("Missing actor animation");
 
-            float factor=builder?1.11f:1.53f;
+            float factor=centaur?1f:id switch {"hPBu"=>1.11f,"nP01"=>1.46f,_=>1.53f};
             root.transform.localScale=Vector3.one*factor;
             var view=root.AddComponent<PcModel>();
-            view.raw=id;view.appearanceKey=Appearance;view.reforged=true;
+            view.raw=id;view.appearanceKey=centaur?CentaurAppearance:Appearance;view.reforged=true;
             view.animatedRoot=animated;view.clips=clips;
-            view.godotHeight=(id=="nP0A"?1.72f:1.62f)*factor;
+            view.godotHeight=id switch {"cBld"=>3.05f,"cU03"=>3.9f,"cU06"=>3.8f,"cU13"=>4.17f,"cU16"=>4.05f,
+                "nP0A"=>1.72f*factor,_=>1.62f*factor};
             imports.Add(importer);
             ownedMaterials.AddRange(materials);
             models.Add(id,root);
-            Debug.Log("CF_PANDAREN_HD_READY "+id+" clips="+clips.Length+" wards="+vfx);
+            Debug.Log((centaur?"CF_CENTAUR_HD_READY ":"CF_PANDAREN_HD_READY ")+id+" clips="+clips.Length+" wards="+vfx);
         }catch{
             UnityEngine.Object.Destroy(root);
             foreach(var material in materials)UnityEngine.Object.Destroy(material);
@@ -162,12 +180,12 @@ internal static class PandarenArt {
     }
 
     internal static void Release() {
-        if(loading==null||!loading.IsCompleted)return;
+        if((loading==null&&centaurLoading==null)||loading?.IsCompleted==false||centaurLoading?.IsCompleted==false)return;
         if(library)UnityEngine.Object.Destroy(library);
         foreach(var mat in ownedMaterials)UnityEngine.Object.Destroy(mat);
         foreach(var importer in imports)importer.Dispose();
         ownedMaterials.Clear();imports.Clear();models.Clear();
-        library=null;loading=null;
+        library=null;loading=null;centaurLoading=null;
     }
 }
 }

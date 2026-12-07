@@ -58,11 +58,11 @@ Shader "CastleFight/PandarenSurface" {
     half3 orm=lerp(half3(1,1,1),tex2D(_ORMMap,i.uv).rgb,_HasORM);
     half jade=i.mask*_Jade;
     half luminance=dot(source.rgb,half3(.2126,.7152,.0722));
-    half3 polished=lerp(half3(.009,.038,.024),half3(.29,.60,.38),saturate(luminance*1.27));
+    half3 polished=lerp(half3(.035,.105,.067),half3(.38,.73,.50),saturate(sqrt(luminance)*1.17));
     half3 albedo=lerp(source.rgb,polished,jade*.62);
     half3 specular;
     half nonmetal;
-    half3 diffuse=DiffuseAndSpecularFromMetallic(albedo,saturate(orm.b*_Metal+jade*.25),specular,nonmetal);
+    half3 diffuse=DiffuseAndSpecularFromMetallic(albedo,saturate(orm.b*_Metal*(1-jade*.32)+jade*.10),specular,nonmetal);
     UnityLight light;
     light.color=_LightColor0.rgb;
     light.dir=normalize(UnityWorldSpaceLightDir(i.world));
@@ -77,7 +77,9 @@ Shader "CastleFight/PandarenSurface" {
     half3 color=UNITY_BRDF_PBS(diffuse,specular,nonmetal,smoothness,n,view,light,indirect).rgb;
     half3 emit=tex2D(_EmissionMap,i.uv).rgb;
     half runes=saturate((dot(emit,half3(.21,.72,.07))-.045)*3.3);
-    color+=albedo*.18*orm.r+emit*_EmissionTint.rgb+grazing*grazing*jade*half3(.018,.32,.11);
+    // The RTS camera often sees the shadowed top of the face and shield together.
+    color=lerp(color,max(color,albedo),.55+.19*jade);
+    color+=albedo*.18*orm.r+emit*_EmissionTint.rgb+grazing*grazing*jade*half3(.018,.27,.095);
     color+=runes*_Runes*(.47+.39*sin(_Time.y*2.69))*half3(.035,1,.25);
     return half4(color,source.a);
    }
