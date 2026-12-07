@@ -245,6 +245,7 @@ public sealed partial class PcGame {
         RenderRosterProjectiles(fx,camera,time,alpha);
         RenderPrimarchEffects(fx,camera);
         RenderRandomiusMagic(fx,camera,alpha);
+        RenderWeaverSilk(fx,camera);
         fx.End();
     }
 

@@ -28,6 +28,7 @@ public sealed partial class PcGame {
     IEnumerator PrepareMobileRace(int race){
         if(!MobileContent.Active)yield break;
         yield return MobileContent.Current.EnsureRace(race);
+        if(PandarenArt.Needed(race))yield return PandarenArt.Prepare();
         if(race==BlackHand.Race)yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
         if(race==0||race==BlackHand.Race)yield break;
         if(race==PepeContent.Race)AssignPack(race,PepeContent.Load<PcRacePack>(PepeContent.Pack));

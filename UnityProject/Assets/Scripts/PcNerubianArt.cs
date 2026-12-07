@@ -7,6 +7,9 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
     const string NerubArtFolder="NerubianRemake";
+    const int NerubRace=13;
+    const string NerubWeaverRaw="hUAv";
+    internal const string NerubWeaverAppearance="nerubian-weaver";
     readonly Dictionary<string,(GameObject template,GltfImport importer,Material[] materials)> nerubModels=
         new Dictionary<string,(GameObject,GltfImport,Material[])>();
     readonly Dictionary<string,Texture2D> nerubIcons=new Dictionary<string,Texture2D>();
@@ -21,22 +24,33 @@ public sealed partial class PcGame {
     }
     IEnumerator PrepareNerubArt(int generation){
         foreach(var (file,raw,height,spell) in new[]{
+            ("Weaver",NerubWeaverRaw,1.86f,false),
             ("Devourer",HumanMatch.NerubDevourUnit,4.85f,true),
             ("Stinger","nN0B",3.6f,true),
             ("Spreader",HumanMatch.NerubSiegeUnit,3.59f,false)}){
             if(nerubModels.ContainsKey(file))continue;
             var data=ReadNerubArt(file,".glb");
             if(data==null)continue;
-            var job=ImportRitualActor(data,raw,file,1,height,0,spell,mipmaps:true);
+            bool weaver=raw==NerubWeaverRaw;
+            var job=ImportRitualActor(data,raw,file,weaver ? .36f : 1,height,0,spell,
+                mipmaps:true,singleAnimationRoot:weaver);
             while(!job.IsCompleted)yield return null;
             if(job.IsFaulted){Debug.LogWarning("CF_NERUB_MODEL "+file+" "+job.Exception.GetBaseException().Message);continue;}
             var art=job.Result;
             if(generation!=versusSerial||nerubModels.ContainsKey(file)){
                 ReleaseRitualArt(art.Item1,art.Item2,art.Item3);
                 if(generation!=versusSerial)yield break;
-            }else nerubModels[file]=art;
+            }else{
+                if(weaver){
+                    var model=art.Item1.GetComponent<PcModel>();
+                    model.appearanceKey=NerubWeaverAppearance;
+                    model.reforged=true;
+                }
+                nerubModels[file]=art;
+            }
         }
     }
+    GameObject NerubWeaver()=>nerubModels.TryGetValue("Weaver",out var art)?art.template:null;
     GameObject NerubModel(string producer){
         string name=producer switch{
             HumanMatch.NerubDevourBuilding=>"Devourer",

@@ -267,6 +267,7 @@ public sealed partial class PcGame {
         }else{
             yield return PrepareDesktopMatch(a,b,generation);
             foreach(int race in races.Skip(2).Distinct())if(race!=a&&race!=b){
+                if(PandarenArt.Needed(race))yield return PandarenArt.Prepare();
                 if(race==BlackHand.Race)yield return BlackHandArt.Open(HdModels.Asset<Shader>("reforged-shader"));
                 LoadDesktopRace(race);
             }

@@ -78,7 +78,7 @@ public sealed partial class PcGame {
         Debug.Log("CF_GREAT_QUACK_READY clips="+template.GetComponent<PcModel>().clips.Length);
     }
 
-    async Task<(GameObject,GltfImport,Material[])> ImportRitualActor(byte[] bytes,string raw,string title,
+    internal static async Task<(GameObject,GltfImport,Material[])> ImportRitualActor(byte[] bytes,string raw,string title,
         float scale,float height,float yaw,bool spellPose,bool mipmaps=false,bool staticPose=false,bool singleAnimationRoot=false){
         var importer=new GltfImport();
         var materials=new List<Material>();

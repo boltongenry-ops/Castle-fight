@@ -17,9 +17,12 @@ internal static class BlackHandArt {
     static readonly string[] legionNames={"Infantry","Captain","Captain","Archer","Archer","Knight","Knight",null,null,"Cleric","Cleric","Golem","Venom","Fire","Curse"};
     static readonly List<GltfImport> imports=new List<GltfImport>();
     static GameObject library;
+    static GameObject ashWorker;
+    internal const string WorkerAppearance="ash-clan-worker";
     internal static bool Ready {get;private set;}
     internal static bool LegionReady {get;private set;}
     internal static string LegionName(int row)=>row>=0&&row<legionNames.Length?legionNames[row]:null;
+    internal static bool EliteRole(int role)=>role is 2 or 4 or 6 or 10;
     public static GameObject Fighter(int row,int team,bool legion=false)=>row>=0&&row<fighters.GetLength(0)?(legion?legionFighters:fighters)[row,team]:null;
     public static IEnumerator Open(Shader hdShader) {
         if(library){while(!Ready)yield return null;yield break;}
@@ -27,6 +30,23 @@ internal static class BlackHandArt {
         library.SetActive(false);
         UnityEngine.Object.DontDestroyOnLoad(library);
         var legionShader=hdShader?hdShader:Shader.Find("CastleFight/NativeUnit");
+        if(ReadAsset("AshWorker") is byte[] worker){
+            var job=PcGame.ImportRitualActor(worker,"h00C","Ashen Seal Worker",1.06f,1.88f,0,
+                false,mipmaps:true,singleAnimationRoot:true);
+            while(!job.IsCompleted)yield return null;
+            if(job.IsFaulted)Debug.LogWarning("CF_ASH_WORKER "+job.Exception.GetBaseException().Message);
+            else{
+                var actor=job.Result;
+                ashWorker=actor.Item1;
+                var holder=ashWorker.transform.parent.gameObject;
+                ashWorker.transform.SetParent(library.transform,false);
+                UnityEngine.Object.Destroy(holder);
+                var view=ashWorker.GetComponent<PcModel>();
+                view.appearanceKey=WorkerAppearance;
+                view.reforged=true;
+                imports.Add(actor.Item2);
+            }
+        }
         for(int row=0;row<names.Length;row++){
             byte[] data=ReadAsset(names[row]);
             if(data==null)continue;
@@ -54,6 +74,9 @@ internal static class BlackHandArt {
     static async Task ImportLegion(string name,byte[] data,int[] roles,Shader shader) {
         var json=JObject.Parse(System.Text.Encoding.UTF8.GetString(data,20,BitConverter.ToInt32(data,12)));
         var profile=json["extras"]["legionAppearance"];
+        var elitePalette=json["extras"]["elitePalette"] as JObject;
+        var eliteGlow=json["extras"]["eliteGlow"] as JObject;
+        bool ashFinish=(bool?)json["extras"]["ashFinish"]==true;
         string key="yalorol-"+name+"_ref";
         var importer=new GltfImport();
         if(!await importer.LoadGltfBinary(data,importSettings:new ImportSettings{AnimationMethod=AnimationMethod.Legacy,GenerateMipMaps=true})){
@@ -68,26 +91,33 @@ internal static class BlackHandArt {
         NativeAppearance.AddOptionalProfiles(new JObject{[key]=profile.DeepClone()}.ToString());
         Texture2D Texture(JToken token)=>token==null?null:importer.GetTexture(token is JObject?(int)token["index"]:(int)token);
         for(int team=0;team<2;team++){
-            var materials=primitives.Select(p=>{
-                var src=json["materials"][(int)p["material"]];var pbr=src["pbrMetallicRoughness"];
-                var mat=new Material(shader){name=name,mainTexture=Texture(pbr?["baseColorTexture"])};
+            Material[] MakeMaterials(bool elite)=>primitives.Select(p=>{
+                int slot=(int)p["material"];
+                var src=json["materials"][slot];var pbr=src["pbrMetallicRoughness"];
+                var albedo=elite?elitePalette?[slot.ToString()]:null;
+                var mat=new Material(shader){name=name,mainTexture=Texture(albedo??pbr?["baseColorTexture"])};
                 var normal=Texture(src["normalTexture"]);if(normal&&mat.HasProperty("_NormalMap")){mat.SetTexture("_NormalMap",normal);mat.SetFloat("_HasNormal",1);}
                 var orm=Texture(pbr?["metallicRoughnessTexture"]);if(orm&&mat.HasProperty("_ORMMap")){mat.SetTexture("_ORMMap",orm);mat.SetFloat("_HasORM",1);}
-                var glow=Texture(src["emissiveTexture"]);if(glow&&mat.HasProperty("_EmissionMap"))mat.SetTexture("_EmissionMap",glow);
+                var emission=elite?eliteGlow?[slot.ToString()]:null;
+                var glow=Texture(emission??src["emissiveTexture"]);if(glow&&mat.HasProperty("_EmissionMap"))mat.SetTexture("_EmissionMap",glow);
                 var mask=Texture(src["extras"]?["teamColorMask"]);if(mask&&mat.HasProperty("_TeamMask"))mat.SetTexture("_TeamMask",mask);
+                if(ashFinish&&mat.HasProperty("_Unlit"))mat.SetFloat("_Unlit",elite?.57f:.42f);
                 mat.SetColor("_TeamColor",team==0?new Color(.14f,.38f,.94f):new Color(.86f,.10f,.07f));
                 mat.SetFloat("_Cutoff",(float?)src["alphaCutoff"]??.001f);
                 mat.renderQueue=2450;
                 return mat;
             }).ToArray();
+            var materials=roles.Any(role=>!EliteRole(role))?MakeMaterials(false):null;
+            var eliteMaterials=roles.Any(EliteRole)?MakeMaterials(true):null;
             foreach(int role in roles){
                 var root=new GameObject("Yalorol "+name+" "+role+" "+team);
                 root.transform.SetParent(library.transform,false);
                 var model=new GameObject("Model");model.transform.SetParent(root.transform,false);
                 if(!await importer.InstantiateMainSceneAsync(model.transform))throw new InvalidDataException("mesh");
                 var skin=model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();
-                if(skin.sharedMesh.subMeshCount!=materials.Length)throw new InvalidDataException("Surface count mismatch");
-                skin.sharedMaterials=materials;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                var paints=EliteRole(role)?eliteMaterials:materials;
+                if(skin.sharedMesh.subMeshCount!=paints.Length)throw new InvalidDataException("Surface count mismatch");
+                skin.sharedMaterials=paints;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 if(role>=11){
                     model.transform.localScale=Vector3.one*(role==11?.63f:name=="Golem"?.79f:.49f);
                     if(role>=12){
@@ -101,6 +131,11 @@ internal static class BlackHandArt {
                 var view=root.AddComponent<PcModel>();
                 view.raw="bU"+role.ToString("00");view.appearanceKey=key;view.reforged=true;
                 view.animatedRoot=model;view.clips=clips;
+                if(ashFinish&&role<11){
+                    var flame=EliteRole(role)?BlackHandUi.EliteFlame():null;
+                    AshWeaponFire.Mount(model,name,role,flame?flame:BlackHandUi.WeaponFlame(),flame!=null);
+                    if(role==2)AshWeaponFire.MountVisor(model,BlackHandUi.MarshalVisor());
+                }
                 legionFighters[role,team]=root;
             }
         }
@@ -109,6 +144,7 @@ internal static class BlackHandArt {
     static GameObject builderLibrary;
     static readonly GameObject[] builders=new GameObject[2];
     internal static GameObject Builder(GameObject human,int team) {
+        if(ashWorker)return ashWorker;
         if(builders[team])return builders[team];
         var texture=BlackHandUi.BuilderSkin();
         if(!human||!texture)return human;
@@ -142,7 +178,10 @@ internal static class BlackHandArt {
             return bytes;
         }
         if(Application.isMobilePlatform)return null;
-        string path=MobileContent.Media("Frontend/BlackHand/"+key+".bytes");
+        string relative="Frontend/BlackHand/"+key+".bytes";
+        string installed=Path.Combine(Application.streamingAssetsPath,relative);
+        string path=key.StartsWith("Legion/",StringComparison.Ordinal)&&File.Exists(installed)
+            ?installed:MobileContent.Media(relative);
         return File.Exists(path)?File.ReadAllBytes(path):null;
     }
     internal static Shader SurfaceShader() {

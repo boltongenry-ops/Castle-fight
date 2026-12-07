@@ -8,8 +8,11 @@ internal static class BlackHandUi {
     static Texture2D[] skills, fighters;
 
     public static Texture2D JudgmentSigil()=>Texture("JudgmentSigil");
-    public static Texture2D BuilderIcon()=>Texture("BuilderIcon");
+    public static Texture2D BuilderIcon()=>Texture("AshWorkerIcon")??Texture("BuilderIcon");
     public static Texture2D BuilderSkin()=>Texture("BuilderSkin");
+    internal static Texture2D WeaponFlame()=>Texture("Legion/WeaponFlame");
+    internal static Texture2D EliteFlame()=>Texture("Legion/EliteFlame");
+    internal static Texture2D MarshalVisor()=>Texture("Legion/MarshalVisor");
     public static Texture2D Emblem()=>Texture("Emblem");
     public static Texture2D Versus()=>Texture("Versus");
     public static Texture2D Aspect(int index)=>Texture(index==0?"AspectIron":"AspectSiege");

@@ -452,6 +452,14 @@ public sealed partial class PcGame {
                     _=>new Vector3(0,span*.03f,distance)
                 };
                 if(portraitModel.raw=="hmtm")point-=Vector3.up*span*.42f;
+                if(portraitModel.appearanceKey==NerubWeaverAppearance){
+                    point-=Vector3.up*.11f;
+                    offset=new Vector3(distance*.23f,span*.19f,distance*.94f);
+                }
+                if(portraitModel.appearanceKey==BlackHandArt.WorkerAppearance){
+                    point-=Vector3.up*.045f;
+                    offset=new Vector3(.12f,.04f,1.05f);
+                }
                 portraitCamera.transform.position=point+offset;portraitCamera.transform.LookAt(point);
                 Debug.Log("CF_REFORGED_PORTRAIT raw="+portraitModel.raw+" head="+face.center+" size="+face.size+" camera="+portraitCamera.transform.position);
             }

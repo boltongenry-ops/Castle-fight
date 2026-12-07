@@ -8,6 +8,7 @@ public sealed class PcModel : MonoBehaviour {
     internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
+    internal bool TerminalPose=>pose!=null&&pose.StartsWith("Death",StringComparison.Ordinal);
     AnimationState rosterSpell;
     public bool SetEffectTint(Color? tint){
         if(!appearance)return false;
@@ -58,7 +59,8 @@ public sealed class PcModel : MonoBehaviour {
     void Awake() {
         if(raw==HumanMatch.NerubSiegeUnit&&animatedRoot)
             AcidMuzzle=animatedRoot.transform.Find("Siege Crawler rig/Hull/AcidMuzzle");
-        float rosterScale=RosterScale(raw);
+        float rosterScale=appearanceKey!=null&&appearanceKey.StartsWith("yalorol-",StringComparison.Ordinal)?
+            raw switch {"bU06"=>1.46f,"bU10"=>1.46f,_=>RosterScale(raw)}:RosterScale(raw);
         if(rosterScale!=1f){transform.localScale*=rosterScale;godotHeight*=rosterScale;}
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;
         foreach(var animator in GetComponentsInChildren<Animator>())animator.enabled=false;
@@ -66,7 +68,11 @@ public sealed class PcModel : MonoBehaviour {
         foreach(var clip in clips)player.AddClip(clip,clip.name);
         player.cullingType=reforged?AnimationCullingType.BasedOnRenderers:AnimationCullingType.AlwaysAnimate;
         if(reforged)foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())skin.updateWhenOffscreen=false;
-        if(appearanceKey!="pepe"&&appearanceKey!="blackhand"){appearance=animatedRoot.AddComponent<NativeAppearance>();appearance.Configure(string.IsNullOrEmpty(appearanceKey)?raw:appearanceKey,player);}
+        if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&appearanceKey!=PandarenArt.Appearance&&
+            appearanceKey!=PcGame.NerubWeaverAppearance&&appearanceKey!=BlackHandArt.WorkerAppearance){
+            appearance=animatedRoot.AddComponent<NativeAppearance>();
+            appearance.Configure(string.IsNullOrEmpty(appearanceKey)?raw:appearanceKey,player);
+        }
         if(!reforged&&ClassicWispBody040.IsWisp(raw))gameObject.AddComponent<ClassicWispBody040>();
         if(raw=="h01O"&&!reforged)PrepareSoulTower();
         Play("Stand");

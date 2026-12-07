@@ -11,12 +11,14 @@ using UnityEngine.Networking;
 namespace CastleFight {
 internal static class DesktopRefreshAssets {
     const string Manifest = "Frontend/Refresh053.json";
-    static string root;
+    static string root,baseRoot;
 
     internal static string PathFor(string relative,string installed) {
-        if(root==null||!relative.StartsWith("Frontend/",StringComparison.Ordinal))return installed;
-        string cached=Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar));
-        return File.Exists(cached)?cached:installed;
+        if(!relative.StartsWith("Frontend/",StringComparison.Ordinal))return installed;
+        string path=relative.Replace('/',Path.DirectorySeparatorChar);
+        if(root!=null){string cached=Path.Combine(root,path);if(File.Exists(cached))return cached;}
+        if(baseRoot!=null){string cached=Path.Combine(baseRoot,path);if(File.Exists(cached))return cached;}
+        return installed;
     }
 
     internal static IEnumerator Open(Action<float> progress) {
@@ -24,12 +26,18 @@ internal static class DesktopRefreshAssets {
         string manifest=Path.Combine(Application.streamingAssetsPath,Manifest);
         if(!File.Exists(manifest))yield break;
         JObject config=JObject.Parse(File.ReadAllText(manifest));
+        if(config["base"] is JObject baseline)
+            yield return OpenPack(baseline,value=>progress(value*.8f),path=>baseRoot=path);
+        yield return OpenPack(config,value=>progress(config["base"]!=null?.8f+value*.2f:value),path=>root=path);
+    }
+
+    static IEnumerator OpenPack(JObject config,Action<float> progress,Action<string> ready) {
         string digest=(string)config["sha256"];
         long length=(long)config["size"];
         string url=(string)config["url"];
         string folder=Path.GetFullPath(Path.Combine(Application.persistentDataPath,"VisualPacks",digest));
         string stamp=Path.Combine(folder,"verified");
-        if(File.Exists(stamp)&&File.ReadAllText(stamp)==digest){root=folder;yield break;}
+        if(File.Exists(stamp)&&File.ReadAllText(stamp)==digest){ready(folder);progress(1);yield break;}
         Directory.CreateDirectory(folder);
         string zip=Path.Combine(folder,"art.zip");
         using(var request=UnityWebRequest.Get(url)){
@@ -42,7 +50,7 @@ internal static class DesktopRefreshAssets {
         var staging=Task.Run(()=>Unpack(zip,folder,digest,length));
         while(!staging.IsCompleted){progress(.94f);yield return null;}
         if(staging.IsFaulted){Debug.LogWarning("Castle Fight visuals: "+staging.Exception.GetBaseException().Message);yield break;}
-        root=folder;
+        ready(folder);
         progress(1);
         Debug.Log("CF_DESKTOP_VISUALS_READY "+digest);
     }

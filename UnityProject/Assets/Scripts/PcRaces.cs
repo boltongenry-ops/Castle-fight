@@ -23,10 +23,12 @@ public sealed partial class PcGame {
     }
     void PrepareRaceIndices(){for(int race=0;race<raceIndices.Length;race++){raceIndices[race].Clear();if(!RaceStaged(race)||race!=0&&race!=BlackHand.Race&&!Pack(race)&&!MobileContent.Active)continue;var j=JObject.Parse(RaceCatalog(race));int i=0;foreach(var line in (JArray)j["lines"])raceIndices[race][(string)line["building"]]=i++;}}
     GameObject RaceModel(int team,int kind,bool building){if(!building&&match.Lines[kind].building==HumanMatch.EluneQueenLine)return CatalogModel(10,HumanMatch.SideOf(team),raceIndices[10]["h03E"],"h03E",false);if(!building&&match.Lines[kind].unit is HumanMatch.YurneroRaw or HumanMatch.HydraRaw)return ExpertBossModel(team,match.Lines[kind].unit);if(!building&&match.Lines[kind].unit==HumanMatch.WinterQueenRaw)return WinterRoyalModel(team);if(!building&&greatQuackTemplate&&match.Lines[kind].unit=="pU13")return greatQuackTemplate;int race=BattleOwnerRace(team);string key=match.Lines[kind].building;if(!raceIndices[race].ContainsKey(key)){int other=team==0?matchBotRace:matchRace;if(raceIndices[other].ContainsKey(key))race=other;}return raceIndices[race].TryGetValue(key,out int index)?CatalogModel(race,HumanMatch.SideOf(team),index,key,building):null;}
-    GameObject RaceBuilder(int owner){int race=BattleOwnerRace(owner),team=HumanMatch.SideOf(owner);var outfit=WardrobeBuilder(race,owner);if(outfit)return outfit;if(race==BlackHand.Race)return BlackHandArt.Builder(builderModels[team],team);var pack=Pack(race);return OptionalModel(pack?pack.builders[team]:builderModels[team],team);}
+    GameObject RaceBuilder(int owner){int race=BattleOwnerRace(owner),team=HumanMatch.SideOf(owner);var outfit=WardrobeBuilder(race,owner);if(outfit)return outfit;if(race==BlackHand.Race)return BlackHandArt.Builder(builderModels[team],team);if(race==NerubRace&&NerubWeaver() is GameObject weaver&&weaver)return weaver;var pack=Pack(race);return OptionalModel(pack?pack.builders[team]:builderModels[team],team);}
     GameObject OptionalModel(GameObject classic,int team){
-        if(!classic||!HdModels.Active)return classic;
+        if(!classic)return classic;
         var source=classic.GetComponent<PcModel>();
+        if(source&&PandarenArt.Model(source.raw) is GameObject panda&&panda)return panda;
+        if(!HdModels.Active)return classic;
         // The published elder druid asset contains only the cloak. Both ranks
         // can safely share the complete HD druid rig and animation set.
         string raw=source&&source.raw=="e00J"?"e007":source?source.raw:null;
@@ -44,6 +46,8 @@ public sealed partial class PcGame {
             var outfit=OutfitTexture(suite.Key+"-portrait-icon",false);
             if(outfit)return outfit;
         }
+        if(index==0&&matchRace==NerubRace&&NerubWeaver()&&NerubIcon("Portrait-Weaver") is Texture2D weaver&&weaver)
+            return weaver;
         if(index==0 && matchRace==BlackHand.Race && BlackHandUi.BuilderIcon())return BlackHandUi.BuilderIcon();
         var pack=Pack(matchRace);
         var original=pack&&index==0?pack.builderIcon:pack&&index==6?pack.buildIcon:commandIcons[index];

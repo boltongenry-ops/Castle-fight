@@ -60,18 +60,28 @@ public sealed partial class PcGame {
         return true;
     }
 
-    bool TryBuilderWorkTarget(HumanMatch.Builder worker,out Vector3 target) {
+    bool TryBuilderWorkTarget(HumanMatch.Builder worker,out Vector3 target) =>
+        TryBuilderWorkTarget(worker,out target,out _,out _);
+
+    bool TryBuilderWorkTarget(HumanMatch.Builder worker,out Vector3 target,out Vector2 point,out PcModel subject) {
         target=default;
+        point=default;
+        subject=null;
         if(worker.pose!="Stand Work")return false;
         if(worker.repairing){
             if(worker.repairUnit>0){
                 var unit=match.Units.Find(u=>u.id==worker.repairUnit&&u.hp>0);
                 if(unit==null)return false;
-                target=units.TryGetValue(unit.id,out var model)&&model?model.transform.position+Vector3.up*model.godotHeight*.42f:World(unit.position)+Vector3.up*.85f;
+                point=unit.position;
+                units.TryGetValue(unit.id,out subject);
+                target=subject?subject.transform.position+Vector3.up*subject.godotHeight*.42f:World(point)+Vector3.up*.85f;
                 return true;
             }
             if(worker.repairBuilding<=0){
-                target=World(match.BattleCastlePosition(0))+Vector3.up*1.9f;
+                int side=HumanMatch.SideOf(worker.team);
+                point=match.BattleCastlePosition(side);
+                subject=castleViews[side];
+                target=World(point)+Vector3.up*1.9f;
                 return true;
             }
         }
@@ -80,7 +90,7 @@ public sealed partial class PcGame {
         HumanMatch.Hut hut=null;
         foreach(var candidate in match.Huts){
             if(worker.repairing){
-                if(candidate.id==worker.repairBuilding){hut=candidate;break;}
+                if(candidate.id==worker.repairBuilding&&candidate.hp>0){hut=candidate;break;}
                 continue;
             }
             if(candidate.team!=worker.team||candidate.paid||!candidate.started||constructionJob>0&&candidate.id!=constructionJob)continue;
@@ -88,7 +98,9 @@ public sealed partial class PcGame {
             if(distance<nearest){nearest=distance;hut=candidate;}
         }
         if(hut==null)return false;
-        target=World(hut.position)+Vector3.up*(worker.repairing?1.23f:.72f);
+        point=hut.position;
+        huts.TryGetValue(hut.id,out subject);
+        target=World(point)+Vector3.up*(worker.repairing?1.23f:.72f);
         return true;
     }
 
