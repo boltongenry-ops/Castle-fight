@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -11,13 +12,15 @@ using UnityEngine.Networking;
 namespace CastleFight {
 internal static class DesktopRefreshAssets {
     const string Manifest = "Frontend/Refresh053.json";
-    static string root,baseRoot;
+    static readonly List<string> roots=new List<string>();
 
     internal static string PathFor(string relative,string installed) {
         if(!relative.StartsWith("Frontend/",StringComparison.Ordinal))return installed;
         string path=relative.Replace('/',Path.DirectorySeparatorChar);
-        if(root!=null){string cached=Path.Combine(root,path);if(File.Exists(cached))return cached;}
-        if(baseRoot!=null){string cached=Path.Combine(baseRoot,path);if(File.Exists(cached))return cached;}
+        foreach(string root in roots) {
+            string cached=Path.Combine(root,path);
+            if(File.Exists(cached))return cached;
+        }
         return installed;
     }
 
@@ -25,10 +28,14 @@ internal static class DesktopRefreshAssets {
         if(Application.isMobilePlatform)yield break;
         string manifest=Path.Combine(Application.streamingAssetsPath,Manifest);
         if(!File.Exists(manifest))yield break;
-        JObject config=JObject.Parse(File.ReadAllText(manifest));
-        if(config["base"] is JObject baseline)
-            yield return OpenPack(baseline,value=>progress(value*.8f),path=>baseRoot=path);
-        yield return OpenPack(config,value=>progress(config["base"]!=null?.8f+value*.2f:value),path=>root=path);
+        roots.Clear();
+        var packs=new List<JObject>();
+        for(var config=JObject.Parse(File.ReadAllText(manifest));config!=null;config=config["base"] as JObject)
+            packs.Add(config);
+        for(int index=packs.Count-1;index>=0;index--){
+            float completed=packs.Count-1-index;
+            yield return OpenPack(packs[index],value=>progress((completed+value)/packs.Count),path=>roots.Insert(0,path));
+        }
     }
 
     static IEnumerator OpenPack(JObject config,Action<float> progress,Action<string> ready) {

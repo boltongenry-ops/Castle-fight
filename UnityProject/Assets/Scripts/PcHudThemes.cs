@@ -18,9 +18,9 @@ public sealed partial class PcGame {
 
     sealed class HudTheme {
         public static readonly string[] Keys={"original","royal","forge","moon","field","command-desk"};
-        public static readonly string[] Names={"Оригинальный","Королевский бастион","Чёрная кузня","Лунный дозор","Полевой штаб","Штабной"};
+        public static readonly string[] Names={"По расе","Королевский бастион","Чёрная кузня","Лунный дозор","Полевой штаб","Штабной"};
         public static readonly string[] Descriptions={
-            "Знакомые рамки с листвой, камнем и деревом.",
+            "Рамки выбранной расы с классическим расположением панелей.",
             "Синяя сталь, золотая окантовка и гранёные углы.",
             "Тёмный металл, медные кромки и заклёпки.",
             "Серебристые рамки, мягкое свечение и круглая миникарта.",
@@ -224,7 +224,8 @@ public sealed partial class PcGame {
         AtlasTile(previewRect,false,false);
         if(minimapTexture)Source(minimapTexture,new Rect(0,52,256,153),previewRect);
         if(chosenTheme==null){
-            for(int i=0;i<3;i++)Source(hudTiles[i],new Rect(0,176,hudTiles[i].width,336),new Rect(662+i*100,385,100,63));
+            var frames=HudFrames;
+            for(int i=0;i<3;i++)Source(frames[i],new Rect(0,176,frames[i].width,336),new Rect(662+i*100,385,100,63));
         }else{
             var map=new Rect(668,378,69,62);
             if(DraftTheme==3)chosenTheme.DrawRadar(new Rect(671,373,69,69));else chosenTheme.DrawDock(map);

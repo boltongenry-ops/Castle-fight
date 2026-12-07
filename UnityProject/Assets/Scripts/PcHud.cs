@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 namespace CastleFight {
@@ -7,6 +8,64 @@ public sealed partial class PcGame {
     Vector2 HudPointer=>testing&&testHudPointer.HasValue?testHudPointer.Value:Event.current.mousePosition;
     bool minimapTerrain=true,minimapTeamColors=true;
     Camera portraitCamera;RenderTexture portraitTexture;PcModel portraitModel;GameObject portraitStage;
+    readonly Texture2D[] raceHudFrames = new Texture2D[4];
+    readonly bool[] raceHudResources = new bool[4];
+    int hudRace = -1;
+    bool raceHudReady;
+
+    Texture2D[] HudFrames {
+        get {
+            int race = match != null ? matchRace : raceChoice;
+            if(hudRace != race)
+                LoadRaceHud(race);
+            return raceHudReady ? raceHudFrames : hudTiles;
+        }
+    }
+
+    void LoadRaceHud(int race) {
+        ReleaseRaceHud();
+        hudRace = race;
+        for(int index = 0; index < raceHudFrames.Length; index++) {
+            string name = $"RaceHud/{race:D2}/Frame{index + 1}";
+            var texture = Resources.Load<Texture2D>(name);
+            raceHudResources[index] = texture;
+            if(!texture && !Application.isMobilePlatform)
+                texture = LoadDesktopHudFrame(name);
+            raceHudFrames[index] = texture;
+            if(!texture || texture.height != 512 || texture.width != (index == 3 ? 64 : 512)) {
+                ReleaseRaceHud();
+                return;
+            }
+        }
+        raceHudReady = true;
+    }
+
+    Texture2D LoadDesktopHudFrame(string name) {
+        string relative = "Frontend/" + name + ".png";
+        string file = DesktopRefreshAssets.PathFor(relative, Path.Combine(Application.streamingAssetsPath, relative));
+        if(!File.Exists(file))return null;
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) {
+            name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+        };
+        try {
+            if(texture.LoadImage(File.ReadAllBytes(file), true))return texture;
+        } catch(IOException exception) {
+            Debug.LogWarning(exception.Message);
+        }
+        Destroy(texture);
+        return null;
+    }
+
+    void ReleaseRaceHud() {
+        for(int index = 0; index < raceHudFrames.Length; index++) {
+            var frame = raceHudFrames[index];
+            if(!frame)continue;
+            if(raceHudResources[index])Resources.UnloadAsset(frame);
+            else Destroy(frame);
+            raceHudFrames[index] = null;
+        }
+        raceHudReady = false;
+    }
     void InitHud() {
         if(hudText!=null)return;
         hudText=new GUIStyle(label){fontSize=15,padding=new RectOffset(0,0,0,0),alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip,normal={textColor=new Color(.94f,.88f,.69f)}};
@@ -30,8 +89,9 @@ public sealed partial class PcGame {
     void StoneFrame(Rect r) {
         if(BattleTheme is HudTheme theme){theme.DrawFrame(r);return;}
         GUI.DrawTexture(r,panel);
-        if(hudTiles==null||hudTiles.Length==0||!hudTiles[0])return;
-        var texture=hudTiles[0];float b=10;
+        var frames=HudFrames;
+        if(frames==null||frames.Length==0||!frames[0])return;
+        var texture=frames[0];float b=10;
         Source(texture,new Rect(0,204,18,18),new Rect(r.x,r.y,b,b));Source(texture,new Rect(286,204,18,18),new Rect(r.xMax-b,r.y,b,b));
         Source(texture,new Rect(0,494,18,18),new Rect(r.x,r.yMax-b,b,b));Source(texture,new Rect(286,494,18,18),new Rect(r.xMax-b,r.yMax-b,b,b));
         Source(texture,new Rect(18,204,268,12),new Rect(r.x+b,r.y,r.width-2*b,b));Source(texture,new Rect(18,500,268,12),new Rect(r.x+b,r.yMax-b,r.width-2*b,b));
@@ -77,13 +137,14 @@ public sealed partial class PcGame {
         else{
         Fill(new Rect(0,0,1280,28),new Color(.025f,.035f,.018f,.98f));
         Fill(new Rect(0,558,1280,162),Color.black);
+        var frames=HudFrames;
         for(int i=0;i<4;i++) {
             float width=i==3?51.2f:409.6f;
-            Source(hudTiles[i],new Rect(0,176,hudTiles[i].width,336),new Rect(i*409.6f,520,width,200));
-            Source(hudTiles[i],new Rect(0,0,hudTiles[i].width,48),new Rect(i*409.6f,0,width,28));
+            Source(frames[i],new Rect(0,176,frames[i].width,336),new Rect(i*409.6f,520,width,200));
+            Source(frames[i],new Rect(0,0,frames[i].width,48),new Rect(i*409.6f,0,width,28));
         }
         DrawBattleClock(ClassicClockDisc);
-        Source(hudTiles[1],new Rect(170,0,180,110),new Rect(546,0,144,66));
+        Source(frames[1],new Rect(170,0,180,110),new Rect(546,0,144,66));
         if(atmosphere.Active)DrawClassicClockTicks(atmosphere.Current.hour);
         }
         var topButton=theme?.Top(button)??new GUIStyle(button){fontSize=Application.isMobilePlatform?15:13,alignment=TextAnchor.MiddleCenter,padding=new RectOffset(3,3,0,0)};float topHeight=Application.isMobilePlatform?40:24;
@@ -521,6 +582,6 @@ public sealed partial class PcGame {
         ClassicWispBody040.FacePortrait(portraitModel,portraitCamera);
         portraitCamera.Render();
     }
-    void DestroyHud(){HudTheme.Dispose();if(mythicCrown)Destroy(mythicCrown);if(portraitStage)Destroy(portraitStage);if(portraitTexture){portraitTexture.Release();Destroy(portraitTexture);}}
+    void DestroyHud(){HudTheme.Dispose();ReleaseRaceHud();if(mythicCrown)Destroy(mythicCrown);if(portraitStage)Destroy(portraitStage);if(portraitTexture){portraitTexture.Release();Destroy(portraitTexture);}}
 }
 }
