@@ -26,6 +26,18 @@ public sealed partial class PcGame {
     const int ClockDiscSize=64;
     const int ClockSubpixels=8;
     static readonly Rect ClassicClockDisc=new Rect(618,12,44,32);
+    // Faction frames have a circular opening at (800,44) in the 1600px atlas.
+    // The panorama overlaps the inside lip so filtering cannot expose the world.
+    static readonly Rect FactionClockDisc=new Rect(617.6f,12.8f,44.8f,44.8f);
+    static readonly Vector2[] FactionClockTicks=BuildFactionClockTicks();
+    static Vector2[] BuildFactionClockTicks(){
+        var sockets=new Vector2[8];
+        for(int i=0;i<sockets.Length;i++){
+            float angle=i*Mathf.PI/4;
+            sockets[i]=FactionClockDisc.center+new Vector2(Mathf.Sin(angle),-Mathf.Cos(angle))*28f;
+        }
+        return sockets;
+    }
     // Positions of the eight insets in the classic Night Elf console bezel.
     static readonly Vector2[] ClassicClockTicks={
         new Vector2(641,6),new Vector2(662,12),new Vector2(669,28),new Vector2(662,42),
@@ -64,10 +76,11 @@ public sealed partial class PcGame {
         var saved=GUI.color;
         var tint=hour>=6&&hour<18?new Color(1,.81f,.31f):new Color(.47f,.74f,1);
         for(int i=0;i<ClassicClockTicks.Length&&i<progress;i++){
-            var point=ClassicClockTicks[i];
+            var point=raceHudReady?FactionClockTicks[i]:ClassicClockTicks[i];
             tint.a=Mathf.Clamp01((progress-i)*80);
             GUI.color=saved*tint;
-            GUI.DrawTexture(new Rect(point.x-4.5f,point.y-3.5f,9,7),clockTickGlow);
+            float halfWidth=raceHudReady?3.5f:4.5f;
+            GUI.DrawTexture(new Rect(point.x-halfWidth,point.y-3.5f,2*halfWidth,7),clockTickGlow);
         }
         GUI.color=saved;
     }

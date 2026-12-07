@@ -138,13 +138,19 @@ public sealed partial class PcGame {
         Fill(new Rect(0,0,1280,28),new Color(.025f,.035f,.018f,.98f));
         Fill(new Rect(0,558,1280,162),Color.black);
         var frames=HudFrames;
+        if(raceHudReady)DrawBattleClock(FactionClockDisc);
         for(int i=0;i<4;i++) {
             float width=i==3?51.2f:409.6f;
             Source(frames[i],new Rect(0,176,frames[i].width,336),new Rect(i*409.6f,520,width,200));
-            Source(frames[i],new Rect(0,0,frames[i].width,48),new Rect(i*409.6f,0,width,28));
+            if(raceHudReady)
+                Source(frames[i],new Rect(0,0,frames[i].width,96),new Rect(i*409.6f,0,width,76.8f));
+            else
+                Source(frames[i],new Rect(0,0,frames[i].width,48),new Rect(i*409.6f,0,width,28));
         }
-        DrawBattleClock(ClassicClockDisc);
-        Source(frames[1],new Rect(170,0,180,110),new Rect(546,0,144,66));
+        if(!raceHudReady){
+            DrawBattleClock(ClassicClockDisc);
+            Source(frames[1],new Rect(170,0,180,110),new Rect(546,0,144,66));
+        }
         if(atmosphere.Active)DrawClassicClockTicks(atmosphere.Current.hour);
         }
         var topButton=theme?.Top(button)??new GUIStyle(button){fontSize=Application.isMobilePlatform?15:13,alignment=TextAnchor.MiddleCenter,padding=new RectOffset(3,3,0,0)};float topHeight=Application.isMobilePlatform?40:24;
