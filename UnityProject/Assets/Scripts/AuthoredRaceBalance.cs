@@ -154,7 +154,7 @@ internal static class AuthoredRaceBalance {
                 row["name"]=elite?"Пик багровых бурь":"Гнездо змеев ветра";
                 row["unitName"]=elite?"Багровый змей бурь":"Змей ветров";
                 stats["flying"]=true;
-                stats["fly_height"]=elite?225:210;
+                stats["fly_height"]=elite?7.6f:7.0f;
                 stats["hp"]=elite?780:440;
                 stats["armor"]=elite?4:2;
                 stats["armor_type"]="light";
@@ -163,8 +163,9 @@ internal static class AuthoredRaceBalance {
                 stats["cooldown"]=elite?1.45f:1.50f;
                 var w=stats["weapons"][0];
                 w["damage"]=elite?74:42;w["cooldown"]=elite?1.45f:1.50f;w["range"]=elite?16:15;
-                w["attack_type"]="pierce";w["weapon_type"]="missile";w["missile_speed"]=36;w["missile_homing"]=true;
-                w["missile"]=@"Abilities\Weapons\ChimaeraLightningMissile\ChimaeraLightningMissile.mdl";
+                w["damage_point"]=0.45f;w["backswing"]=0.45f;w["missile_arc"]=0.12f;
+                w["attack_type"]="pierce";w["weapon_type"]="missile";w["missile_speed"]=38;w["missile_homing"]=true;
+                w["missile"]=elite?@"Abilities\Weapons\GryphonRiderMissile\GryphonRiderMissile.mdl":@"Abilities\Weapons\FrostWyrmMissile\FrostWyrmMissile.mdl";
                 w["can_ground"]=true;w["can_air"]=true;w["can_structure"]=true;
                 string skill=elite?"CT28":"CT27";
                 stats["abilities"]=new JArray(skill);
@@ -317,7 +318,7 @@ internal static class AuthoredRaceBalance {
                     bool storm=raw=="nP0C";
                     row["unitName"]=storm?"Небесный змей бурь":"Змей ци";
                     stats["flying"]=true;
-                    stats["fly_height"]=storm?215:200;
+                    stats["fly_height"]=storm?7.4f:6.8f;
                     stats["hp"]=storm?860:500;
                     stats["armor"]=storm?4:2;
                     stats["armor_type"]="light";
@@ -326,6 +327,7 @@ internal static class AuthoredRaceBalance {
                     stats["cooldown"]=storm?1.70f:1.75f;
                     if(weapon!=null){
                         weapon["damage"]=storm?98:56;weapon["cooldown"]=storm?1.70f:1.75f;weapon["range"]=storm?16:15;
+                        weapon["damage_point"]=0.50f;weapon["backswing"]=0.50f;weapon["missile_arc"]=0.15f;
                         weapon["attack_type"]="magic";weapon["weapon_type"]="missile";weapon["missile_speed"]=34;weapon["missile_homing"]=true;
                         weapon["missile"]=@"Abilities\Weapons\FaerieDragonMissile\FaerieDragonMissile.mdl";
                         weapon["can_ground"]=true;weapon["can_air"]=true;weapon["can_structure"]=true;

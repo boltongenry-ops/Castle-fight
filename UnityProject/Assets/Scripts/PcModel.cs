@@ -68,7 +68,7 @@ public sealed class PcModel : MonoBehaviour {
         player=animatedRoot.GetComponent<Animation>();if(!player)player=animatedRoot.AddComponent<Animation>();
         foreach(var clip in clips)player.AddClip(clip,clip.name);
         player.cullingType=reforged?AnimationCullingType.BasedOnRenderers:AnimationCullingType.AlwaysAnimate;
-        if(reforged)foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())skin.updateWhenOffscreen=false;
+        if(reforged)foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())skin.updateWhenOffscreen=raw is "bU07" or "bU08" or "nP0B" or "nP0C" or "cU03" or "cU13";
         if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&appearanceKey!=PandarenArt.Appearance&&appearanceKey!=PandarenArt.CentaurAppearance&&
             appearanceKey!=PcGame.NerubWeaverAppearance&&appearanceKey!=BlackHandArt.WorkerAppearance){
             appearance=animatedRoot.AddComponent<NativeAppearance>();

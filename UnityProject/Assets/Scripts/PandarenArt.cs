@@ -136,7 +136,7 @@ internal static class PandarenArt {
                 }
                 renderer.sharedMaterials=slots;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
-                if(renderer is SkinnedMeshRenderer skin)skin.updateWhenOffscreen=false;
+                if(renderer is SkinnedMeshRenderer skin)skin.updateWhenOffscreen=id is "nP0B" or "nP0C" or "cU03" or "cU13";
             };
             if(!await importer.InstantiateMainSceneAsync(instantiator))
                 throw new InvalidDataException("GLB scene is empty");

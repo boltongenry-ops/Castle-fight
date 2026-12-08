@@ -168,7 +168,7 @@ public static class BlackHand {
             lines[role]["upgrades"]=elite?new JArray():new JArray("bH08");
             var hydra=lines[role]["stats"];
             hydra["flying"]=true;
-            hydra["fly_height"]=elite?235:220;
+            hydra["fly_height"]=elite?7.8f:7.2f;
             hydra["hp"]=elite?960:560;
             hydra["armor"]=elite?5:3;
             hydra["armor_type"]="light";
@@ -178,8 +178,9 @@ public static class BlackHand {
             hydra["cooldown"]=elite?1.60f:1.65f;
             var bolt=new JObject{
                 ["damage"]=elite?78:44,["cooldown"]=elite?1.60f:1.65f,["range"]=elite?15:14,
-                ["attack_type"]="magic",["weapon_type"]="missile",["missile_speed"]=34,["missile_homing"]=true,
-                ["missile"]=elite?@"Abilities\Weapons\RedDragonBreath\RedDragonMissile.mdl":@"Abilities\Weapons\PhoenixMissile\Phoenix_Missile.mdl",
+                ["damage_point"]=0.55f,["backswing"]=0.45f,["missile_arc"]=0.12f,
+                ["attack_type"]="magic",["weapon_type"]="missile",["missile_speed"]=36,["missile_homing"]=true,
+                ["missile"]=elite?@"Abilities\Weapons\RedDragonBreath\RedDragonMissile.mdl":@"Abilities\Weapons\DragonHawkMissile\DragonHawkMissile.mdl",
                 ["can_ground"]=true,["can_air"]=true,["can_structure"]=true,["targets"]="air,debris,ground,item,structure,ward"
             };
             hydra["weapons"]=new JArray(bolt);
