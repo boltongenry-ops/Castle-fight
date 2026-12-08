@@ -240,14 +240,39 @@ public sealed partial class HumanMatch {
             }
             PandaFocusHits++;
         }
-        else if(source!=null&&new[]{"nP0B","nP0C"}.Contains(raw)&&Flying(target))DamageUnit(target,Lines[source.kind].damage*.75f,side,Lines[source.kind].attack,false,false,source);
+        else if(source!=null&&raw is "nP0B" or "nP0C"){
+            bool storm=raw=="nP0C";
+            if(target.mana>0&&target.spellResist<1){
+                float burn=Mathf.Min(target.mana,storm?32:18);
+                target.mana-=burn;
+                DamageUnit(target,burn,side,"magic",true,false,source);
+                PulseAt(target.position,1.0f,new Color(.25f,.85f,1f),"",.35f,"jade:focus",target.id);
+            }
+        }
         if(raw.StartsWith("nP0",StringComparison.Ordinal)&&TeamPandaren[side]&&Aspects[side]==1&&target.effects.Any(e=>e.id=="APPH"&&e.left>0)&&Elapsed>=target.pandaRevelryAfter){target.pandaRevelryAfter=Elapsed+2;PandaBlast(target.position,side,new JObject{["id"]="APKg",["kind"]="panda_revelry",["targets"]="ground,enemy",["power"]=12,["count"]=3,["area"]=5},source);}
+    }
+    void TickPandaWyrm(Unit unit){
+        string raw=Lines[unit.kind].unit;
+        if(raw is not ("nP0B" or "nP0C")||Silenced(unit)||Disabled(unit)||unit.stun>0)return;
+        bool storm=raw=="nP0C";
+        string skill=storm?"APW2":"APW1";
+        if(unit.spellTimers.TryGetValue(skill,out float wait)&&wait>0)return;
+        float radius=storm?16.6f:15f;
+        var allies=Units.Where(v=>v!=unit&&SameSide(v.team,unit.team)&&v.hp>0&&!Invulnerable(v)&&v.maxMana>0&&v.mana<v.maxMana&&(v.position-unit.position).sqrMagnitude<=radius*radius)
+            .OrderBy(v=>v.mana/v.maxMana).ThenBy(v=>v.id).Take(storm?2:1).ToArray();
+        if(allies.Length==0)return;
+        unit.spellTimers[skill]=storm?7f:8f;
+        foreach(var ally in allies){
+            ally.mana=Mathf.Min(ally.maxMana,ally.mana+(storm?50f:30f));
+            if(storm)ApplyEffectData(ally,new JObject{["id"]="APW2",["name"]="Небесный вихрь ци",["kind"]="buff",["duration"]=4,["haste"]=.20f},unit.team);
+            PulseAt(ally.position,1.2f,new Color(.35f,.9f,1f),storm?"Вихрь ци":"Поток ци",.5f,"jade:focus",ally.id);
+        }
     }
     void PandaAfterDamage(Unit unit,float amount){if(unit.hp<=0||Lines[unit.kind].unit!="nP0A"||amount<unit.maxHp*.12f||Elapsed<unit.pandaGuardAfter)return;unit.pandaGuardAfter=Elapsed+12;ApplyEffectData(unit,new JObject{["id"]="APPD",["name"]="Непоколебимость",["kind"]="buff",["duration"]=3,["incoming"]=-.15f},unit.team);}
     void TickFinal(float dt){
         using(var snapshot035_3=SimulationBuffers035.Take(PandaSplits))foreach(var row in snapshot035_3){row.left-=dt;var alive=row.spirits.Where(u=>u.hp>0).ToArray();if(row.parent.hp>0&&row.parent.team==row.team&&row.left>0&&alive.Length>0)continue;PandaSplits.Remove(row);row.parent.pandaSplit=false;row.parent.effects.RemoveAll(e=>e.id=="APPS");if(row.parent.hp>0&&alive.Length==0)DamageUnit(row.parent,row.parent.hp,EnemySide(row.team),"magic",true,false,null,true,false,0,true,null,true,true);foreach(var spirit in alive){spirit.noBounty=spirit.noCorpse=true;DamageUnit(spirit,spirit.hp,-1,"magic",true,false,null,true,false,0,true,null,true,true);}}
         using(var snapshot035_4=SimulationBuffers035.Take(PandaKegs))foreach(var keg in snapshot035_4){float step=Mathf.Min(dt,keg.left);keg.left-=dt;float distance=30*step,nearest=float.PositiveInfinity;Unit victim=null;foreach(var u in Units)if(Valid(u,keg.team,keg.config,false)){var offset=u.position-keg.point;float along=Vector2.Dot(offset,keg.heading),radius=F(Lines[u.kind].stats,"collision")+.8f;if(along>=-radius&&along<=distance+radius&&(offset-keg.heading*along).sqrMagnitude<=radius*radius&&along<nearest){nearest=along;victim=u;}}keg.point+=keg.heading*(victim!=null?Mathf.Clamp(nearest,0,distance):distance);if(victim!=null){PandaBlast(victim.position,keg.team,keg.config,keg.source!=null&&keg.source.hp>0?keg.source:null);PandaKegs.Remove(keg);}else if(keg.left<=0)PandaKegs.Remove(keg);}
-        using(var snapshot035_5=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_5)if(u.hp>0){ApplyUltimate(u);TickPandaDebt(u,dt);}
+        using(var snapshot035_5=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_5)if(u.hp>0){ApplyUltimate(u);TickPandaDebt(u,dt);TickPandaWyrm(u);}
         FlushFinalBirths();
     }
     void TickFinalBuilding(Hut hut){foreach(string id in Lines[hut.kind].abilities){var cfg=Abilities[id];string kind=(string)cfg?["kind"];if(!hut.AutoCastEnabled(id)||!FinalActive.Contains(kind)&&!NerubNets.Contains(id)||hut.mana<F(cfg,"mana")||hut.spellTimers.TryGetValue(id,out float wait)&&wait>0)continue;bool ok=NerubNets.Contains(id)?CastNerubNetAt(hut.team,hut.position,cfg):kind.StartsWith("nerub_",StringComparison.Ordinal)?CastNerub(hut.team,hut.position,cfg,null,hut):CastPanda(hut.team,hut.position,cfg,null,hut);if(ok){hut.mana-=F(cfg,"mana");hut.spellTimers[id]=BuildingCooldown(hut,F(cfg,"cd"));SpellsCast++;}else hut.spellTimers[id]=.25f;}

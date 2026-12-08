@@ -7,19 +7,19 @@ using UnityEngine;
 namespace CastleFight {
 internal static class AuthoredRaceBalance {
     static readonly Dictionary<string,int> Gold=new Dictionary<string,int>{
-        ["c001"]=125,["c004"]=225,["c014"]=230,["c005"]=255,["c015"]=300,["c006"]=280,["c016"]=320,
-        ["c007"]=475,["c008"]=150,["c012"]=225,["c009"]=300,["c00B"]=350,["c01B"]=360,["c00A"]=470,
-        ["pH01"]=205,["pS01"]=270,["pW01"]=280,["pL01"]=315,["pG01"]=300,
-        ["pB06"]=100,["pB31"]=125,["pB32"]=145,["pB04"]=270,["pB05"]=215,["pB12"]=145,["pB13"]=375,["pB09"]=585,
-        ["bH00"]=115,["bH01"]=150,["bH02"]=385,["bH03"]=165,["bH05"]=145,["bH07"]=240,["bH08"]=210,["bH09"]=260,["bH11"]=245,["bH15"]=270,["bH16"]=275,["bH17"]=600
+        ["c001"]=125,["c002"]=235,["c003"]=215,["c013"]=215,["c004"]=225,["c014"]=230,["c005"]=255,["c015"]=225,["c006"]=280,["c016"]=210,
+        ["c007"]=475,["c008"]=150,["c012"]=225,["c009"]=300,["c00B"]=350,["c01B"]=360,["c00A"]=425,
+        ["pB02"]=170,["pH01"]=205,["pS01"]=270,["pW01"]=280,["pL01"]=315,["pG01"]=300,
+        ["pB06"]=105,["pB31"]=125,["pB32"]=145,["pB04"]=270,["pB05"]=215,["pB12"]=145,["pB13"]=440,["pB09"]=585,
+        ["bH00"]=115,["bH01"]=185,["bH02"]=410,["bH03"]=165,["bH05"]=145,["bH06"]=170,["bH07"]=260,["bH08"]=220,["bH09"]=220,["bH11"]=245,["bH15"]=270,["bH16"]=275,["bH17"]=600
     };
     static readonly Dictionary<string,int> Wood=new Dictionary<string,int>{
-        ["c00A"]=250,["c009"]=420,["c00B"]=450,["c01B"]=1000,["pG01"]=420,["pB09"]=1050,["bH15"]=375,["bH16"]=450,["bH17"]=1200
+        ["c00A"]=450,["c009"]=420,["c00B"]=450,["c01B"]=1000,["pG01"]=420,["pL01"]=450,["pB09"]=1050,["pB13"]=400,["bH02"]=375,["bH15"]=375,["bH16"]=450,["bH17"]=1200
     };
     static readonly (string building,int hp,int impact,float cooldown,int fragment,int finale,string description)[] HandSiege={
         ("bH11",320,74,3.5f,14,0,"Обычные осколки наносят по 14 осадного урона в зоне попадания."),
         ("bH12",450,86,3.25f,16,0,"Ядовитые осколки наносят по 16 колющего урона и отравляют живые цели на 3 с по 7 урона в секунду."),
-        ("bH13",460,98,3.5f,24,18,"Огненные осколки наносят по 24 магического урона. Последний удар наносит 42."),
+        ("bH13",460,98,3.5f,20,15,"Огненные осколки наносят по 20 магического урона. Последний удар наносит 35."),
         ("bH14",430,90,3.3f,17,0,"Проклятые осколки наносят по 17 урона хаосом и снижают урон обычного оружия на 20%. При прямом попадании цель получает все три удара, даже если вышла из зоны.")
     };
 
@@ -31,7 +31,7 @@ internal static class AuthoredRaceBalance {
             var weapon=stats["weapons"][0];
             var ability=abilities["BH"+profile.building.Substring(2)];
             bool legion=(bool?)ability["legion_siege"]==true;
-            stats["hp"]=profile.hp+(legion?(profile.building=="bH11"?190:210):0);
+            stats["hp"]=profile.hp+(legion?(profile.building=="bH11"?360:440):0);
             stats["damage"]=weapon["damage"]=profile.impact;
             stats["cooldown"]=weapon["cooldown"]=profile.cooldown;
             ability["fragment_damage"]=profile.fragment;
@@ -49,10 +49,17 @@ internal static class AuthoredRaceBalance {
                 var stats=row["stats"];stats["hp"]=1450;stats["armor"]=11;
                 stats["damage"]=stats["weapons"][0]["damage"]=130;
                 stats["abilities"]=new JArray("BH01","BH02","BHBz","A0AH");
-            }else if(raw=="bU08"){
+            }else if(raw=="bU03"){
+                var stats=row["stats"];stats["hp"]=315;
+                stats["damage"]=stats["weapons"][0]["damage"]=44;
+            }else if(raw=="bU04"){
+                var stats=row["stats"];stats["hp"]=600;stats["armor"]=2;
+                if(stats["weapons"] is JArray weapons&&weapons.Count>1)weapons[1]["damage"]=46;
+            }else if(raw=="bU08"&&(bool?)abilities["BH08"]?["legion_hydra"]!=true){
                 var stats=row["stats"];stats["hp"]=950;stats["armor"]=9;
                 stats["damage"]=stats["weapons"][0]["damage"]=95;
             }else if(raw is "bU09" or "bU10"){
+                row["stats"]["hp"]=raw=="bU09"?380:580;
                 row["stats"]["range"]=20;
                 foreach(var weapon in row["stats"]["weapons"])weapon["range"]=20;
             }
@@ -135,22 +142,65 @@ internal static class AuthoredRaceBalance {
 
         foreach(var row in rows){
             string raw=(string)row["unit"];
+            var stats=row["stats"];
+            if(raw is "cU01" or "cU11")stats["armor_type"]="medium";
+            if(raw=="cU02")stats["hp"]=660;
+            if(raw=="cU12"){
+                stats["hp"]=1180;
+                stats["damage"]=stats["weapons"][0]["damage"]=66;
+            }
+            if(raw is "cU03" or "cU13"){
+                bool elite=raw=="cU13";
+                row["name"]=elite?"Пик багровых бурь":"Гнездо змеев ветра";
+                row["unitName"]=elite?"Багровый змей бурь":"Змей ветров";
+                stats["flying"]=true;
+                stats["fly_height"]=elite?225:210;
+                stats["hp"]=elite?780:440;
+                stats["armor"]=elite?4:2;
+                stats["armor_type"]="light";
+                stats["range"]=elite?16:15;
+                stats["damage"]=elite?74:42;
+                stats["cooldown"]=elite?1.45f:1.50f;
+                var w=stats["weapons"][0];
+                w["damage"]=elite?74:42;w["cooldown"]=elite?1.45f:1.50f;w["range"]=elite?16:15;
+                w["attack_type"]="pierce";w["weapon_type"]="missile";w["missile_speed"]=36;w["missile_homing"]=true;
+                w["missile"]=@"Abilities\Weapons\ChimaeraLightningMissile\ChimaeraLightningMissile.mdl";
+                w["can_ground"]=true;w["can_air"]=true;w["can_structure"]=true;
+                string skill=elite?"CT28":"CT27";
+                stats["abilities"]=new JArray(skill);
+                stats["ability"]=skill;
+            }
             if(raw=="cU14"){
-                foreach(var ability in row["stats"]["abilities"].ToArray())
+                foreach(var ability in stats["abilities"].ToArray())
                     if((string)ability=="CT03")ability.Replace(new JValue(seniorHarpoon));
             }
+            if(raw=="cU15")stats["hp"]=850;
             if(raw is "cU06" or "cU16"){
-                var stats=row["stats"];
+                if(raw=="cU16")stats["hp"]=950;
                 stats["damage"]=stats["weapons"][0]["damage"]=raw=="cU06"?44:88;
             }
+            if(raw=="cU0A"){
+                stats["hp"]=2200;
+                stats["damage"]=stats["weapons"][0]["damage"]=145;
+            }
             if((string)row["building"]=="c018"){
-                foreach(var stats in new[]{row["stats"],row["buildingStats"]}){
-                    stats["range"]=26;
-                    foreach(var weapon in stats["weapons"])weapon["range"]=26;
+                foreach(var st in new[]{row["stats"],row["buildingStats"]}){
+                    st["range"]=26;
+                    foreach(var weapon in st["weapons"])weapon["range"]=26;
                 }
             }
         }
 
+        abilities["CT27"]=new JObject{
+            ["id"]="CT27",["name"]="Порыв бури",["kind"]="passive",
+            ["description"]="Каждая третья атака выпускает молнию ещё в одного врага в радиусе 260 на 45 магического урона и снижает броню основной цели на 2 на 4 с."
+        };
+        abilities["CT28"]=new JObject{
+            ["id"]="CT28",["name"]="Грозовой шквал",["kind"]="passive",
+            ["description"]="Каждая третья атака выпускает цепную молнию ещё в двух врагов в радиусе 300 на 75 магического урона, снижает броню основной цели на 4 на 5 с и замедляет её на 20% на 3 с."
+        };
+        abilities["CT29"]=new JObject{["id"]="CT29",["name"]="Порыв бури",["kind"]="debuff",["armor"]=-2,["duration"]=4,["stack_group"]="CT29",["description"]="Броня снижена на 2."};
+        abilities["CT2A"]=new JObject{["id"]="CT2A",["name"]="Грозовой шквал",["kind"]="debuff",["armor"]=-4,["speed"]=-.20f,["duration"]=5,["stack_group"]="CT29",["description"]="Броня снижена на 4, скорость передвижения −20%."};
         abilities["CT24"]["senior_range"]=18;
         abilities["CT24"]["description"]="За 30 маны лечит до четырёх самых раненых союзников на 35 HP в радиусе 450. Хранительница ритма лечит на 70 HP в радиусе 540. Перезарядка 8 с.";
         abilities["CT15"]["description"]="За 45 маны создаёт пески в радиусе 180 под видимым наземным врагом на расстоянии до 900. Поле держится 6 с и снижает скорость движения на 25%, атаки — на 10%. Легендарный тотем снижает скорость движения на 40% и наносит 24 магического урона/с до восьми врагам. Поля не складываются. Перезарядка 12 с.";
@@ -175,14 +225,14 @@ internal static class AuthoredRaceBalance {
         foreach(var row in rows)switch((string)row["unit"]){
             case "pU01": Change(row,new[]{"PWet"});break;
             case "pU12": Change(row,new[]{"PWet","PSpk"});break;
-            case "pU02": Change(row,new[]{"PAim"},damage:36,reach:16.5f);break;
-            case "pU14": Change(row,new[]{"PAim","PWng"},damage:60,reach:17.5f);break;
-            case "pU03": Change(row,new[]{"PCrk"});row["unitName"]="Болотная катапульта";break;
-            case "pU15": Change(row,new[]{"PCrk","PStn"},hp:470);row["unitName"]="Тяжёлая катапульта";break;
-            case "pU04": Change(row,new[]{"PVnm"});break;
-            case "pU17": Change(row,new[]{"PVn2"});break;
-            case "pU05": Change(row,new[]{"PInf"},hp:360);break;
-            case "pU18": Change(row,new[]{"PIn2","PRin"},hp:525,damage:46);break;
+            case "pU02": Change(row,new[]{"PAim"},damage:43,reach:16.5f);break;
+            case "pU14": Change(row,new[]{"PAim","PWng"},hp:560,damage:76,reach:17.5f);break;
+            case "pU03": Change(row,new[]{"PCrk"},damage:84);row["unitName"]="Болотная катапульта";break;
+            case "pU15": Change(row,new[]{"PCrk","PStn"},hp:470,damage:120);row["unitName"]="Тяжёлая катапульта";break;
+            case "pU04": Change(row,new[]{"PVnm"},damage:50);break;
+            case "pU17": Change(row,new[]{"PVn2"},damage:76);break;
+            case "pU05": Change(row,new[]{"PInf"},hp:360,damage:38);break;
+            case "pU18": Change(row,new[]{"PIn2","PRin"},hp:610,damage:56);break;
             case "pU06": Change(row,new[]{"PRge",PepeRules.DeathSlime},hp:190);break;
             case "pU13": Change(row,new[]{"PRoa","PKng","PRes","PSto"},hp:1550,damage:130,cooldown:1.65f);break;
         }
@@ -190,8 +240,10 @@ internal static class AuthoredRaceBalance {
             case "pB07": row["abilities"]=new JArray("PCry");break;
             case "pB16": row["abilities"]=new JArray("PCr2");break;
             case "pB10":
-                foreach(var weapon in row["buildingStats"]["weapons"])
+                foreach(var weapon in row["buildingStats"]["weapons"]){
                     if((bool?)weapon["can_air"]==true)weapon["cooldown"]=.6f;
+                    else if((bool?)weapon["can_ground"]==true)weapon["damage"]=53;
+                }
                 break;
         }
         var abilities=catalog["abilities"];
@@ -239,10 +291,73 @@ internal static class AuthoredRaceBalance {
         }
     }
 
+    static void ApplyNewRaceTuning(JObject[] rows,JObject abilities){
+        bool pandaren=abilities?["APGo"]!=null;
+        bool nerub=abilities?["ANAR"]!=null;
+        if(!pandaren&&!nerub)return;
+        foreach(var row in rows){
+            var stats=row["stats"];
+            if(pandaren&&(string)row["building"]=="pT01"&&row["buildingStats"] is JObject bstats){
+                bstats["hp"]=1450;
+                if(stats!=null)stats["hp"]=1450;
+                foreach(var bweapon in bstats["weapons"]??new JArray())bweapon["damage"]=84;
+                if(stats?["weapons"] is JArray sweapons)foreach(var sweapon in sweapons)sweapon["damage"]=84;
+            }
+            if(stats==null)continue;
+            var weapon=((stats["weapons"] as JArray)?.FirstOrDefault()) as JObject;
+            string raw=(string)row["unit"];
+            if(pandaren)switch(raw){
+                case "nP04": stats["damage"]=84;if(weapon!=null)weapon["damage"]=84;break;
+                case "nP05": stats["damage"]=38;if(weapon!=null)weapon["damage"]=38;break;
+                case "nP07": stats["hp"]=360;break;
+                case "nP09": stats["hp"]=640;stats["damage"]=50;if(weapon!=null)weapon["damage"]=50;break;
+                case "nP0A": stats["hp"]=1100;stats["armor"]=8;stats["damage"]=94;if(weapon!=null)weapon["damage"]=94;break;
+                case "nP0B":
+                case "nP0C":
+                    bool storm=raw=="nP0C";
+                    row["unitName"]=storm?"Небесный змей бурь":"Змей ци";
+                    stats["flying"]=true;
+                    stats["fly_height"]=storm?215:200;
+                    stats["hp"]=storm?860:500;
+                    stats["armor"]=storm?4:2;
+                    stats["armor_type"]="light";
+                    stats["range"]=storm?16:15;
+                    stats["damage"]=storm?98:56;
+                    stats["cooldown"]=storm?1.70f:1.75f;
+                    if(weapon!=null){
+                        weapon["damage"]=storm?98:56;weapon["cooldown"]=storm?1.70f:1.75f;weapon["range"]=storm?16:15;
+                        weapon["attack_type"]="magic";weapon["weapon_type"]="missile";weapon["missile_speed"]=34;weapon["missile_homing"]=true;
+                        weapon["missile"]=@"Abilities\Weapons\FaerieDragonMissile\FaerieDragonMissile.mdl";
+                        weapon["can_ground"]=true;weapon["can_air"]=true;weapon["can_structure"]=true;
+                    }
+                    string wyrmSkill=storm?"APW2":"APW1";
+                    stats["abilities"]=new JArray(wyrmSkill);
+                    stats["ability"]=wyrmSkill;
+                    break;
+                case "nP0D": stats["damage"]=118;if(weapon!=null)weapon["damage"]=118;break;
+            }
+            if(nerub)switch(raw){
+                case "nN07": stats["hp"]=330;break;
+                case "nN09": stats["hp"]=350;break;
+            }
+        }
+        if(pandaren){
+            abilities["APW1"]=new JObject{
+                ["id"]="APW1",["name"]="Поток ци",["kind"]="passive",
+                ["description"]="Обычные атаки выжигают до 18 маны врага и наносят столько же доп. магического урона. Раз в 8 с восстанавливает 30 маны ближайшему союзному заклинателю в радиусе 450."
+            };
+            abilities["APW2"]=new JObject{
+                ["id"]="APW2",["name"]="Небесный вихрь ци",["kind"]="passive",
+                ["description"]="Обычные атаки выжигают до 32 маны врага с доп. магическим уроном. Раз в 7 с восстанавливает 50 маны до двум союзным заклинателям в радиусе 500 и ускоряет их атаки на 20% на 4 с."
+            };
+        }
+    }
+
     internal static JObject Apply(JObject original,bool revisePepe=true,bool pepeOnly=false){
         bool pepe=revisePepe&&original["abilities"]?["PWet"]!=null;
         if(pepeOnly&&!pepe)return ApplyBuildingReach((JObject)original.DeepClone());
-        if(!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return ApplyBuildingReach((JObject)original.DeepClone());
+        bool tuning=original["abilities"]?["APGo"]!=null||original["abilities"]?["ANAR"]!=null;
+        if(!tuning&&!((JArray)original["lines"]).Any(row=>Gold.ContainsKey((string)row["building"]??"")))return ApplyBuildingReach((JObject)original.DeepClone());
         var catalog=(JObject)original.DeepClone();
         var lines=((JArray)catalog["lines"]).OfType<JObject>().ToArray();
         bool Revised(string id)=>!pepeOnly||id.StartsWith("pB",StringComparison.Ordinal);
@@ -252,7 +367,7 @@ internal static class AuthoredRaceBalance {
             string id=(string)row["building"];
             int old=(int?)row["cost"]??0;
             if(Revised(id)&&Gold.TryGetValue(id,out int gold)&&old>0){
-                if(pepe)gold=id switch{"pB04"=>245,"pB05"=>195,"pB06"=>90,_=>gold};
+                if(pepe)gold=id switch{"pB04"=>245,"pB05"=>195,"pB06"=>105,_=>gold};
                 row["cost"]=gold;
                 row["woodReward"]=Mathf.RoundToInt(((int?)row["woodReward"]??0)*gold/(float)old);
             }
@@ -277,6 +392,7 @@ internal static class AuthoredRaceBalance {
         ApplyHandSiege(lines,abilities);
         ApplyHandRoster(lines,abilities);
         ApplyCentaurRevision(lines,abilities);
+        ApplyNewRaceTuning(lines,abilities);
         if(abilities?["CT06"] is JObject supply){
             supply["reserve_duration"]=48;supply["cd"]=16;
             supply["description"]="Лечит до пяти союзников в своей зоне на 8 HP каждые 2 с. Раз в 16 с даёт запасной натиск трём всадникам в радиусе 720. Запас действует 48 с. Он расходуется на удар после первого обычного натиска и его 6-секундной перезарядки.";

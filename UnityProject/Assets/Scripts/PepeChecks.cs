@@ -132,8 +132,8 @@ public sealed partial class HumanMatch {
         check(mirrored.Upgrade(0,house.id,mirrored.Kind("pB12"),out _)&&
             !mirrored.Upgrade(0,house.id,mirrored.Kind("pB13"),out _),"Actual upgrade enforces the reserved slot");
         mirrored.Sell(0,mirrored.Huts.First().id);
-        check(mirrored.Upgrade(0,house.id,mirrored.Kind("pB13"),out _)&&mirrored.Interval(house)==47.25f,
-            "Finishing the legendary chain produces Quak at 47.25 seconds");
+        check(mirrored.Upgrade(0,house.id,mirrored.Kind("pB13"),out _)&&mirrored.Interval(house)==50.5f,
+            "Finishing the legendary chain produces Quak at 50.5 seconds");
         check(mirrored.BaseKinds.Length==11&&mirrored.Lines.Count(x=>x.Producer)==12,
             "The race catalog exposes eleven base buildings and twelve fighters");
         foreach(var pair in new[]{("pB04","pB17",36.25f),("pB05","pB18",33f)}){

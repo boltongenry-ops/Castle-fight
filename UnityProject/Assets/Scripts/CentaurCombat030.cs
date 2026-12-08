@@ -23,7 +23,9 @@ public sealed partial class HumanMatch {
     }
     void CentaurCombatHit(Unit source,Unit target,float dealt){
         if(Finished||NetworkReplica||source==null||target==null||source.hp<=0||dealt<=0||SameSide(target.team,source.team))return;
-        bool thrust=source.abilities.Contains("CT18"),crack=source.abilities.Contains("CT20");if(!thrust&&!crack)return;
+        bool thrust=source.abilities.Contains("CT18"),crack=source.abilities.Contains("CT20"),
+            storm=source.abilities.Contains("CT27")||source.abilities.Contains("CT28");
+        if(!thrust&&!crack&&!storm)return;
         if(!centaurCombatHits.TryGetValue(source.id,out var state)||state.team!=source.team)centaurCombatHits[source.id]=state=new CentaurHits{team=source.team};
         int hits=++state.hits;
         // Killing blows still advance the fighter's own hit counter. They cannot
@@ -32,6 +34,17 @@ public sealed partial class HumanMatch {
         if(thrust&&hits%4==0){float ratio=CentaurThrustBonus(Lines[source.kind].unit);DamageUnit(target,source.shotDamage*ratio,source.team,Lines[source.kind].weapons[0].attack,false,false,source);CentaurThrusts++;PulseAt(target.position,1.2f,new Color(1,.75f,.25f),"Выпад",.4f,"steppe:thrust",target.id);}
         if(crack&&hits%3==0&&!Invulnerable(target)&&!CorruptedAirborne(target)){
             string effect=Lines[source.kind].unit=="cU13"?"CT22":"CT21";ApplyEffect(target,effect,source.team);CentaurBreaks++;PulseAt(target.position,1.2f,new Color(.85f,.5f,.2f),"Раскол брони",.4f,"steppe:break",target.id);
+        }
+        if(storm&&hits%3==0&&!Invulnerable(target)&&!CorruptedAirborne(target)){
+            bool elite=source.abilities.Contains("CT28");
+            ApplyEffect(target,elite?"CT2A":"CT29",source.team);
+            float radius=elite?10f:8.7f;
+            float dmg=elite?75f:45f;
+            foreach(var other in Units.Where(v=>v.id!=target.id&&CentaurVisible(source,v)&&v.spellResist<1&&(v.position-target.position).sqrMagnitude<=radius*radius)
+                .OrderBy(v=>(v.position-target.position).sqrMagnitude).ThenBy(v=>v.id).Take(elite?2:1).ToArray())
+                DamageUnit(other,dmg,source.team,"magic",true,false,source);
+            CentaurBreaks++;
+            PulseAt(target.position,2.0f,elite?new Color(1f,.35f,.2f):new Color(.35f,.75f,1f),elite?"Грозовой шквал":"Порыв бури",.55f,"steppe:needles",target.id);
         }
     }
     void TickCentaurCombat(){

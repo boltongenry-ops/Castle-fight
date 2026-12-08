@@ -17,9 +17,10 @@ internal static class PandarenArt {
     internal const string Appearance="pandaren-authored";
     internal const string CentaurAppearance="centaur-authored";
     const string Folder="PandarenArt/";
-    static readonly string[] actorIds={"hPBu","nP01","nP02","nP03","nP04","nP09","nP0A"};
+    static readonly string[] actorIds={"hPBu","nP01","nP02","nP03","nP04","nP09","nP0A","nP0B","nP0C"};
     static readonly string[] centaurIds={"cBld","cU03","cU06","cU13","cU16"};
     static readonly Dictionary<string,GameObject> models=new Dictionary<string,GameObject>(StringComparer.Ordinal);
+    static readonly Dictionary<string,Texture2D> flyingIcons=new Dictionary<string,Texture2D>(StringComparer.Ordinal);
     static readonly List<GltfImport> imports=new List<GltfImport>();
     static readonly List<Material> ownedMaterials=new List<Material>();
     static GameObject library;
@@ -31,8 +32,25 @@ internal static class PandarenArt {
         return id!=null&&models.TryGetValue(id,out var model)?model:null;
     }
 
+    internal static Texture2D FlyingIcon(string id) {
+        if(string.IsNullOrEmpty(id))return null;
+        if(flyingIcons.TryGetValue(id,out var cached))return cached;
+        var res=Resources.Load<Texture2D>("FlyingIcons/"+id);
+        if(res){flyingIcons[id]=res;return res;}
+        if(!Application.isMobilePlatform){
+            string path=MobileContent.Media("Frontend/FlyingIcons/"+id+".png");
+            if(File.Exists(path)){
+                var tex=new Texture2D(2,2,TextureFormat.RGBA32,false){name="FlyingIcon "+id,wrapMode=TextureWrapMode.Clamp};
+                if(tex.LoadImage(File.ReadAllBytes(path),true)){flyingIcons[id]=tex;return tex;}
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        flyingIcons[id]=null;
+        return null;
+    }
+
     internal static GameObject Fighter(string producer)=>Model(producer switch {
-        "pB01"=>"nP01", "pB02"=>"nP02", "pA01"=>"nP03", "pA02"=>"nP04", "pS01"=>"nP09", "pS02"=>"nP0A", _=>producer
+        "pB01"=>"nP01", "pB02"=>"nP02", "pA01"=>"nP03", "pA02"=>"nP04", "pS01"=>"nP09", "pS02"=>"nP0A", "pW01"=>"nP0B", "pW02"=>"nP0C", _=>producer
     });
 
     internal static GameObject CentaurFighter(string producer)=>Model(producer switch {
@@ -127,13 +145,13 @@ internal static class PandarenArt {
             if(clips==null||new[]{"Stand","Walk","Attack","Death"}.Any(prefix=>!clips.Any(c=>c.name.StartsWith(prefix,StringComparison.Ordinal)))||
                 builder&&!clips.Any(c=>c.name=="Stand Work"))throw new InvalidDataException("Missing actor animation");
 
-            float factor=centaur?1f:id switch {"hPBu"=>1.11f,"nP01"=>1.46f,_=>1.53f};
+            float factor=id switch {"cU03"=>1f,"cU13"=>1.12f,"nP0B"=>1.25f,"nP0C"=>1.45f,"hPBu"=>1.11f,"nP01"=>1.46f,_=>centaur?1f:1.53f};
             root.transform.localScale=Vector3.one*factor;
             var view=root.AddComponent<PcModel>();
             view.raw=id;view.appearanceKey=centaur?CentaurAppearance:Appearance;view.reforged=true;
             view.animatedRoot=animated;view.clips=clips;
-            view.godotHeight=id switch {"cBld"=>3.05f,"cU03"=>3.9f,"cU06"=>3.8f,"cU13"=>4.17f,"cU16"=>4.05f,
-                "nP0A"=>1.72f*factor,_=>1.62f*factor};
+            view.godotHeight=id switch {"cBld"=>3.05f,"cU03"=>3.8f,"cU06"=>3.8f,"cU13"=>4.2f,"cU16"=>4.05f,
+                "nP0B"=>3.2f,"nP0C"=>3.6f,"nP0A"=>1.72f*factor,_=>1.62f*factor};
             imports.Add(importer);
             ownedMaterials.AddRange(materials);
             models.Add(id,root);

@@ -50,10 +50,19 @@ public sealed partial class PcGame {
         else if(page==Page.Guide)Notice("Не удалось открыть материалы Клана Чёрной Руки");
     }
 
+    IEnumerator OpenPandarenArtGuide(int race){
+        yield return PandarenArt.PrepareRaces(race);
+        guideLoading=false;
+        if(page==Page.Guide)GuideChooseRace(race);
+    }
+
     void GuideChooseRace(int race){
         if(!RaceStaged(race)||guideLoading)return;
         if(race==BlackHand.Race&&!BlackHandArt.Ready){
             guideLoading=true;StartCoroutine(OpenBlackHandGuide());return;
+        }
+        if((race is PandarenArt.Race or PandarenArt.CentaurRace)&&PandarenArt.Model(race==PandarenArt.Race?"nP0B":"cU03")==null){
+            guideLoading=true;StartCoroutine(OpenPandarenArtGuide(race));return;
         }
         if(MobileContent.Active&&race!=0&&race!=BlackHand.Race&&!Pack(race)){
             guideLoading=true;StartCoroutine(PrepareMobileGuide(race));return;
@@ -94,6 +103,8 @@ public sealed partial class PcGame {
     Texture2D GuideIcon(int kind)=>HdIcon(CatalogBuildingIcon(guideRace,kind,guideAuthority.Lines[kind].building));
     Texture2D GuideUnitIcon(int kind){
         var actor=guideAuthority.Lines[kind].unit;
+        var flyIcon=PandarenArt.FlyingIcon(actor);
+        if(flyIcon)return flyIcon;
         var repaint=ReforgedPaintPortrait(actor);
         if(repaint)return repaint;
         var insect=NerubFighterIcon(actor);

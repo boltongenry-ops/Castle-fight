@@ -7,9 +7,9 @@ public static class BlackHand {
     public static int Ammo(string id)=>id=="bU12"?1:id=="bU13"?2:id=="bU14"?3:0;
     public static UnityEngine.Color StoneColor(int ammo)=>ammo==1?UnityEngine.Color.green:ammo==2?new UnityEngine.Color(1,.42f,.08f):ammo==3?new UnityEngine.Color(.72f,.24f,.88f):UnityEngine.Color.gray;
     internal static bool IsStatus(string id)=>id=="BHW1"||id=="BHW2"||id=="BHPs"||id=="BHCr"||
-        id=="BHTx"||id=="BHJu"||id=="BHSl"||id=="BHKn";
+        id=="BHTx"||id=="BHJu"||id=="BHSl"||id=="BHKn"||id=="BHAs"||id=="BHA2"||id=="BHAr";
     public const int Race = 17;
-    internal const string LegionLore="Легионеры и капитаны держат строй, лучники простреливают ряды, рыцари вскрывают передовую, а клирики поддерживают раненых. Кузня выпускает осадного голема. Её можно развить по одной из трёх печатей: яд, огонь или проклятие.";
+    internal const string LegionLore="Легионеры и капитаны держат строй, лучники простреливают ряды, рыцари вскрывают передовую, пепельные гидры господствуют в небе, а клирики поддерживают раненых. Кузня выпускает осадного голема. Её можно развить по одной из трёх печатей: яд, огонь или проклятие.";
     // The prototype shares the human bootstrap art on both platforms.
     static readonly int[] art = {0,11,14,1,12,0,11,4,15,5,5,2,2,13,13,6,4,10,8,9};
     public static int ArtRow(int row) => art[row];
@@ -159,11 +159,35 @@ public static class BlackHand {
             rider["hp"]=role==5?315:570;
             rider["armor"]=role==5?2:5;
         }
+        Rename(7,"Гнездовье гидр","Пепельная гидра","Трёхглавый залп","Каждая третья атака поражает ещё до двух врагов в радиусе 300 на 55% магического урона и поджигает их пеплом на 10 урона/с на 3 с.");
+        Rename(8,"Трон древней гидры","Древняя гидра Печати","Гроза трёх голов","Каждая третья атака поражает ещё до трёх врагов в радиусе 330 на 70% магического урона, поджигает их на 18 урона/с на 3 с и снижает броню на 3 на 4 с.");
         for(int role=7;role<=8;role++){
-            lines[role]["base"]=false;
-            lines[role]["category"]="helper";
-            lines[role]["upgrades"]=new JArray();
+            bool elite=role==8;
+            lines[role]["base"]=!elite;
+            lines[role]["category"]="producer";
+            lines[role]["upgrades"]=elite?new JArray():new JArray("bH08");
+            var hydra=lines[role]["stats"];
+            hydra["flying"]=true;
+            hydra["fly_height"]=elite?235:220;
+            hydra["hp"]=elite?960:560;
+            hydra["armor"]=elite?5:3;
+            hydra["armor_type"]="light";
+            hydra["speed"]=9.5f;
+            hydra["range"]=elite?15:14;
+            hydra["damage"]=elite?78:44;
+            hydra["cooldown"]=elite?1.60f:1.65f;
+            var bolt=new JObject{
+                ["damage"]=elite?78:44,["cooldown"]=elite?1.60f:1.65f,["range"]=elite?15:14,
+                ["attack_type"]="magic",["weapon_type"]="missile",["missile_speed"]=34,["missile_homing"]=true,
+                ["missile"]=elite?@"Abilities\Weapons\RedDragonBreath\RedDragonMissile.mdl":@"Abilities\Weapons\PhoenixMissile\Phoenix_Missile.mdl",
+                ["can_ground"]=true,["can_air"]=true,["can_structure"]=true,["targets"]="air,debris,ground,item,structure,ward"
+            };
+            hydra["weapons"]=new JArray(bolt);
+            data["abilities"]["BH0"+role]["legion_hydra"]=true;
         }
+        data["abilities"]["BHAs"]=new JObject{["id"]="BHAs",["name"]="Пепельный ожог",["kind"]="debuff",["dps"]=10,["damage_type"]="magic",["interval"]=1,["description"]="Теряет 10 HP от магии в секунду."};
+        data["abilities"]["BHA2"]=new JObject{["id"]="BHA2",["name"]="Древний пепел",["kind"]="debuff",["dps"]=18,["damage_type"]="magic",["interval"]=1,["description"]="Теряет 18 HP от магии в секунду."};
+        data["abilities"]["BHAr"]=new JObject{["id"]="BHAr",["name"]="Раскол чешуи",["kind"]="debuff",["armor"]=-3,["duration"]=4,["description"]="Броня снижена на 3 на 4 с."};
         Rename(9,"Часовня легиона","Клирик легиона","Полевая молитва","За 35 маны лечит раненого союзного бойца на 95 HP в радиусе 600. Перезарядка 9 с.");
         Rename(10,"Собор Печати","Старший клирик","Клятва хранителя","За 45 маны лечит раненого союзного бойца на 150 HP в радиусе 600. Перезарядка 8 с.");
         for(int role=9;role<=10;role++){

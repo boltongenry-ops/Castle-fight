@@ -14,7 +14,7 @@ internal static class BlackHandArt {
     static readonly int[][] roleIndices={new[]{0},new[]{1},new[]{2},new[]{11,12,13,14},new[]{3},new[]{4},new[]{9},new[]{5},new[]{6},new[]{10},new[]{7,8}};
     static readonly GameObject[,] fighters=new GameObject[15,2];
     static readonly GameObject[,] legionFighters=new GameObject[15,2];
-    static readonly string[] legionNames={"Infantry","Captain","Captain","Archer","Archer","Knight","Knight",null,null,"Cleric","Cleric","Golem","Venom","Fire","Curse"};
+    static readonly string[] legionNames={"Infantry","Captain","Captain","Archer","Archer","Knight","Knight","Hydra","HydraElite","Cleric","Cleric","Golem","Venom","Fire","Curse"};
     static readonly List<GltfImport> imports=new List<GltfImport>();
     static GameObject library;
     static GameObject ashWorker;
@@ -22,7 +22,7 @@ internal static class BlackHandArt {
     internal static bool Ready {get;private set;}
     internal static bool LegionReady {get;private set;}
     internal static string LegionName(int row)=>row>=0&&row<legionNames.Length?legionNames[row]:null;
-    internal static bool EliteRole(int role)=>role is 2 or 4 or 6 or 10;
+    internal static bool EliteRole(int role)=>role is 2 or 4 or 6 or 8 or 10;
     public static GameObject Fighter(int row,int team,bool legion=false)=>row>=0&&row<fighters.GetLength(0)?(legion?legionFighters:fighters)[row,team]:null;
     public static IEnumerator Open(Shader hdShader) {
         if(library){while(!Ready)yield return null;yield break;}
@@ -118,6 +118,8 @@ internal static class BlackHandArt {
                 var paints=EliteRole(role)?eliteMaterials:materials;
                 if(skin.sharedMesh.subMeshCount!=paints.Length)throw new InvalidDataException("Surface count mismatch");
                 skin.sharedMaterials=paints;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(role is 7 or 8)
+                    model.transform.localScale=Vector3.one*(role==7?.75f:.88f);
                 if(role>=11){
                     model.transform.localScale=Vector3.one*(role==11?.63f:name=="Golem"?.79f:.49f);
                     if(role>=12){
@@ -131,7 +133,7 @@ internal static class BlackHandArt {
                 var view=root.AddComponent<PcModel>();
                 view.raw="bU"+role.ToString("00");view.appearanceKey=key;view.reforged=true;
                 view.animatedRoot=model;view.clips=clips;
-                if(ashFinish&&role<11){
+                if(ashFinish&&role<11&&role is not (7 or 8)){
                     var flame=EliteRole(role)?BlackHandUi.EliteFlame():null;
                     AshWeaponFire.Mount(model,name,role,flame?flame:BlackHandUi.WeaponFlame(),flame!=null);
                     if(role==2)AshWeaponFire.MountVisor(model,BlackHandUi.MarshalVisor());

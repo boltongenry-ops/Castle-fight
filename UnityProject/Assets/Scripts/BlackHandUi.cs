@@ -31,6 +31,10 @@ internal static class BlackHandUi {
             index=19+status;
         }
         if(index>=26)return null;
+        if(legion&&index is 7 or 8){
+            var fly=PandarenArt.FlyingIcon(id);
+            if(fly)return fly;
+        }
         if(legion&&index is >=9 and <=14){
             var icon=Texture("Legion/"+BlackHandArt.LegionName(index)+"Icon");
             if(icon)return icon;

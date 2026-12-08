@@ -7,6 +7,7 @@ namespace CastleFight {
 public sealed partial class HumanMatch {
     sealed class Shrapnel { public Vector2 center; public string ammo; public int team,ticks; public Unit cursedVictim; public float age,radius,damage,finale,firstTick; public bool legion; }
     readonly List<Shrapnel> shrapnel = new List<Shrapnel>();
+    readonly Dictionary<int,int> handHydraHits = new Dictionary<int,int>();
     static readonly Color iron = new Color(.56f,.48f,.62f);
     static Color StoneColor(string ammo) => ammo=="bU12"?Color.green:ammo=="bU13"?new Color(1,.42f,.08f):ammo=="bU14"?new Color(.72f,.24f,.88f):Color.gray;
     static bool HandFighter(Line line)=>line.unit!=null&&line.unit.StartsWith("bU",System.StringComparison.Ordinal);
@@ -68,6 +69,31 @@ public sealed partial class HumanMatch {
             }
         }else if(id=="bU07"||id=="bU08"){
             bool elite=id=="bU08";string skill=elite?"BH08":"BH07";
+            if((bool?)Abilities[skill]?["legion_hydra"]==true){
+                int count=handHydraHits.TryGetValue(owner.id,out int prev)?prev+1:1;
+                handHydraHits[owner.id]=count;
+                if(count%3!=0)return;
+                float radius=elite?11f:10f;
+                int extraCount=elite?3:2;
+                float factor=elite?.70f:.55f;
+                string burn=elite?"BHA2":"BHAs";
+                float dmg=Lines[owner.kind].damage*factor;
+                if(victim.spellResist<1){
+                    HandEffect(victim,owner.team,burn,3);
+                    if(elite)HandEffect(victim,owner.team,"BHAr",4);
+                }
+                foreach(var other in PepeInRange(victim.position,radius)
+                    .Where(v=>v.id!=victim.id&&HandTarget(v,owner.team)&&v.spellResist<1)
+                    .OrderBy(v=>(v.position-victim.position).sqrMagnitude).ThenBy(v=>v.id).Take(extraCount).ToArray()){
+                    DamageUnit(other,dmg,owner.team,"magic",true,false,owner);
+                    if(other.hp>0){
+                        HandEffect(other,owner.team,burn,3);
+                        if(elite)HandEffect(other,owner.team,"BHAr",4);
+                    }
+                }
+                PulseAt(victim.position,2.4f,new Color(1,.58f,.15f),elite?"Гроза трёх голов":"Трёхглавый залп",.65f,"blackhand:bash");
+                return;
+            }
             if(Flying(victim)||Invulnerable(victim)||!ReadyHand(owner,skill)||victim.hp>Mathf.Min(elite?200:120,victim.maxHp*(elite?.2f:.15f)))return;
             owner.spellTimers[skill]=elite?8:10;
             DamageUnit(victim,victim.hp,owner.team,"normal",false,true,owner);
