@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 
 
 REPO = 'boltongenry-ops/Castle-fight'
-TAG = 'v0.53.4'
+TAG = 'v0.53.5'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:cc2000e00ebf2106d828c70a870e75a7cd0968be98a2f8afeca9d87cd7431d41'
+EXPECTED = 'sha256:400c243253a46648df46dd3ee32367b3a6aad26ed84a28b0f6e14b20808cf795'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -21,7 +21,7 @@ def check_release():
         raise RuntimeError('Expected the existing public stable release')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2145609474:
+            if asset['digest'] != EXPECTED or asset['size'] != 2145614042:
                 raise RuntimeError('Published Portable differs from the verified build')
             return True
     return False
@@ -38,7 +38,7 @@ def main():
         subprocess.run([
             'curl', '--fail', '--location', '--retry', '3', '--max-time', '600',
             '--silent', '--show-error', '--output', str(baseline),
-            f'https://github.com/{REPO}/releases/download/v0.53.3/{NAME}',
+            f'https://github.com/{REPO}/releases/download/v0.53.4/{NAME}',
         ], check=True)
         subprocess.run([
             sys.executable, str(INPUTS / 'reconstruct_portable.py'), str(baseline),
