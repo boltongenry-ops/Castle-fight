@@ -9,7 +9,7 @@ public sealed partial class HumanMatch {
             int elder=Array.FindIndex(Lines,line=>line.unit=="h030");
             if(elder>=0)kind=elder;
         }
-        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=SideOf(team)==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);StrengthenChaosSealSpawn(u);StrengthenMoonSpawn(u);CreateMoonGuard(u);Spawned++;if(production)ChaosProduced(u);
+        var u=new Unit {id=nextId++,team=team,kind=kind,position=position,previous=position,hp=Lines[kind].hp,direction=SideOf(team)==0?Vector2.right:Vector2.left};Ensure(u);Units.Add(u);InvalidateArmyCounts035();OnSpawnIndexed033(u);MechCreated(u,production,producer);UndeadCreated(u);ElementalCreated(u,production);NightCreated(u);ApplyUltimate(u);StrengthenAbyssSpawn(u);StrengthenQuackUnit(u);StrengthenChaosSealSpawn(u);StrengthenMoonSpawn(u);CreateMoonGuard(u);StrengthenAshenSpawn(u);Spawned++;if(production)ChaosProduced(u);
         // Godot gameplay.route_through_arch: leave the keep's column before
         // heading to the road. Flying units can cross the footprint directly.
         if(!Flying(u)&&InRearPocket(position)){
@@ -332,6 +332,15 @@ public sealed partial class HumanMatch {
             if(artillery&&shot.incendiary)AddFire(shot.team,shot.end,Lines[shot.line].unit=="o001"?"A02J":"A02K",shot.sourceId);
         }
     }
+    public readonly System.Collections.Generic.Dictionary<string,float> PlayerUnitDamage=new System.Collections.Generic.Dictionary<string,float>();
+    public float PlayerCastleDamage;
+    void RecordPlayerDamage(Unit source,float dealt){
+        if(dealt<=0||source==null||source.team!=0)return;
+        string name=Lines[source.kind].unitName;
+        if(string.IsNullOrEmpty(name))return;
+        PlayerUnitDamage[name]=PlayerUnitDamage.TryGetValue(name,out float prev)?prev+dealt:dealt;
+    }
+
     float Splash(Weapon w,float distance)=>distance<=w.full?1:distance<=w.half?w.halfFactor:distance<=w.quarter?w.quarterFactor:0;
     public float DamageUnit(Unit victim,float amount,int team,string attack="magic",bool spell=true,bool execute=false,Unit killer=null,bool suppressUndead=false,bool ignoreArmor=false,float minimumHp=0,bool suppressElemental=false,string attackTable=null,bool bypassResistance=false,bool pandaDebt=false,bool directWeapon=false) {
         if(victim==null||victim.hp<=0||victim.nerubSwallowed||amount<=0||CorruptedAirborne(victim))return 0;InvalidateArmyCounts035();Ensure(victim);
@@ -372,7 +381,9 @@ public sealed partial class HumanMatch {
             if(winterDefection)victim.deadAge=4;
             else if(CanLeaveCorpse(victim))Corpses.Add(new Corpse {unit=victim,left=F(Lines[victim.kind].stats,"corpse_duration",90)});
         }
-        if(ChaosSealActive&&victim.team==1)RecordChaosSealThreat(killer,before-Mathf.Max(0,victim.hp));
+        float actualDealt=Mathf.Max(0,before-Mathf.Max(0,victim.hp));
+        if(victim.team!=0&&killer!=null&&killer.team==0)RecordPlayerDamage(killer,actualDealt);
+        if(ChaosSealActive&&victim.team==1)RecordChaosSealThreat(killer,actualDealt);
         return before-victim.hp;
     }
     public float Multiplier(string attack,string armorType)=>(float?)damageTable[attack]?[armorType]??1;
@@ -410,7 +421,12 @@ public sealed partial class HumanMatch {
         float before=CastleHp[team];
         ApplyCastleDamage(team,amount);
         if(team==1&&AshenActive)ClampAshenCastlePhase();
-        if(ChaosSealActive&&team==1)RecordChaosSealThreat(FindUnit(sourceId),before-CastleHp[team]);
+        float castleDealt=Mathf.Max(0,before-CastleHp[team]);
+        if(team==1&&castleDealt>0){
+            PlayerCastleDamage+=castleDealt;
+            RecordPlayerDamage(FindUnit(sourceId),castleDealt);
+        }
+        if(ChaosSealActive&&team==1)RecordChaosSealThreat(FindUnit(sourceId),castleDealt);
         if(team==1)ReflectProtocolHit(sourceId,before-CastleHp[team]);
     }
     void ResolveAttackWithCriticalFx(int ownerId,int team,int target,float amount,Weapon weapon,float stun,

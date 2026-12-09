@@ -166,9 +166,20 @@ internal static class PandarenArt {
 
     static Material Surface(Shader shader,GltfImport importer,JToken spec,string name,string id) {
         var pbr=spec["pbrMetallicRoughness"];
-        var result=new Material(shader){name=name};
         Texture TextureOf(JToken tok)=>tok?["index"] is JToken index?importer.GetTexture((int)index):null;
         var diffuse=TextureOf(pbr?["baseColorTexture"]);
+        if(string.Equals((string)spec["alphaMode"],"BLEND",StringComparison.OrdinalIgnoreCase)){
+            var blendShader=Shader.Find("Sprites/Default")??shader;
+            var soft=new Material(blendShader){name=name,mainTexture=diffuse?diffuse:Texture2D.whiteTexture};
+            var baseCol=ReadColor(pbr?["baseColorFactor"],Color.white);
+            if(id is "nP0B" or "nP0C")
+                baseCol=id=="nP0C"?new Color(.56f,.90f,1f,.52f):new Color(.46f,.76f,1f,.46f);
+            else baseCol.a=Mathf.Clamp(baseCol.a,.35f,.72f);
+            soft.color=baseCol;
+            soft.renderQueue=3000;
+            return soft;
+        }
+        var result=new Material(shader){name=name};
         var normal=TextureOf(spec["normalTexture"]);
         var orm=TextureOf(pbr?["metallicRoughnessTexture"]);
         var emission=TextureOf(spec["emissiveTexture"]);
@@ -176,7 +187,8 @@ internal static class PandarenArt {
         result.SetColor("_Tint",ReadColor(pbr?["baseColorFactor"],Color.white));
         result.SetFloat("_Metal",(float?)pbr?["metallicFactor"]??1);
         result.SetFloat("_Rough",(float?)pbr?["roughnessFactor"]??1);
-        result.SetFloat("_Cutoff",(float?)spec["alphaCutoff"]??.014f);
+        bool corpseSubmesh=name.IndexOf("Corpse",StringComparison.OrdinalIgnoreCase)>=0;
+        result.SetFloat("_Cutoff",corpseSubmesh?2f:((float?)spec["alphaCutoff"]??.014f));
         if(normal){result.SetTexture("_NormalMap",normal);result.SetFloat("_HasNormal",1);}
         if(orm){result.SetTexture("_ORMMap",orm);result.SetFloat("_HasORM",1);}
         if(emission){result.SetTexture("_EmissionMap",emission);result.SetColor("_EmissionTint",ReadColor(spec["emissiveFactor"],Color.black)*.35f);}

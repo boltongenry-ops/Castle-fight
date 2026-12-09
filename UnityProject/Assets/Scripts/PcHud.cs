@@ -132,6 +132,34 @@ public sealed partial class PcGame {
         try{DrawHudConsole(theme);}
         finally{hudText=savedText;hudSmall=savedSmall;}
     }
+    void DrawQualityOverlays() {
+        if(showSpawnTimers&&!SpectatorSceneReady&&Event.current.type==EventType.Repaint){
+            foreach(var h in match.Huts){
+                if(h.team!=0||!h.paid||h.hp<=0||h.paused||!match.Lines[h.kind].Producer||!huts.TryGetValue(h.id,out var view)||!view)continue;
+                var point=Camera.main.WorldToScreenPoint(view.transform.position+Vector3.up*Mathf.Max(2.2f,view.ClassicHeight*.6f));
+                if(point.z<=0)continue;
+                float x=(point.x-guiOrigin.x)/guiScale,y=(Screen.height-point.y-guiOrigin.y)/guiScale;
+                if(y<42||y>510||x<0||x>1280)continue;
+                float total=Mathf.Max(1,match.Interval(h));
+                float fill=Mathf.Clamp01(1-h.spawnLeft/total);
+                Fill(new Rect(x-17,y,34,5),new Color(.02f,.02f,.01f,.92f));
+                Fill(new Rect(x-16,y+1,32*fill,3),fill>.85f?new Color(1f,.86f,.3f):new Color(.38f,.68f,1f));
+                GUI.Label(new Rect(x-20,y+5,40,13),Mathf.CeilToInt(h.spawnLeft)+"с",new GUIStyle(hudSmall){fontSize=10,alignment=TextAnchor.MiddleCenter});
+            }
+        }
+        if(toastLeft>0){
+            float a=Mathf.Clamp01(toastLeft/.6f);
+            var box=new Rect(440,84,400,32);
+            Fill(box,new Color(.28f,.06f,.04f,.88f*a));Border(box,new Color(1f,.72f,.3f,a));
+            GUI.Label(box,toastText,new GUIStyle(hudText){alignment=TextAnchor.MiddleCenter,fontSize=14,normal={textColor=new Color(1f,.92f,.7f,a)}});
+        }
+        if(queuedKind>=0){
+            var box=new Rect(440,toastLeft>0?120:84,400,26);
+            Fill(box,new Color(.05f,.1f,.2f,.85f));Border(box,new Color(.45f,.7f,1f));
+            GUI.Label(box,"Заказ: "+match.Lines[queuedKind].name+" · ждёт "+match.GoldPrice(0,queuedKind)+" зол. (Esc — отмена)",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+        }
+        if(Sandbox)GUI.Label(new Rect(440,toastLeft>0||queuedKind>=0?150:84,400,20),"ПОЛИГОН · бесконечные ресурсы",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter,normal={textColor=new Color(.6f,1f,.7f)}});
+    }
     void DrawHudConsole(HudTheme theme) {
         if(theme!=null)DrawThemedConsole(theme);
         else{
@@ -157,11 +185,36 @@ public sealed partial class PcGame {
         if(!SpectatorSceneReady){
             if(Button("match.help",new Rect(5,1,132,topHeight),Application.isMobilePlatform?"Справка":"Справка (F9)",false,topButton))OpenBattleHelp();
             float builderTop=Application.isMobilePlatform?46:31;var builderFrame=new Rect(5,builderTop,52,52);StoneFrame(builderFrame);
-            if(Icon("hud.builder",new Rect(9,builderTop+4,44,44),0,"F1","Строитель (F1)\nВыделить и перейти к строителю",builderSelected))FocusBuilder();
+            bool builderIdle=match.Builders[0].jobs.Count==0&&!match.Builders[0].repairing&&match.AvailableGold(0)>=200;
+            if(builderIdle){
+                float glow=.45f+.45f*Mathf.Sin(Time.unscaledTime*4.2f);
+                Border(builderFrame,new Color(1f,.82f,.22f,glow),2);
+            }
+            if(Icon("hud.builder",new Rect(9,builderTop+4,44,44),0,"F1",builderIdle?"Строитель простаивает (F1)\nВ казне достаточно золота для постройки":"Строитель (F1)\nВыделить и перейти к строителю",builderSelected))FocusBuilder();
+            var repRect=new Rect(5,builderTop+58,52,Application.isMobilePlatform?34:26);
+            if(buildMenu||chosen>=0){
+                if(Button("hud.repeat-build",repRect,repeatBuild?"×N ✓":"×N",repeatBuild,topButton)){
+                    repeatBuild=!repeatBuild;
+                    Notice(repeatBuild?"Серийная постройка включена":"Серийная постройка выключена");
+                }
+                if(repRect.Contains(Event.current.mousePosition)&&GUI.enabled)
+                    hudTip="Серийная постройка (Shift на ПК)\nСтавить несколько одинаковых зданий подряд";
+            }else{
+                if(Button("hud.spawn-timers",repRect,showSpawnTimers?"⏱ ✓":"⏱",showSpawnTimers,topButton)){
+                    showSpawnTimers=!showSpawnTimers;
+                    Notice(showSpawnTimers?"Таймеры выпуска включены":"Таймеры выпуска выключены");
+                }
+                if(repRect.Contains(Event.current.mousePosition)&&GUI.enabled)
+                    hudTip="Таймеры выпуска над зданиями (T)\nПоказывает, когда выйдет следующая волна бойцов";
+            }
             if(Button("match.pause",new Rect(142,1,131,topHeight),Application.isMobilePlatform?"Меню":"Меню (F10)",false,topButton))page=Page.Pause;
             if(Button("match.teams",new Rect(278,1,131,topHeight),Application.isMobilePlatform?"Стороны":"Стороны (F11)",false,topButton))page=Page.Teams;
-            bool inputEnabled=GUI.enabled;GUI.enabled=inputEnabled&&onlineMatch;
-            if(Button("match.chat",new Rect(414,1,131,topHeight),Application.isMobilePlatform?"Чат":"Чат (F12)",false,topButton))ToggleBattleChat();GUI.enabled=inputEnabled;
+            if(onlineMatch){
+                if(Button("match.chat",new Rect(414,1,131,topHeight),Application.isMobilePlatform?"Чат":"Чат (F12)",false,topButton))ToggleBattleChat();
+            }else{
+                string spdLabel="Скорость: "+(battleSpeed==1.5f?"1.5×":Mathf.RoundToInt(battleSpeed)+"×");
+                if(Button("match.speed",new Rect(414,1,131,topHeight),spdLabel,battleSpeed>1.01f,topButton))CycleBattleSpeed();
+            }
         }
         GUI.DrawTexture(new Rect(741,2,24,24),HdIcon(goldIcon));
         GUI.Label(new Rect(774,0,78,28),Mathf.FloorToInt(match.AvailableGold(0)).ToString(),new GUIStyle(hudText){alignment=TextAnchor.MiddleRight});
@@ -169,7 +222,14 @@ public sealed partial class PcGame {
         GUI.Label(new Rect(913,0,75,28),match.AvailableWood(0).ToString(),new GUIStyle(hudText){alignment=TextAnchor.MiddleRight});
         GUI.DrawTexture(new Rect(1015,2,24,24),HdIcon(armyIcon));
         GUI.Label(new Rect(1047,0,81,28),match.LegendaryUsed(0)+" / "+match.LegendaryLimit[0],new GUIStyle(hudText){alignment=TextAnchor.MiddleRight});
-        GUI.Label(new Rect(1156,0,117,28),SpectatorSceneReady?"Просмотр":DuoBattle?ExpertPartyTitle:"Castle Fight 1×1",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+        int myArmy=SpectatorSceneReady?0:match.ArmyCount(0);
+        if(!SpectatorSceneReady&&myArmy>=150){
+            var warnRect=new Rect(1152,2,122,24);
+            Fill(warnRect,myArmy>=HumanMatch.ArmyLimit?new Color(.52f,.10f,.08f,.92f):new Color(.48f,.28f,.06f,.88f));
+            GUI.Label(warnRect,"Армия "+myArmy+"/"+HumanMatch.ArmyLimit,new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter,normal={textColor=new Color(1f,.92f,.68f)}});
+        }else{
+            GUI.Label(new Rect(1156,0,117,28),SpectatorSceneReady?"Просмотр":DuoBattle?ExpertPartyTitle:"Castle Fight 1×1",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+        }
         if(new Rect(738,0,125,28).Contains(Event.current.mousePosition))hudTip=GoldTooltip();
         if(new Rect(875,0,125,28).Contains(Event.current.mousePosition))hudTip="Древесина: "+match.Wood[0]+"\nРезерв очереди: "+match.ReservedWood(0)+"\nДоступно: "+match.AvailableWood(0);
         if(new Rect(1012,0,125,28).Contains(Event.current.mousePosition))hudTip="Легендарные места: "+match.LegendaryUsed(0)+" / "+match.LegendaryLimit[0]+"\nГотовые здания: "+(match.LegendaryUsed(0)-match.ReservedLegendary(0))+"\nРезерв очереди: "+match.ReservedLegendary(0);
@@ -188,7 +248,7 @@ public sealed partial class PcGame {
         DrawMinimap();
         if(MinimapButton("hud.worker",0,"Показать рабочего (F1)"))FocusBuilder();
         if(MinimapButton("hud.terrain",1,"Ландшафт миникарты"))minimapTerrain=!minimapTerrain;
-        if(MinimapButton("hud.battle",2,"Показать бой у реки"))controls.Focus("river");
+        if(MinimapButton("hud.battle",2,"Показать передовую боя (Space)"))FocusBattlefront();
         if(MinimapButton("hud.colors",3,"Цвета сторон на миникарте"))minimapTeamColors=!minimapTeamColors;
         if(Application.isMobilePlatform&&theme==null){Fill(new Rect(960,482,320,238),new Color(.02f,.025f,.025f,.94f));Border(new Rect(960,482,320,238),new Color(.42f,.36f,.25f));}DrawHumanSelection();DrawItemInventory();DrawSelectionMarquee();
         foreach(var u in match.Units)if(u.hp>0&&!match.Hidden(u)&&CanSeeUnit(u)&&match.Lines[u.kind].unit!="n02E"&&units.TryGetValue(u.id,out var view)) {
@@ -217,6 +277,7 @@ public sealed partial class PcGame {
             var point=Camera.main.WorldToScreenPoint(buildingView.transform.position+Vector3.up*Mathf.Max(3,buildingView.ClassicHeight+.4f));if(point.z<=0)continue;float x=(point.x-guiOrigin.x)/guiScale,y=(Screen.height-point.y-guiOrigin.y)/guiScale;if(y<42||y>510||x<0||x>1280)continue;
             Fill(new Rect(x-24,y,48,5),Color.black);Fill(new Rect(x-23,y+1,46*Mathf.Clamp01(h.hp/h.maxHp),3),HumanMatch.SameSide(0,h.team)?new Color(.2f,.85f,.25f):new Color(.95f,.2f,.14f));DrawManaBar(new Rect(x-24,y+6,48,4),h.mana,HumanMatch.F(match.Lines[h.kind].buildingStats,"max_mana"),false);
         }
+        DrawQualityOverlays();
         foreach(var p in match.Pulses)if(!string.IsNullOrEmpty(p.text)&&ShowPulse036(p)) {
             var point=Camera.main.WorldToScreenPoint(World(p.position)+Vector3.up*(3+p.age));if(point.z<=0)continue;
             float x=(point.x-guiOrigin.x)/guiScale,y=(Screen.height-point.y-guiOrigin.y)/guiScale;

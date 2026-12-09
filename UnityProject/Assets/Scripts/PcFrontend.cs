@@ -211,7 +211,7 @@ public sealed partial class PcGame {
             if(moonScene)UpdateMoonCinematic(false);
             CloseVersus();
             ReleaseWinterArtwork();
-            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||moonScene||ashenIntro||match.QuackActive)StartBossSoundtrack();
+            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||moonScene||ashenIntro||match.QuackActive||match.AshenActive||match.ChaosSealActive||match.AbyssTrialActive||match.LastProtocol||match.CursedHorde||match.EternalWinter||match.EluneActive)StartBossSoundtrack();
         }
     }
 

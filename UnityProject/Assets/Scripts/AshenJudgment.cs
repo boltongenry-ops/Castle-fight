@@ -53,20 +53,6 @@ public sealed partial class HumanMatch {
     internal static JObject AshenBossCatalog(JObject original,bool expert){
         var catalog=(JObject)original.DeepClone();
         var lines=(JArray)catalog["lines"];
-        // Empower boss army: Mythic +30% HP / +18% dmg / +2 armor; Expert +50% HP / +30% dmg / +4 armor
-        float hpMult=expert?1.50f:1.30f, dmgMult=expert?1.30f:1.18f;
-        int armorAdd=expert?4:2;
-        foreach(var row in lines.OfType<JObject>()){
-            var s=row["stats"] as JObject;
-            if(s==null||string.IsNullOrEmpty((string)row["unit"]))continue;
-            s["hp"]=Mathf.RoundToInt(F(s,"hp",100)*hpMult);
-            s["armor"]=F(s,"armor")+armorAdd;
-            s["damage"]=Mathf.RoundToInt(F(s,"damage",10)*dmgMult);
-            if(s["weapons"] is JArray weapons){
-                foreach(var w in weapons.OfType<JObject>())
-                    w["damage"]=Mathf.RoundToInt(F(w,"damage",10)*dmgMult);
-            }
-        }
         var hydraSrc=lines.OfType<JObject>().FirstOrDefault(r=>(string)r["building"]=="bH08");
         if(hydraSrc!=null){
             var boss=(JObject)hydraSrc.DeepClone();
@@ -99,6 +85,17 @@ public sealed partial class HumanMatch {
             }
         }
         return catalog;
+    }
+
+    void StrengthenAshenSpawn(Unit unit){
+        if(!AshenActive||unit==null||SideOf(unit.team)!=1)return;
+        string b=Lines[unit.kind].building;
+        if(b==AshenHydraLine||b==AshenMarshalLine)return;
+        float hpMult=ExpertTrial?1.50f:1.30f, dmgMult=ExpertTrial?1.30f:1.18f;
+        unit.maxHp*=hpMult;unit.hp*=hpMult;
+        unit.armor+=ExpertTrial?4:2;
+        if(Lines[unit.kind].weapons.Length>0)
+            unit.attackOverride=Lines[unit.kind].weapons[0].damage*dmgMult;
     }
 
     void BeginAshenJudgment(){

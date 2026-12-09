@@ -95,7 +95,7 @@ public sealed partial class PcGame {
         if(testing)return;
         raceChoice=Mathf.Clamp(PlayerPrefs.GetInt("cf-race",raceChoice),0,MobileContent.RaceResources.Length-1);
         botRaceChoice=Mathf.Clamp(PlayerPrefs.GetInt("cf-bot-race",botRaceChoice),-1,MobileContent.RaceResources.Length-1);
-        matchMode=Mathf.Clamp(PlayerPrefs.GetInt("cf-match-mode",0),0,2);
+        matchMode=Mathf.Clamp(PlayerPrefs.GetInt("cf-match-mode",0),0,3);
         aspectsOn=PlayerPrefs.GetInt("cf-aspects",0)==1;
         roundsChoice=PlayerPrefs.GetInt("cf-rounds",1);
         if(roundsChoice!=1&&roundsChoice!=3&&roundsChoice!=5&&roundsChoice!=7)roundsChoice=1;
@@ -138,9 +138,9 @@ public sealed partial class PcGame {
         AtlasSurface(new Rect(20,20,1240,670));
         GUI.Label(new Rect(38,33,620,51),"Выбор расы",atlasTitle);
         if(Button("setup.back",new Rect(1075,36,160,43),"← Назад")){MainMenu();return;}
-        if(matchMode!=0)choosingBotRace=false;
+        if(matchMode!=0&&matchMode!=3)choosingBotRace=false;
         if(Button("setup.army",new Rect(38,94,173,43),"Ваша армия",!choosingBotRace))choosingBotRace=false;
-        bool enabled=GUI.enabled;GUI.enabled=enabled&&matchMode==0;
+        bool enabled=GUI.enabled;GUI.enabled=enabled&&(matchMode==0||matchMode==3);
         if(Button("setup.enemy",new Rect(220,94,173,43),"Противник",choosingBotRace))choosingBotRace=true;
         GUI.enabled=enabled;
         if(choosingBotRace&&Button("setup.enemy.same",new Rect(402,94,203,43),"Та же раса",botRaceChoice<0))botRaceChoice=-1;
@@ -187,17 +187,17 @@ public sealed partial class PcGame {
         DrawRaceDescription(new Rect(1084,184,144,76),lore,small,ref raceLoreScroll);
         Accent(892,268,336);
         GUI.Label(new Rect(892,276,300,20),"ПАРАМЕТРЫ БИТВЫ",raceEyebrowStyle);
-        string[] modes={"Выбор расы","Случайные расы","Зеркальная битва"};
-        if(OptionRow("setup.mode",300,"Режим",modes[Mathf.Clamp(matchMode,0,2)]))matchMode=(matchMode+1)%3;
+        string[] modes={"Выбор расы","Случайные расы","Зеркальная битва","Полигон (тест)"};
+        if(OptionRow("setup.mode",300,"Режим",modes[Mathf.Clamp(matchMode,0,3)]))matchMode=(matchMode+1)%4;
         bool aspectRace=AspectCount(raceChoice)==2;
         if(OptionRow("setup.rules",344,"Правила",aspectsOn?"Аспекты":"Классика",aspectRace))aspectsOn=!aspectsOn;
         if(OptionRow("setup.rounds",388,"Раунды",roundsChoice.ToString()))roundsChoice=roundsChoice==1?3:roundsChoice==3?5:roundsChoice==5?7:1;
-        bool opponent=matchMode==0;
+        bool opponent=matchMode==0||matchMode==3;
         if(OptionRow("setup.bot-race",432,"Противник",OpponentLabel(),opponent))botRaceChoice=NextOpponent();
         if(OptionRow("setup.gold",476,"Золото",startGold.ToString()))startGold=startGold==250?500:startGold==1000?250:1000;
         if(OptionRow("setup.difficulty",520,"Сложность",new[]{"Спокойный","Обычный","Активный"}[difficulty]))difficulty=(difficulty+1)%3;
         string summary="До "+RequiredWins+" "+(roundsChoice<3?"победы":"побед")+" · армия до 160\n1 спасательный удар на сторону за раунд.";
-        if(matchMode==1)summary+="\nСлучайная раса для каждой стороны в каждом раунде.";
+        if(matchMode==1)summary+="\nСлучайная раса для каждой стороны в каждом раунде.";if(matchMode==3)summary+="\nПолигон: бесконечные золото и дерево, любая раса — удобно проверять модели и баланс.";
         if(aspectsOn&&aspectRace)summary+="\nАспекты: "+AspectField(raceChoice,0,"title")+" / "+AspectField(raceChoice,1,"title");
         else if(aspectRace==false)summary+="\nАспекты этой расы ещё не перенесены.";
         DrawRaceDescription(new Rect(892,558,336,52),summary,raceSummaryStyle,ref raceRulesScroll);

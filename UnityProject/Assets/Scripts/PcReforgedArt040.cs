@@ -131,23 +131,37 @@ public sealed partial class PcGame {
             if(EnsureHdSheet040(key)){
                 var info=reforgedFx[key].info;
                 bool wisp=view.raw=="h051"||view.raw=="h06B";
-                float size=wisp?.65f:.9f;
+                if(wisp)foreach(var r in view.GetComponentsInChildren<Renderer>())if(r.enabled)r.enabled=false;
+                float size=wisp?.78f:.9f;
                 float scale=Mathf.Clamp(view.ClassicHeight*30f*size/(2f*info.HalfSize),.12f,3f);
-                point+=Vector3.up*view.ClassicHeight*(wisp?.45f:.16f);
+                point+=Vector3.up*view.ClassicHeight*(wisp?.48f:.16f);
                 var tint=wisp?JadeLight:AmberFire;
-                DrawRefFx(key,point,elapsed,scale,targetCamera:camera,layer:layer,opacity:wisp?.6f:1,tint:tint);
+                DrawRefFx(key,point,elapsed,scale,targetCamera:camera,layer:layer,opacity:wisp?.95f:1,tint:tint);
                 return;
             }
         }
         if(view.raw=="n02E"||!(catalog?["actors"]?[view.raw] is JArray layers))return;
         float factor=Mathf.Clamp(view.visualScale,.12f,3f);
+        float maxWorldSize=Mathf.Clamp(view.ClassicHeight*.95f,2.2f,4.4f);
         foreach(var emitter in layers){
+            string emitterName=(string)emitter["emitter"]??"";
+            if(emitterName.IndexOf("blood",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("death",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("explosion",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("kaboom",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("portrait",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("outro",StringComparison.OrdinalIgnoreCase)>=0||
+               emitterName.IndexOf("bladestorm",StringComparison.OrdinalIgnoreCase)>=0)continue;
             string key=(string)emitter["key"];
-            if(!EnsureHdSheet040(key))continue;
+            if(!EnsureHdSheet040(key)||!reforgedFx.TryGetValue(key,out var art))continue;
+            if(!art.info.Loops)continue;
+            float layerFactor=factor;
+            float worldSize=2f*art.info.HalfSize*layerFactor/30f;
+            if(worldSize>maxWorldSize&&worldSize>.001f)layerFactor*=maxWorldSize/worldSize;
             var origin=point;
             if(emitter["pivot"] is JArray p&&p.Count==3)
-                origin+=view.transform.rotation*new Vector3((float)p[1],(float)p[2],(float)p[0])*(factor/30f);
-            DrawRefFx(key,origin,elapsed,factor,targetCamera:camera,layer:layer);
+                origin+=view.transform.rotation*new Vector3((float)p[1],(float)p[2],(float)p[0])*(layerFactor/30f);
+            DrawRefFx(key,origin,elapsed,layerFactor,targetCamera:camera,layer:layer);
         }
     }
 

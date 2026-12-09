@@ -52,7 +52,11 @@ public sealed partial class PcGame {
         } else if(SelectedHut is HumanMatch.Hut h&&h.team==0) {
             if(Input.GetKeyDown(KeyCode.P))ToggleProduction(h);
             if(Input.GetKeyDown(KeyCode.R)&&BuildingRepairVisible(h))RepairBuildingOrder(h);
-            if(Input.GetKeyDown(KeyCode.U)&&match.Lines[h.kind].upgrades.Length>0)UpgradeSelected(match.Kind(match.Lines[h.kind].upgrades[0]));
+            if(Input.GetKeyDown(KeyCode.U)&&match.Lines[h.kind].upgrades.Length>0){
+                int upKind=match.Kind(match.Lines[h.kind].upgrades[0]);
+                if(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl))UpgradeAllMatching(upKind);
+                else UpgradeSelected(upKind);
+            }
             if(Input.GetKeyDown(KeyCode.Delete))SellSelected();
         } else if(Input.GetKeyDown(KeyCode.R)&&SelectedUnit is HumanMatch.Unit machine&&UnitRepairVisible(machine))RepairUnitOrder(machine);
     }
@@ -147,9 +151,11 @@ public sealed partial class PcGame {
         if(!rangeRing){rangeRing=Ring("Selected ability radius",visuals.transform);}
         bool targeting=(!string.IsNullOrEmpty(targetedSpell)||selectedItem>=0)&&page==Page.Match&&!MouseOverHud()&&PointerOnTerrain(out _);
         float radius=showRange&&h!=null?BuildingDisplayRadius(h):0;
-        rangeRing.SetActive((radius>0||targeting)&&(page==Page.Match||SpectatorSceneReady));
+        float builderRadius=builderSelected&&h==null&&u==null?BuilderAuraRadius():0;
+        rangeRing.SetActive((radius>0||builderRadius>0||targeting)&&(page==Page.Match||SpectatorSceneReady));
         if(targeting&&PointerOnTerrain(out var hit)){rangeRing.transform.position=hit+Vector3.up*.2f;rangeRing.transform.localScale=Vector3.one*(selectedItem>=0?HumanMatch.F(match.ItemCatalog[match.Inventories[0].slots[selectedItem].id],"area",2):targetedSpell=="rescue"?1000f/30:2);}
         else if(radius>0){rangeRing.transform.position=World(h.position)+Vector3.up*.2f;rangeRing.transform.localScale=Vector3.one*radius;}
+        else if(builderRadius>0){rangeRing.transform.position=builders[0].transform.position+Vector3.up*.2f;rangeRing.transform.localScale=Vector3.one*builderRadius;}
     }
     void RenderHumanEffects() {
         RenderOrcNets();
@@ -287,6 +293,25 @@ public sealed partial class PcGame {
         var line=match.Lines[h.kind];var ids=line.abilities.AsEnumerable();if(line.building=="h061")ids=ids.Concat(new[]{"A0DC"});if(line.building=="h09T")ids=ids.Concat(new[]{"A09S"});
         return ids.Distinct().Where(id=>{var cfg=match.Abilities[id];return cfg!=null&&ContextAbilityVisible(line.building,id,cfg)&&(bool?)cfg["hide_card"]!=true&&((string)cfg["kind"]!="marker"||(bool?)cfg["card_description"]==true||id=="A09S")&&AbilityArt(id);}).ToArray();
     }
+    void UpgradeAllMatching(int targetKind){
+        var cur=SelectedHut;
+        if(cur==null||!cur.paid||cur.team!=0||targetKind<0||targetKind>=match.Lines.Length)return;
+        int sourceKind=cur.kind;
+        var matching=match.Huts.Where(v=>v.team==0&&v.paid&&v.hp>0&&v.kind==sourceKind).OrderBy(v=>v.id).ToArray();
+        int upgraded=0;
+        foreach(var hut in matching){
+            if(onlineMatch){
+                if(match.PurchaseError(0,targetKind,sourceKind)!="")break;
+                if(NetworkCommand(PcServerReplica.BuildingAction("upgrade",hut.id,match.Lines[targetKind].building)))upgraded++;
+                else break;
+            }else{
+                if(match.Upgrade(0,hut.id,targetKind,out _))upgraded++;
+                else break;
+            }
+        }
+        Notice(upgraded>0?"Улучшено зданий: "+upgraded+" из "+matching.Length:match.PurchaseError(0,targetKind,sourceKind));
+    }
+
     void DrawBuildingCard(HumanMatch.Hut h) {
         var l=match.Lines[h.kind];DrawBuildingCombat(h);
         string info=BuildingStatus(h);
@@ -314,6 +339,16 @@ public sealed partial class PcGame {
         if(h.team!=0||SpectatorSceneReady)return;
         if(!h.paid){if(ArtButton("building.resume",Slot(0,0),Extra("repair"),"","Продолжить незавершённое строительство")){match.ResumeBuilding(0,h.id);FocusBuilder();}if(ArtButton("building.cancel",Slot(3,2),CommandIcon(8),"Del","Отменить строительство\nОсвободить клетку и резерв золота, дерева и легендарного места"))SellSelected();return;}
         for(int i=0;i<l.upgrades.Length;i++){int k=match.Kind(l.upgrades[i]);var next=match.Lines[k];string tip="Улучшить: "+next.name+"\n"+Cost(next,h.team)+(next.Producer?"\nВыпуск после улучшения: "+(15+(h.spent+next.cost)/20f).ToString("F1")+" сек.":"\n"+BuildingSummary(next.building)+"\nМана: +"+HumanMatch.F(next.buildingStats,"mana_regen").ToString("F2")+" / с");if(ArtButton("upgrade."+next.building,Slot(i,0),BuilderBuildingIcon(k),i==0?"U":"",tip))UpgradeSelected(k);}
+        if(l.upgrades.Length>0){
+            int sameCount=match.Huts.Count(v=>v.team==0&&v.paid&&v.hp>0&&v.kind==h.kind);
+            if(sameCount>=2){
+                int firstUp=match.Kind(l.upgrades[0]);
+                var next=match.Lines[firstUp];
+                if(ArtButton("upgrade.all",Slot(0,2),BuilderBuildingIcon(firstUp),"×"+sameCount,
+                    "Улучшить все ("+sameCount+" шт.) · Ctrl+U\nУлучшает одинаковые здания до «"+next.name+"», пока хватает ресурсов"))
+                    UpgradeAllMatching(firstUp);
+            }
+        }
         if(l.Producer&&ArtButton("building.pause",Slot(0,1),Extra(h.paused?"resume_all":"pause"),"P",h.paused?"Возобновить производство":"Приостановить производство",h.paused))ToggleProduction(h);
         if(BuildingRepairVisible(h)&&ArtButton("building.repair",Slot(1,2),Extra("repair"),"R",
             "Починить (R)\nСтроитель восстанавливает 15 здоровья в секунду · бесплатно",

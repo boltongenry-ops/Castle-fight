@@ -27,7 +27,7 @@ public sealed class PcModel : MonoBehaviour {
         state.time=attackAge>=0?Mathf.Min(time,clip.length):Mathf.Repeat(time,Mathf.Max(.01f,clip.length));
         player.Sample();player.Stop();
     }
-    static float RosterScale(string id){
+    static float RosterScale(string id,bool hd){
         switch(id){
             case "bU00": case "bU01": case "bU03": case "pU01": case "pU15": return 1.16f;
             case "bU02": case "bU04": case "bU07": case "nP0E": case "nP0F": case "pU02": case "pU14": return 1.25f;
@@ -38,11 +38,89 @@ public sealed class PcModel : MonoBehaviour {
             case "nP07": case "nP08": case "nP0B": case "nP0C": case "cU06": case "cU16": return 1.12f;
             case "cU05": case "cU15": return 1.08f;
             case "o003": case "o00F": return 0.84f;
-            case "o009": return 0.76f;
+            case "o009": return hd?0.62f:0.76f;
+            // Elementals: normalize classic & HD sizes (HD water elementals h02W/h02X are fixed on Classic size below)
+            case "h02W": return hd?1.00f:1.32f;
+            case "h02X": return hd?1.00f:1.12f;
+            case "h02Y": return hd?1.00f:0.95f;
+            case "o00C": return hd?1.00f:1.95f;
+            case "o00D": return hd?0.84f:1.50f;
+            case "o00E": return hd?0.78f:1.45f;
+            case "h03N": return hd?0.88f:0.52f;
+            case "h02Z": return hd?1.00f:0.65f;
+            case "h030": return hd?1.00f:0.85f;
+            case "h03V": return hd?1.08f:1.22f;
+            case "h03P": return hd?1.00f:0.92f;
+            case "h03R": return hd?0.88f:0.80f;
+            case "h051": return 1.00f;
+            // Cross-race readability: bring abnormally tiny/giant units into sensible bounds
+            case "n00T": return 1.95f;
+            case "nN04": return hd?1.65f:1.15f;
+            case "n025": return 1.55f;
+            case "n00U": case "n01N": return 1.65f;
+            case "o001": return 1.45f;
+            case "n01W": return 1.50f;
+            case "n004": return 1.35f;
+            case "n01V": return 1.25f;
+            case "n017": case "n00I": return 1.22f;
+            case "n01S": return 1.20f;
+            case "h016": return hd?0.84f:1.45f;
+            case "n01Q": case "n01R": return hd?0.78f:0.82f;
+            case "n01P": return hd?0.90f:0.88f;
             default:return 1f;
         }
     }
     Material soulHalo;
+    static readonly Dictionary<Material,Material> fixedReforgedSurfaces=new Dictionary<Material,Material>();
+    static Material FixReforgedMaterial(Material src){
+        if(!src||!src.mainTexture||!src.HasProperty("_DstBlend"))return src;
+        if(fixedReforgedSurfaces.TryGetValue(src,out var cached)&&cached)return cached;
+        string tex=src.mainTexture.name??"";
+        bool hide=tex.IndexOf("_Normal_diff",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("BlankAdditive",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("Ensnare_Diffuse_emis",StringComparison.OrdinalIgnoreCase)>=0;
+        bool additive=!hide&&src.GetInt("_DstBlend")==0&&(
+            tex.IndexOf("WaterIntense",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("FountainWater_Emis",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("Green_Glow",StringComparison.OrdinalIgnoreCase)>=0);
+        bool alphaWater=!hide&&!additive&&src.GetInt("_DstBlend")==0&&(
+            tex.IndexOf("WaterSpray",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("FountainWater_Diff",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("WaterFall",StringComparison.OrdinalIgnoreCase)>=0||
+            tex.IndexOf("FountainDefiled",StringComparison.OrdinalIgnoreCase)>=0);
+        if(!hide&&!additive&&!alphaWater)return src;
+        var clone=new Material(src){name=src.name+" (fixed)",hideFlags=HideFlags.HideAndDontSave};
+        if(hide){
+            if(clone.HasProperty("_Cutoff"))clone.SetFloat("_Cutoff",2f);
+            if(clone.HasProperty("_NativeAlpha"))clone.SetFloat("_NativeAlpha",0f);
+            clone.SetInt("_ZWrite",0);
+        }else if(additive){
+            clone.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            clone.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.One);
+            clone.SetInt("_ZWrite",0);
+            if(clone.HasProperty("_Unlit"))clone.SetFloat("_Unlit",.68f);
+            clone.renderQueue=3000;
+        }else{
+            clone.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            clone.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            clone.SetInt("_ZWrite",0);
+            if(clone.HasProperty("_NativeAlpha")&&tex.IndexOf("WaterSpray",StringComparison.OrdinalIgnoreCase)<0)
+                clone.SetFloat("_NativeAlpha",.72f);
+            clone.renderQueue=3000;
+        }
+        return fixedReforgedSurfaces[src]=clone;
+    }
+    void PrepareReforgedSurfaces(){
+        foreach(var r in GetComponentsInChildren<Renderer>(true)){
+            var mats=r.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var next=FixReforgedMaterial(mats[i]);
+                if(next!=mats[i]){mats[i]=next;changed=true;}
+            }
+            if(changed)r.sharedMaterials=mats;
+        }
+    }
     void PrepareSoulTower(){
         // The classic ziggurat carries its radial glow on Plane03/Plane05 (surface 3).
         var skin=animatedRoot.GetComponentInChildren<SkinnedMeshRenderer>();
@@ -61,8 +139,37 @@ public sealed class PcModel : MonoBehaviour {
             AcidMuzzle=animatedRoot.transform.Find("Siege Crawler rig/Hull/AcidMuzzle");
         float rosterScale=appearanceKey!=null&&appearanceKey.StartsWith("yalorol-",StringComparison.Ordinal)?
             raw switch {"bU00"=>.88f,"bU01"=>.90f,"bU02"=>.97f,"bU03"=>.89f,"bU04"=>.95f,
-                "bU06"=>1.46f,"bU10"=>1.46f,_=>RosterScale(raw)}:RosterScale(raw);
-        if(rosterScale!=1f){transform.localScale*=rosterScale;godotHeight*=rosterScale;}
+                "bU06"=>1.46f,"bU10"=>1.46f,_=>RosterScale(raw,reforged)}:RosterScale(raw,reforged);
+        if(rosterScale!=1f){transform.localScale*=rosterScale;godotHeight*=rosterScale;visualScale*=rosterScale;}
+        if(reforged&&(raw=="h02W"||raw=="h02X"||raw=="h02Y")){
+            var classicSize=transform.Find("Classic size");
+            float targetScale=raw=="h02W"?.50f:raw=="h02X"?.47f:.49f;
+            if(classicSize)classicSize.localScale=Vector3.one*targetScale;
+            godotHeight=raw=="h02W"?3.2f:raw=="h02X"?3.9f:4.5f;
+            visualScale=targetScale;
+        }
+        if(reforged&&(raw=="h051"||raw=="h06B")){
+            var classicSize=transform.Find("Classic size");
+            if(classicSize){classicSize.localScale=Vector3.one*(raw=="h051"?1.1f:.65f);classicSize.localPosition=new Vector3(0,1.1f,0);}
+            godotHeight=2.8f;
+            visualScale=1f;
+        }
+        if(reforged){
+            var cs=transform.Find("Classic size");
+            if(cs){
+                switch(raw){
+                    case "YTct": cs.localScale=Vector3.one*.16f;cs.localPosition=new Vector3(0,.58f,0);godotHeight=2.5f;visualScale=.16f;break;
+                    case "e000": cs.localScale=Vector3.one*.58f;cs.localPosition=new Vector3(0,-.42f,0);break;
+                    case "n01Y": cs.localScale=Vector3.one*.76f;break;
+                    case "h04I": cs.localScale=Vector3.one*.68f;cs.localPosition=new Vector3(0,.62f,0);break;
+                    case "o00F": cs.localScale=Vector3.one*.72f;break;
+                    case "h00N": cs.localScale=new Vector3(1.12f,1.35f,1.12f);godotHeight=6.2f;break;
+                    case "h00Y": case "h012": case "h05E":
+                        var p=cs.localPosition;cs.localPosition=new Vector3(p.x,p.y*.38f,p.z);break;
+                }
+            }
+            PrepareReforgedSurfaces();
+        }
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;
         foreach(var animator in GetComponentsInChildren<Animator>())animator.enabled=false;
         player=animatedRoot.GetComponent<Animation>();if(!player)player=animatedRoot.AddComponent<Animation>();

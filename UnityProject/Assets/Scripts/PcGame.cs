@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.6";
+    string Version=>MobileContent.Active?Application.version:"0.53.8";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -231,7 +231,7 @@ public sealed partial class PcGame : MonoBehaviour {
         page=Page.Match;chosen=-1;accumulator=0;StartCoroutine(PrepareAstralVisuals());
         visuals=new GameObject("Offline "+RaceEnglish+" 1v1");
         visuals.AddComponent<BattleAudio>().Bind(match,World,FogVisible);
-        constructionPage=0;builderSelected=true;selectedCastle=false;selectedItem=-1;selectedHut=selectedUnit=-1;targetedSpell=null;buildMenu=false;moveOrder=false;
+        constructionPage=0;queuedKind=-1;toastLeft=0;enemyBoostSeen.Clear();enemyCooldownSeen.Clear();builderSelected=true;selectedCastle=false;selectedItem=-1;selectedHut=selectedUnit=-1;targetedSpell=null;buildMenu=false;moveOrder=false;
         foreach(var c in castleObjects)c.SetActive(true);
         controls.FocusMatchStart(StartCamera(options).Distance);controls.buildGrid.SetActive(false);Notice("Рабочий выбран.");
         if(match.EternalWinter)BeginWinterIntro();
@@ -241,6 +241,14 @@ public sealed partial class PcGame : MonoBehaviour {
         if(match.AbyssTrialActive)BeginAbyssIntro();
         if(match.ChaosSealActive)BeginChaosSealIntro();
         if(match.AshenActive)BeginAshenIntro();
+        if(skipNextIntro){
+            skipNextIntro=false;
+            if(hordeIntro)EndHordeIntro();
+            if(protocolIntro)EndProtocolIntro();
+            if(abyssIntro)EndAbyssIntro();
+            if(sealIntro)EndChaosSealIntro();
+            if(ashenIntro)EndAshenIntro();
+        }
         if(match.EluneActive)BeginMoonIntro();
         if(match.QuackActive)BeginQuackPresentation();
         Debug.Log("CF_PC_MATCH_START race="+RaceEnglish+" botRace="+BotRaceName+" gold="+startGold+" difficulty="+difficulty+" aspects="+(aspectRound?1:0)+" mode="+matchMode);
@@ -257,7 +265,7 @@ public sealed partial class PcGame : MonoBehaviour {
         ClearWorkshopBattle();ClearCrimsonSeal();
         ClearOnlineProjectiles();
         aspectInfoOpen=false;skillCardUnit=-1;skillCardPage=0;
-        if(visuals){visuals.SetActive(false);Destroy(visuals);}units.Clear();huts.Clear();projectiles.Clear();rosterFlights.Clear();match=null;chosen=-1;
+        if(visuals){visuals.SetActive(false);Destroy(visuals);}units.Clear();huts.Clear();projectiles.Clear();rosterFlights.Clear();match=null;chosen=-1;repeatBuild=false;battleSpeed=1f;
         nativeFlames.Clear();
         if(preview)Destroy(preview);if(previewMaterial)Destroy(previewMaterial);preview=null;previewMaterial=null;
         Art036.casts.Clear();Art036.hutTeams.Clear();Art036.unitKinds.Clear();ClearHumanEffects();ClearNorthernViews();ClearMechViews();ClearUndeadViews();ClearCorruptedViews();ClearElementalViews();ClearNightViews();ClearElvenViews();ClearFinalViews();
@@ -269,6 +277,73 @@ public sealed partial class PcGame : MonoBehaviour {
     void MainMenu(){bool hadContent=match!=null||page==Page.Guide;noticeLeft=0;CloseVersus();CloseGuide();EndChallenge();if(onlineMatch){onlineMatch=false;onlineStarted=false;onlineReplica=null;StopDirectory();}ClearMatch();ReleaseIdleRaceAssets(hadContent);series=null;page=Page.Main;controls.Focus("castle");}
     Vector3 World(Vector2 point)=>terrain.Position(point.x*30,point.y*30,true);
     void Select(int line){if(!builderSelected)return;selectedItem=-1;buildMenu=true;chosen=line;moveOrder=false;var reason=match.PurchaseError(0,line);Notice(reason.Length>0?reason:"Приказ рабочему: "+match.Lines[line].name+(Application.isMobilePlatform?". Коснитесь места постройки.":". ЛКМ — место · ПКМ — отмена."));}
+    bool repeatBuild, skipNextIntro, showSpawnTimers;
+    // Queued construction: reserve a cell and let the builder start the moment the gold arrives.
+    int queuedKind=-1,queuedX,queuedY;
+    string toastText="";float toastLeft;
+    readonly Dictionary<string,float> enemyBoostSeen=new Dictionary<string,float>();
+    readonly Dictionary<string,float> enemyCooldownSeen=new Dictionary<string,float>();
+    bool Sandbox=>matchMode==3&&activeChallenge==null&&!onlineMatch;
+    void Toast(string text){toastText=text;toastLeft=3.2f;}
+    void UpdateQualityOfLife(){
+        if(match==null||page!=Page.Match){return;}
+        if(toastLeft>0)toastLeft-=Time.unscaledDeltaTime;
+        if(Sandbox){
+            if(match.Gold[0]<99000)match.Gold[0]=99999;
+            if(match.Wood[0]<9000)match.Wood[0]=9999;
+        }
+        if(queuedKind>=0&&!onlineMatch){
+            if(match.Huts.Any(h=>h.team==0&&h.x==queuedX&&h.y==queuedY)){queuedKind=-1;}
+            else if(match.PurchaseError(0,queuedKind)==""&&match.TryBuild(0,queuedKind,queuedX,queuedY,out _)){
+                Toast("Заказ выполнен: "+match.Lines[queuedKind].name);
+                queuedKind=-1;
+            }
+        }
+        if(onlineMatch||SpectatorSceneReady||match.OwnerCount<2)return;
+        var bag=match.Inventories[1];
+        foreach(var boost in bag.boosts){
+            if(boost.left<=0||match.ItemCatalog[boost.id]==null)continue;
+            enemyBoostSeen.TryGetValue(boost.id,out float last);
+            if(boost.left>last+.5f)Toast("Враг применил: "+(string)match.ItemCatalog[boost.id]["name"]);
+            enemyBoostSeen[boost.id]=boost.left;
+        }
+        foreach(var pair in bag.cooldowns){
+            enemyCooldownSeen.TryGetValue(pair.Key,out float last);
+            if(pair.Value>last+1f&&match.ItemCatalog[pair.Key]!=null)Toast("Враг использовал: "+(string)match.ItemCatalog[pair.Key]["name"]);
+            enemyCooldownSeen[pair.Key]=pair.Value;
+        }
+    }
+    float BuilderAuraRadius(){
+        float radius=0;
+        foreach(var slot in match.Inventories[0].slots){
+            var item=match.ItemCatalog[slot.id];if(item==null)continue;
+            float aura=HumanMatch.F(item,"aura_range",0);
+            if(aura>0&&aura<150)radius=Mathf.Max(radius,aura);
+            if(HumanMatch.F(item,"repair")>0)radius=Mathf.Max(radius,HumanMatch.F(item,"range",23.333333f));
+        }
+        return radius;
+    }
+    float battleSpeed=1f;
+    void CycleBattleSpeed(){
+        battleSpeed=battleSpeed<1.25f?1.5f:battleSpeed<1.75f?2f:1f;
+        Notice("Скорость боя: "+(battleSpeed==1.5f?"1.5×":Mathf.RoundToInt(battleSpeed)+"×"));
+    }
+    void FocusBattlefront(){
+        if(match==null)return;
+        var fighters=match.Units.Where(u=>u.hp>0&&u.onRoad&&!match.Hidden(u)&&CanSeeUnit(u)).ToArray();
+        if(fighters.Length==0){controls.Focus("river");return;}
+        var ally=fighters.Where(u=>HumanMatch.SameSide(0,u.team)).OrderByDescending(u=>u.position.x).FirstOrDefault();
+        var enemy=fighters.Where(u=>!HumanMatch.SameSide(0,u.team)).OrderBy(u=>u.position.x).FirstOrDefault();
+        Vector2 target=ally!=null&&enemy!=null?(ally.position+enemy.position)*.5f:ally!=null?ally.position:enemy.position;
+        controls.PanToWorld(World(target));
+    }
+    void RestartOfflineRound(){
+        if(onlineMatch)return;
+        skipNextIntro=true;
+        page=Page.Match;
+        if(series!=null&&series.Finished)BeginOfflineVersus();
+        else BeginOfflineVersus(true);
+    }
     bool Place(int x,int y){
         if(chosen<0)return false;
         var line=match.Lines[chosen];
@@ -278,9 +353,20 @@ public sealed partial class PcGame : MonoBehaviour {
             if(!NetworkCommand(PcServerReplica.Build(line.building,HumanMatch.Plot(0,x,y))))return false;
             Notice("Приказ на строительство отправлен");
         }else{
-            if(!match.TryBuild(0,chosen,x,y,out string message)){Notice(message);return false;}
+            if(!match.TryBuild(0,chosen,x,y,out string message)){
+                if(message.StartsWith("Нужно золота",StringComparison.Ordinal)&&LocalBuildCell(x,y)&&!match.Huts.Any(v=>v.team==0&&v.x==x&&v.y==y)){
+                    queuedKind=chosen;queuedX=x;queuedY=y;
+                    Notice("Заказ: "+line.name+" — начнётся, когда хватит золота (Esc — отмена)");
+                }else Notice(message);
+                return false;
+            }
             Notice("Строится: "+line.name);
             WorkshopBuildingPlaced(HumanMatch.Plot(0,x,y));
+        }
+        bool keep=repeatBuild||(!Application.isMobilePlatform&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)));
+        if(keep&&match.PurchaseError(0,chosen)==""){
+            hoverValid=false;
+            return true;
         }
         chosen=-1;buildMenu=false;hoverValid=false;
         if(preview)preview.SetActive(false);
@@ -334,6 +420,7 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(onlineMatch&&showStickerPicker)showStickerPicker=false;
             else if(onlineMatch&&showBattleChat)showBattleChat=false;
             else if(page==Page.Match&&selectedItem>=0)selectedItem=-1;
+            else if(page==Page.Match&&queuedKind>=0){queuedKind=-1;Notice("Заказ отменён");}
             else if(page==Page.Match&&selectedCastle)FocusBuilder();
             else if(page==Page.Match&&moveOrder)moveOrder=false;
             else if(page==Page.Match&&!string.IsNullOrEmpty(targetedSpell))targetedSpell=null;
@@ -367,7 +454,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(aspectWaiting)AspectTick(Time.unscaledDeltaTime);
         if(page!=Page.Match){aspectWaiting=false;selectionPending=selectionDragging=false;}
         if((page==Page.Match||page==Page.Teams)&&!aspectWaiting&&!NetworkBlocked) {
-            if(!onlineMatch){if(!testing||!testHoldAuthority)accumulator+=Mathf.Min(Time.unscaledDeltaTime,.2f);
+            if(!onlineMatch){if(!testing||!testHoldAuthority)accumulator+=Mathf.Min(Time.unscaledDeltaTime,.2f)*(SpectatorSceneReady?1f:battleSpeed);
             while(accumulator>=.05f&&!yurneroScene&&!winterFinale&&!protocolMarchIntro&&quackScene==QuackScene.None&&(page==Page.Match||page==Page.Teams)){Tick(.05f);accumulator-=.05f;}}
             if(yurneroScene||winterFinale||protocolMarchIntro||quackScene!=QuackScene.None)return;
             if(HelpOpen){
@@ -377,11 +464,14 @@ public sealed partial class PcGame : MonoBehaviour {
             }else if(page==Page.Match&&!AccountOverlayOpen){
             if(Input.GetKeyDown(KeyCode.F1))FocusBuilder();
             if(Input.GetKeyDown(KeyCode.F2))SelectCastle();
+            if(Input.GetKeyDown(KeyCode.Space)&&!showBattleChat&&!showVoicePanel&&!AccountOverlayOpen)FocusBattlefront();
             if(!testing&&(!onlineMatch||onlineStarted)&&!showBattleChat&&!showVoicePanel)HandleCommandKeys();
             if(!testing&&(!onlineMatch||onlineStarted)){if(Application.isMobilePlatform)HandleTouchWorld();else HandleBuilderMouse();}
             if(!onlineMatch||onlineStarted)UpdatePlacement();
             }
         } else {if(preview)preview.SetActive(false);if(localGrid)localGrid.SetActive(false);}
+        UpdateQualityOfLife();
+        if(Input.GetKeyDown(KeyCode.T)&&match!=null&&page==Page.Match&&!showBattleChat&&!showVoicePanel&&chosen<0){showSpawnTimers=!showSpawnTimers;Notice(showSpawnTimers?"Таймеры выпуска включены (T)":"Таймеры выпуска выключены (T)");}
         if(match!=null)RenderMatch();
     }
     bool LocalBuildCell(int x,int y)=>HumanMatch.LegalCell(onlineMatch?NetworkViewSide:0,onlineMatch&&NetworkViewSide==1?31-x:x,y);
@@ -619,9 +709,9 @@ public sealed partial class PcGame : MonoBehaviour {
         for(int i=0;i<8;i++){var plane=new Plane(Vector3.up,new Vector3(0,surface,0));if(!plane.Raycast(ray,out float distance))return false;hit=ray.GetPoint(distance);surface=terrain.Height(hit.x*30,-hit.z*30,true);}
         return NativeMapTerrain.Contains(hit.x*30,-hit.z*30);
     }
-    bool HudContains(Vector2 p)=>p.x<0||p.x>1280||p.y<28||
+    bool HudContains(Vector2 p)=>p.x<0||p.x>1280||p.y<(Application.isMobilePlatform?44:28)||
         (HudThemeIndex==0?p.y>=520:ThemedHudBottomContains(p))||
-        new Rect(5,31,52,52).Contains(p)||new Rect(546,0,184,66).Contains(p)&&HudThemeIndex!=0||
+        new Rect(5,31,52,52).Contains(p)||new Rect(5,Application.isMobilePlatform?104:89,52,Application.isMobilePlatform?34:26).Contains(p)||new Rect(546,0,184,66).Contains(p)&&HudThemeIndex!=0||
         new Rect(546,0,144,66).Contains(p)||new Rect(948,31,327,scoreExpanded?112:29).Contains(p)||
         (aspectInfoOpen||!string.IsNullOrEmpty(spellDetailsId))&&PassiveAspectPanel.Contains(p);
     bool MouseOverHud() {
@@ -830,9 +920,17 @@ public sealed partial class PcGame : MonoBehaviour {
         string caption=page==Page.Result?(match.Winner==0?"Победа":match.Winner==1?"Поражение":"Ничья"):page==Page.Leave?"Завершить матч?":"Пауза";
         Text(450,215,380,60,caption,heading);
         if(page==Page.Pause) {
-            if(Button("pause.resume",new Rect(450,300,380,52),"Продолжить",true))page=Page.Match;
-            if(Button("pause.settings",new Rect(450,369,380,48),"Настройки"))OpenSettings();
-            if(Button("pause.leave",new Rect(450,434,380,48),"Сдаться"))page=Page.Leave;
+            if(Button("pause.resume",new Rect(450,278,380,46),"Продолжить",true))page=Page.Match;
+            if(!onlineMatch&&Button("pause.restart",new Rect(450,334,380,44),"Перезапустить раунд"))RestartOfflineRound();
+            if(Button("pause.settings",new Rect(450,onlineMatch?338:388,380,44),"Настройки"))OpenSettings();
+            if(Button("pause.leave",new Rect(450,onlineMatch?394:442,380,44),"Сдаться"))page=Page.Leave;
+            float volY=onlineMatch?456:498;
+            GUI.Label(new Rect(450,volY,140,26),"Звук: "+Mathf.RoundToInt(options.volume*100)+"%",small);
+            float nextVol=GUI.HorizontalSlider(new Rect(590,volY+6,158,20),options.volume,0f,1f);
+            if(Mathf.Abs(nextVol-options.volume)>.005f){options.volume=nextVol;AudioListener.volume=nextVol;SaveSettings();}
+            if(Button("pause.mute",new Rect(756,volY-2,74,28),options.volume>.01f?"Тихо":"Вкл")){
+                options.volume=options.volume>.01f?0f:.8f;AudioListener.volume=options.volume;SaveSettings();
+            }
         } else if(page==Page.Leave) {
             Text(450,293,380,50,"Текущий раунд будет завершён.",label);
             if(Button("leave.confirm",new Rect(450,375,380,48),"Да, сдаться")){if(onlineMatch)NetworkReturnToMenu();else{match.Surrender(0);series.FinishRound(match.Winner);SettleChallenge();SettleMatchReward();page=Page.Result;}}
@@ -840,8 +938,24 @@ public sealed partial class PcGame : MonoBehaviour {
         } else {
             Text(450,290,380,75,(series.Finished?"Серия завершена":"Раунд "+series.Round+" / "+series.Rounds)+" · счёт "+series.Wins[0]+":"+series.Wins[1]+"\nВремя: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" · Погибло: "+match.Kills,label);
             DrawChallengeResult();DrawMatchReward(new Rect(450,508,380,64));GUI.enabled=!onlineMatch||!onlineDecision;
-            if(Button("result.again",new Rect(450,385,380,48),onlineMatch&&onlineDecision?"Ожидаем соперника":series.Finished?"Реванш":series.Draw?"Переиграть раунд":"Следующий раунд",true)){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="next_round" });}else if(series.Finished)BeginOfflineVersus();else if(series.Advance())BeginOfflineVersus(true);}
+            if(Button("result.again",new Rect(450,385,380,48),onlineMatch&&onlineDecision?"Ожидаем соперника":series.Finished?"Реванш":series.Draw?"Переиграть раунд":"Следующий раунд",true)){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="next_round" });}else if(series.Finished){skipNextIntro=true;BeginOfflineVersus();}else if(series.Advance()){skipNextIntro=true;BeginOfflineVersus(true);}}
             if(Button("result.menu",new Rect(450,450,380,48),onlineMatch?"Вернуться в комнату":"Главное меню")){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="return_lobby" });}else MainMenu();}GUI.enabled=true;
+            if(match.PlayerUnitDamage.Count>0||match.PlayerCastleDamage>0){
+                var mvp=new Rect(862,210,308,295);
+                Box(mvp);
+                Text(mvp.x+16,mvp.y+12,mvp.width-32,30,"Итоги боя · MVP",new GUIStyle(heading){fontSize=20});
+                var top=match.PlayerUnitDamage.OrderByDescending(kv=>kv.Value).Take(4).ToArray();
+                float maxDmg=top.Length>0?Mathf.Max(1f,top[0].Value):1f;
+                for(int i=0;i<top.Length;i++){
+                    float ry=mvp.y+50+i*42;
+                    Text(mvp.x+16,ry,mvp.width-110,20,(i+1)+". "+top[i].Key,small);
+                    GUI.Label(new Rect(mvp.xMax-94,ry,78,20),Mathf.RoundToInt(top[i].Value).ToString("N0"),new GUIStyle(small){alignment=TextAnchor.MiddleRight,normal={textColor=new Color(1f,.84f,.42f)}});
+                    Fill(new Rect(mvp.x+16,ry+23,mvp.width-32,6),new Color(.14f,.12f,.10f));
+                    Fill(new Rect(mvp.x+16,ry+23,(mvp.width-32)*(top[i].Value/maxDmg),6),i==0?new Color(.96f,.68f,.20f):new Color(.64f,.52f,.32f));
+                }
+                Text(mvp.x+16,mvp.yMax-62,mvp.width-32,24,"Урон по замку: "+Mathf.RoundToInt(match.PlayerCastleDamage).ToString("N0"),small);
+                Text(mvp.x+16,mvp.yMax-36,mvp.width-32,24,"Итоговый доход: +"+Mathf.RoundToInt(match.Income(0))+" / 10 с",small);
+            }
         }
     }
     void OnDestroy(){ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
