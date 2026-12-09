@@ -220,6 +220,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(duoCatalogs==null)ApplyUltimateRound(ref first,ref second);
         if(ActiveExpertTrial&&ActiveChallengeFamily==HumanMatch.WinterTrial)second=HumanMatch.WinterBossCatalog(second);
         if(ActiveChallengeFamily==HumanMatch.EluneTrial)second=HumanMatch.EluneBossCatalog(second,ActiveExpertTrial);
+        if(ActiveChallengeFamily==HumanMatch.AshenTrial)second=HumanMatch.AshenBossCatalog(second,ActiveExpertTrial);
         if(HasExpertFinale(ActiveChallengeId))second=HumanMatch.ExpertFinaleCatalog(second,ActiveChallengeFamily);
         bool aspectRound=aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
         match=new HumanMatch(first,startGold,difficulty,-1,-1,second,
@@ -239,6 +240,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(match.LastProtocol)BeginProtocolIntro();
         if(match.AbyssTrialActive)BeginAbyssIntro();
         if(match.ChaosSealActive)BeginChaosSealIntro();
+        if(match.AshenActive)BeginAshenIntro();
         if(match.EluneActive)BeginMoonIntro();
         if(match.QuackActive)BeginQuackPresentation();
         Debug.Log("CF_PC_MATCH_START race="+RaceEnglish+" botRace="+BotRaceName+" gold="+startGold+" difficulty="+difficulty+" aspects="+(aspectRound?1:0)+" mode="+matchMode);
@@ -251,7 +253,7 @@ public sealed partial class PcGame : MonoBehaviour {
         ClearRandomiusPresentation();
         ClearBattleAtmosphere();
         ClearChoirCastle();castleThemes.Clear();
-        ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAstralVisuals();ClearMoonTrial();ClearQuack();ClearGreatQuackArt();ClearExpertBossArt();
+        ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();ClearQuack();ClearGreatQuackArt();ClearExpertBossArt();
         ClearWorkshopBattle();ClearCrimsonSeal();
         ClearOnlineProjectiles();
         aspectInfoOpen=false;skillCardUnit=-1;skillCardPage=0;
@@ -303,11 +305,13 @@ public sealed partial class PcGame : MonoBehaviour {
         if(abyssIntro){UpdateAbyssIntro();return;}
         if(moonScene){UpdateMoonCinematic();return;}
         if(sealIntro){UpdateChaosSealIntro();return;}
+        if(ashenIntro){UpdateAshenIntro();return;}
         if(quackScene!=QuackScene.None){UpdateQuackScene();return;}
         if(match!=null&&match.QuackActive)UpdateQuackEmoji();
         if(protocolMarchIntro){UpdateProtocolMarchIntro();return;}
         if(choirIntro){UpdateChoirIntro();return;}
         if(match!=null&&match.FuneralChoir)UpdateChoirBattle();
+        if(match!=null&&match.AshenActive)UpdateAshenEffects();
         if(winterIntro){UpdateWinterIntro();return;}
         if(winterFinale){UpdateWinterFinale();return;}
         UpdateBossSoundtrack();
@@ -521,6 +525,8 @@ public sealed partial class PcGame : MonoBehaviour {
                 }
                 if(match.Lines[u.kind].unit==HumanMatch.HydraRaw)view.transform.localScale*=2.15f;
                 if(match.Lines[u.kind].building==HumanMatch.EluneQueenLine)view.transform.localScale*=2.25f;
+                if(match.Lines[u.kind].building==HumanMatch.AshenHydraLine)view.transform.localScale*=1.75f;
+                if(match.Lines[u.kind].building==HumanMatch.AshenMarshalLine)view.transform.localScale*=1.55f;
             }
             if(transformed&&!newForm)ApplyDemonicTwinAtlas(view);
             float height=SpectatorSceneReady?SpectatorUnitHeight(u):match.Height(u);
@@ -746,6 +752,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(abyssIntro){DrawAbyssIntro();GUI.matrix=previous;return;}
         if(moonScene){DrawMoonCinematic();GUI.matrix=previous;return;}
         if(sealIntro){DrawChaosSealIntro();GUI.matrix=previous;return;}
+        if(ashenIntro){DrawAshenIntro();GUI.matrix=previous;return;}
         if(match!=null&&match.QuackActive)DrawQuackRain();
         if(quackScene!=QuackScene.None){DrawQuackScene();GUI.matrix=previous;return;}
         if(protocolMarchIntro){DrawProtocolMarchIntro();GUI.matrix=previous;return;}
@@ -837,7 +844,7 @@ public sealed partial class PcGame : MonoBehaviour {
             if(Button("result.menu",new Rect(450,450,380,48),onlineMatch?"Вернуться в комнату":"Главное меню")){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="return_lobby" });}else MainMenu();}GUI.enabled=true;
         }
     }
-    void OnDestroy(){ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

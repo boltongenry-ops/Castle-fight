@@ -66,14 +66,21 @@ public sealed partial class PcGame {
         if(string.IsNullOrEmpty(raw))return null;
         string key=folder+"/"+raw;
         if(authoredIcons.TryGetValue(key,out var icon))return icon;
-        var asset=Resources.Load<TextAsset>(key);
         byte[] png=null;
-        if(asset){
-            png=asset.bytes;
-            Resources.UnloadAsset(asset);
-        }else if(!Application.isMobilePlatform){
-            var path=MobileContent.Media("Frontend/"+key+".png");
-            if(File.Exists(path))png=File.ReadAllBytes(path);
+        if(!Application.isMobilePlatform){
+            var local=Path.Combine(Application.streamingAssetsPath,"Frontend",key.Replace('/',Path.DirectorySeparatorChar)+".png");
+            if(File.Exists(local))png=File.ReadAllBytes(local);
+            else{
+                var path=MobileContent.Media("Frontend/"+key+".png");
+                if(File.Exists(path))png=File.ReadAllBytes(path);
+            }
+        }
+        if(png==null){
+            var asset=Resources.Load<TextAsset>(key);
+            if(asset){
+                png=asset.bytes;
+                Resources.UnloadAsset(asset);
+            }
         }
         if(png!=null){
             icon=new Texture2D(2,2,TextureFormat.RGBA32,mipmaps,linear){name=prefix+raw,wrapMode=TextureWrapMode.Clamp,
@@ -98,9 +105,13 @@ public sealed partial class PcGame {
         }
     }
     Texture2D CatalogBuildingIcon(int race,int row,string raw){
-        if(race==BlackHand.Race&&LocalLegion&&row is >=12 and <=14){
-            var branch=BlackHandUi.Fighter("bU"+row,true);
+        if(race==BlackHand.Race&&LocalLegion&&row is 7 or 8 or (>=12 and <=14)){
+            var branch=BlackHandUi.Fighter("bU"+row.ToString("00"),true);
             if(branch)return branch;
+        }
+        if(raw is "c003" or "c013"){
+            var serpent=PandarenArt.FlyingIcon(raw=="c003"?"cU03":"cU13");
+            if(serpent)return serpent;
         }
         if(race==RandomiusRace&&EquippedSuite(RandomiusRace)?.Id==RandomiusOutfitId&&RandomiusBuildingIcon(raw) is Texture2D styled&&styled)
             return styled;

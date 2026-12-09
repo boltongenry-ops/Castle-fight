@@ -77,6 +77,7 @@ public sealed partial class PcGame {
         else if(family==HumanMatch.ProtocolTrial)DrawProtocolPainting(tile);
         else if(family==HumanMatch.AbyssTrial)DrawAbyssPainting(tile);
         else if(family==HumanMatch.EluneTrial)DrawElunePainting(tile);
+        else if(family==HumanMatch.AshenTrial)DrawAshenPainting(tile);
         else if(family==HumanMatch.ChaosSealTrial)DrawChaosSealPainting(tile);
         else if(family==HumanMatch.QuackTrial)DrawQuackPainting(tile);
         else Fill(tile,WinterInk);
@@ -100,7 +101,8 @@ public sealed partial class PcGame {
             if(winterVersusFrame>=0)winterVersusReveal+=Mathf.Min(.07f,Time.unscaledDeltaTime);
             winterVersusFrame=Time.frameCount;
         }
-        if(moonVersus)DrawElunePainting(new Rect(0,0,1280,720));
+        if(ashenVersus)DrawAshenPainting(new Rect(0,0,1280,720));
+        else if(moonVersus)DrawElunePainting(new Rect(0,0,1280,720));
         else if(sealVersus)DrawChaosSealPainting(new Rect(0,0,1280,720));
         else if(quackVersus)DrawQuackPainting(new Rect(0,0,1280,720));
         else if(abyssVersus)DrawAbyssPainting(new Rect(0,0,1280,720));
@@ -118,12 +120,12 @@ public sealed partial class PcGame {
         Border(portrait,WinterLine,1);
         Text(45,495,350,44,VersusLeftTitle,new GUIStyle(label){wordWrap=true,fontSize=23});
         Text(294,278,134,89,"VS",new GUIStyle(title){fontSize=62,alignment=TextAnchor.MiddleCenter,normal={textColor=WinterBlue}});
-        Text(588,495,570,65,moonVersus?EluneTitle:sealVersus?SealTitle:quackVersus?QuackTitle:abyssVersus?"Дыхание Бездны":protocolVersus?"Последний протокол":hordeVersus?"Проклятая Орда":choirVersus?"Погребальный хор":"Вечная зима",new GUIStyle(raceTitleStyle){fontSize=quackVersus?38:48,normal={textColor=Color.white}});
-        string boss=moonVersus?"Тёмная следопытка":sealVersus?"Близнецы Печати":quackVersus?"Великий Квак":
+        Text(588,495,570,65,ashenVersus?AshenTitle:moonVersus?EluneTitle:sealVersus?SealTitle:quackVersus?QuackTitle:abyssVersus?"Дыхание Бездны":protocolVersus?"Последний протокол":hordeVersus?"Проклятая Орда":choirVersus?"Погребальный хор":"Вечная зима",new GUIStyle(raceTitleStyle){fontSize=quackVersus?38:48,normal={textColor=Color.white}});
+        string boss=ashenVersus?"Повелитель Пепла":moonVersus?"Тёмная следопытка":sealVersus?"Близнецы Печати":quackVersus?"Великий Квак":
             abyssVersus?"Королева глубин":protocolVersus?"Терминатор":hordeVersus?"Алый вождь":choirVersus?"Верховный некромант":"Ледяная королева";
         Text(594,570,605,44,FitAtlasLabel(boss+" · "+RaceTitle(versusB),605,label),label);
         Fill(new Rect(0,637,1280,83),new Color(.009f,.017f,.029f,.98f));
-        DrawVersusLoading(sealVersus?HumanMatch.SealEmber:quackVersus?QuackGreen:abyssVersus?AbyssAccent:protocolVersus?ProtocolGold:hordeVersus?HordeAccent:WinterBlue);
+        DrawVersusLoading(ashenVersus?AshenEmber:sealVersus?HumanMatch.SealEmber:quackVersus?QuackGreen:abyssVersus?AbyssAccent:protocolVersus?ProtocolGold:hordeVersus?HordeAccent:WinterBlue);
         float fade=1-Mathf.SmoothStep(0,1,Mathf.Clamp01(winterVersusReveal/.8f));
         if(fade>0)Fill(new Rect(0,0,1280,720),new Color(0,0,0,fade));
     }

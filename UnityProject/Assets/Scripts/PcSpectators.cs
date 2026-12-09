@@ -28,7 +28,7 @@ public sealed partial class PcGame {
     bool SpectatorOpen=>spectatorId.Length>0;
     bool SpectatorSceneReady=>SpectatorOpen&&!spectatorPreparing&&spectatorReplica!=null;
     bool ChallengePresentationPlaying=>winterIntro||winterFinale||choirIntro||hordeIntro||yurneroScene||protocolIntro||
-        protocolMarchIntro||abyssIntro||sealIntro||moonScene||quackScene!=QuackScene.None;
+        protocolMarchIntro||abyssIntro||sealIntro||moonScene||ashenIntro||quackScene!=QuackScene.None;
 
     void RequestSpectator(string friend){
         if(!CanStartSpectating)return;
@@ -152,11 +152,12 @@ public sealed partial class PcGame {
         ApplySpectatorUltimate(ref first,a,draw,0);
         ApplySpectatorUltimate(ref second,b,draw,1);
         if(family==HumanMatch.EluneTrial)second=HumanMatch.EluneBossCatalog(second,expert);
+        if(family==HumanMatch.AshenTrial)second=HumanMatch.AshenBossCatalog(second,expert);
         if(expert&&family==HumanMatch.WinterTrial)second=HumanMatch.WinterBossCatalog(second);
         if(HasExpertFinale(challenge))second=HumanMatch.ExpertFinaleCatalog(second,family);
         match=new HumanMatch(first,(int?)row["start_gold"]??250,botCatalog:second,
             legacyEpochal:HumanMatch.KeepsLegacyEpochalBalance(challenge)){NetworkReplica=true};
-        if(family==HumanMatch.EluneTrial)match.BeginChallengeRules(row);
+        if(family==HumanMatch.EluneTrial||family==HumanMatch.AshenTrial)match.BeginChallengeRules(row);
         visuals=new GameObject("Просмотр матча");
         visuals.AddComponent<BattleAudio>().Bind(match,World,FogVisible);
         var unitKinds=new System.Collections.Generic.Dictionary<(int,string),int>();
@@ -214,6 +215,9 @@ public sealed partial class PcGame {
         }else if(family==HumanMatch.ChaosSealTrial){
             PrepareChaosSealGround();
             SetSealFront(1);
+        }else if(family==HumanMatch.AshenTrial){
+            PrepareAshenAtmosphere();
+            SetAshenFront(1);
         }else if(family==HumanMatch.AbyssTrial){
             PrepareAbyssWaterPresentation();
             SetAbyssShore(1);
@@ -341,7 +345,7 @@ public sealed partial class PcGame {
     }
 
     static bool SpectatorUsesBossSoundtrack(string id)=>id==HumanMatch.WinterTrial||id==HumanMatch.HordeTrial||
-        id==HumanMatch.ProtocolTrial||id==HumanMatch.AbyssTrial||id==HumanMatch.QuackTrial||id==HumanMatch.ChaosSealTrial||id==HumanMatch.EluneTrial;
+        id==HumanMatch.ProtocolTrial||id==HumanMatch.AbyssTrial||id==HumanMatch.QuackTrial||id==HumanMatch.ChaosSealTrial||id==HumanMatch.EluneTrial||id==HumanMatch.AshenTrial;
 
     JObject CaptureSpectatorBoss()=>match.ChallengeBossState();
 
@@ -354,6 +358,7 @@ public sealed partial class PcGame {
         HumanMatch.ProtocolTrial=>ProtocolHud,
         HumanMatch.AbyssTrial=>AbyssHud,
         HumanMatch.EluneTrial=>EluneHud,
+        HumanMatch.AshenTrial=>AshenHud,
         HumanMatch.ChaosSealTrial=>SealHud,
         HumanMatch.QuackTrial=>QuackHud,
         _=>default
@@ -369,6 +374,7 @@ public sealed partial class PcGame {
             case HumanMatch.ProtocolTrial:DrawProtocolHud();break;
             case HumanMatch.AbyssTrial:DrawAbyssHud();break;
             case HumanMatch.EluneTrial:DrawMoonHud();break;
+            case HumanMatch.AshenTrial:DrawAshenHud();break;
             case HumanMatch.ChaosSealTrial:DrawChaosSealHud();break;
             case HumanMatch.QuackTrial:DrawQuackHud();break;
         }

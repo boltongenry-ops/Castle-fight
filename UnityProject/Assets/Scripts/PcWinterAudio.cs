@@ -74,12 +74,12 @@ public sealed partial class PcGame
 
     void UpdateBossSoundtrack()
     {
-        if (!bossSoundtrack || moonScene || winterIntro || hordeIntro || protocolIntro || abyssIntro || match == null || !bossSoundtrack.isPlaying) return;
+        if (!bossSoundtrack || moonScene || winterIntro || hordeIntro || protocolIntro || abyssIntro || ashenIntro || match == null || !bossSoundtrack.isPlaying) return;
         float target=match.LastProtocol?ProtocolBattleMusicVolume:WinterBattleMusicVolume;
         float rate = (1 - target) / WinterMusicFadeSeconds;
         bossSoundtrack.volume = Mathf.MoveTowards(bossSoundtrack.volume, target,
             Time.unscaledDeltaTime * rate);
-        if (match.WinterPhaseTwo || match.HordeSecondStage)
+        if (match.WinterPhaseTwo || match.HordeSecondStage || match.AshenCastleLocked)
             bossSoundtrack.pitch = Mathf.MoveTowards(bossSoundtrack.pitch, WinterPhaseTwoPitch,
                 Time.unscaledDeltaTime * .5f);
     }

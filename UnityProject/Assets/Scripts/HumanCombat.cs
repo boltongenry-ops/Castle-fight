@@ -401,12 +401,15 @@ public sealed partial class HumanMatch {
     }
     void DamageCastle(int team,float amount,string attack,bool spell=false,int sourceId=0,bool ignoreArmor=false){
         team=SideOf(team);
+        if(team==1&&AshenCastleLocked)return;
+        if(team==1&&AshenMarshalAlive)amount*=.4f;
         if(team==0&&BossScale>1)amount*=BossDamageScale(FindUnit(sourceId));
         amount*=ProtocolStructureDamageScale(team,attack);
         amount*=Multiplier(spell&&attack=="magic"?"spells":attack,CastleArmorType);
         if(!ignoreArmor&&!(spell&&attack=="magic"))amount*=ArmorFactor(CastleArmorFor(team));
         float before=CastleHp[team];
         ApplyCastleDamage(team,amount);
+        if(team==1&&AshenActive)ClampAshenCastlePhase();
         if(ChaosSealActive&&team==1)RecordChaosSealThreat(FindUnit(sourceId),before-CastleHp[team]);
         if(team==1)ReflectProtocolHit(sourceId,before-CastleHp[team]);
     }

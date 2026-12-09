@@ -26,7 +26,7 @@ public sealed partial class HumanMatch {
         return true;
     }
     void OrcKilled(Unit killer,Unit victim) {
-        if(killer==null||killer.hp<=0||killer.team==victim.team)return;
+        if(killer==null||killer.hp<=0||SameSide(killer.team,victim.team))return;
         killer.kills++;
         if(TeamOrc[killer.team]&&Aspects[killer.team]==0&&(bool?)Lines[victim.kind].stats["summoned"]!=true&&!ElementalIllusion(victim)) {
             killer.effects.RemoveAll(e=>e.id=="aspect_orc_honor");killer.effects.Add(new Effect{id="aspect_orc_honor",group="aspect_orc_honor",left=5,lifetime=5,haste=.5f,incoming=-.1f,sourceTeam=killer.team,config=new JObject{["id"]="aspect_orc_honor",["kind"]="buff",["duration"]=5,["haste"]=.5f,["incoming"]=-.1f}});PulseAt(killer.position,1.7f,new Color(.9f,.6f,.3f),"Кровь и честь",1.1f,"orc:honor",killer.id,victim);

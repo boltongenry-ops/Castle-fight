@@ -14,7 +14,7 @@ public sealed partial class HumanMatch {
         if(weapon.speed<=0)weapon.speed=800f/30;
     }
     bool ChaosRoarReady(Unit source) {
-        float range=F(Abilities["A03S"],"range");return Units.Any(u=>NatureEligible(u,source.team)&&!Flying(u)&&Vector2.Distance(u.position,source.position)<=range)||Huts.Any(h=>h.paid&&h.hp>0&&h.team!=source.team&&Vector2.Distance(h.position,source.position)<=range);
+        float range=F(Abilities["A03S"],"range");return Units.Any(u=>NatureEligible(u,source.team)&&!Flying(u)&&Vector2.Distance(u.position,source.position)<=range)||Huts.Any(h=>h.paid&&h.hp>0&&!SameSide(h.team,source.team)&&Vector2.Distance(h.position,source.position)<=range);
     }
     bool CastChaosRoar(Unit source) {
         if(!ChaosRoarReady(source))return false;var cfg=Abilities["A03R"];

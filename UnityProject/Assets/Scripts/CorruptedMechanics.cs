@@ -60,15 +60,20 @@ public sealed partial class HumanMatch {
     float CorruptedIncinerate(Unit source,Unit target) {
         if(source==null||ElementalIllusion(source))return 0;
         foreach(string id in source.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]!="incinerate"||!Valid(target,source.team,cfg,false)||!Organic(target))continue;
-            int stacks=1+target.effects.Where(e=>e.left>0&&(string)e.config?["kind"]=="incinerate").Sum(e=>(int?)e.config["stacks"]??0);var mark=(JObject)cfg.DeepClone();mark["stacks"]=stacks;ApplyEffectData(target,mark,source.team);var effect=target.effects.First(e=>e.id==id);effect.power=0;return F(cfg,"power")*stacks;
+            int stacks=1+target.effects.Where(e=>e.left>0&&(string)e.config?["kind"]=="incinerate").Sum(e=>(int?)e.config["stacks"]??0);var mark=(JObject)cfg.DeepClone();mark["stacks"]=stacks;ApplyEffectData(target,mark,source.team);var effect=target.effects.FirstOrDefault(e=>e.id==id);if(effect!=null)effect.power=0;return F(cfg,"power")*stacks;
         }return 0;
     }
     void CorruptedDied(Unit u) {
         if(ElementalIllusion(u))return;
         var incinerate=u.effects.FirstOrDefault(e=>e.left>0&&(string)e.config?["kind"]=="incinerate");if(incinerate!=null){u.noCorpse=true;CorruptedJobs.Add(new CorruptedJob{kind="incinerate",body=u,team=incinerate.sourceTeam,point=u.position,left=Mathf.Max(.001f,F(incinerate.config,"blast_delay")),config=(JObject)incinerate.config.DeepClone()});CorruptedIncinerations++;}
         foreach(string id in u.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]!="death_blast")continue;CorruptedBlast(u.team,u.position,cfg,false);}
-        int side=EnemySide(u.team);if(!TeamCorrupted[side]||Aspects[side]!=1||u.summoned||u.summonLeft>0||u.noBounty||Invulnerable(u)||Hidden(u)||Lines[u.kind].unit=="YTct"||Lines[u.kind].unit=="n02E"||Lines.Any(l=>l.unit==Lines[u.kind].unit&&l.slots>0)||!Units.Any(v=>v.team==side&&CorruptedFighter(v)&&Vector2.Distance(v.position,u.position)<=500f/30)||Units.Count(v=>v.team==side&&v.hp>0&&v.corruptedThrall)+CorruptedJobs.Count(v=>v.kind=="parasite"&&v.team==side)>=6||Roll()>=.2f)return;
-        CorruptedJobs.Add(new CorruptedJob{kind="parasite",team=side,point=u.position});
+        if(u.summoned||u.summonLeft>0||u.noBounty||Invulnerable(u)||Hidden(u)||Lines[u.kind].unit=="YTct"||Lines[u.kind].unit=="n02E"||Lines.Any(l=>l.unit==Lines[u.kind].unit&&l.slots>0))return;
+        for(int owner=0;owner<OwnerCount;owner++){
+            if(SameSide(owner,u.team)||!TeamCorrupted[owner]||Aspects[owner]!=1)continue;
+            if(!Units.Any(v=>v.team==owner&&CorruptedFighter(v)&&Vector2.Distance(v.position,u.position)<=500f/30))continue;
+            if(Units.Count(v=>v.team==owner&&v.hp>0&&v.corruptedThrall)+CorruptedJobs.Count(v=>v.kind=="parasite"&&v.team==owner)>=6)continue;
+            if(Roll()<.2f){CorruptedJobs.Add(new CorruptedJob{kind="parasite",team=owner,point=u.position});break;}
+        }
     }
     void CorruptedBlast(int team,Vector2 point,JToken cfg,bool incinerate) {
         float full=F(cfg,"area"),outer=F(cfg,"half_area",full);using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_1)if(u.hp>0&&!SameSide(u.team,team)&&!Invulnerable(u)&&!Hidden(u)&&!CorruptedAirborne(u)&&u.spellResist<1&&Lines[u.kind].unit!="YTct"&&(incinerate||Valid(u,team,cfg,false))){float d=Vector2.Distance(point,u.position);if(d<=outer)DamageUnit(u,F(cfg,incinerate?d<=full?"blast":"half_blast":d<=full?"power":"half_power"),team);}

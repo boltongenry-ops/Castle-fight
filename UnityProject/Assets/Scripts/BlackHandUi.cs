@@ -22,6 +22,8 @@ internal static class BlackHandUi {
         if(id=="BHBr")return Fighter("bU04",legion);
         if(id=="BHKn")return Ability("BH15");
         if(id=="BHIr")return Aspect(0);
+        if(id=="BHAs")return PandarenArt.FlyingIcon("BH07");
+        if(id is "BHA2" or "BHAr")return PandarenArt.FlyingIcon("BH08");
         if(string.IsNullOrEmpty(id)||id.Length!=4||id[0]!='B'||id[1]!='H')return null;
         int index;
         if(char.IsDigit(id[2])&&char.IsDigit(id[3]))index=(id[2]-'0')*10+id[3]-'0';

@@ -21,7 +21,7 @@ public sealed partial class HumanMatch {
         foreach(var donor in Units) {
             if(donor.hp<=0||donor.spellResist>=1||(bool?)Lines[donor.kind].stats["invulnerable"]==true||Vector2.Distance(source.position,donor.position)>F(cfg,"range"))continue;
             foreach(var status in donor.effects) {
-                if(!Transferable(status)||Positive(status)==(donor.team==source.team))continue;
+                if(!Transferable(status)||Positive(status)==SameSide(donor.team,source.team))continue;
                 var recipient=Units.Where(u=>Valid(u,source.team,StatusConfig(status),Positive(status))&&Vector2.Distance(donor.position,u.position)<=F(cfg,"area")&&!u.effects.Any(e=>e.id==status.id)).OrderBy(u=>(u.position-donor.position).sqrMagnitude).FirstOrDefault();
                 if(recipient!=null)return new StealChoice{donor=donor,recipient=recipient,status=status};
             }

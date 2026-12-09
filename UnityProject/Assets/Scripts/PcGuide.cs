@@ -10,7 +10,7 @@ namespace CastleFight {
 public sealed partial class PcGame {
     enum GuideTab { Buildings, Units, Specials, Aspects }
 
-    int guideRace=-1,guideEntry=-1,guideActorIndex,raceArtworkRace=-1;
+    int guideRace=-1,guideEntry=-1,guideActorIndex,raceArtworkRace=-1,guideArtAttempted=-1;
     HumanMatch guideAuthority;
     Vector2 guideGridScroll,guideTextScroll;
     readonly Vector2[] guideAspectScroll=new Vector2[2];
@@ -61,8 +61,8 @@ public sealed partial class PcGame {
         if(race==BlackHand.Race&&!BlackHandArt.Ready){
             guideLoading=true;StartCoroutine(OpenBlackHandGuide());return;
         }
-        if((race is PandarenArt.Race or PandarenArt.CentaurRace)&&PandarenArt.Model(race==PandarenArt.Race?"nP0B":"cU03")==null){
-            guideLoading=true;StartCoroutine(OpenPandarenArtGuide(race));return;
+        if((race is PandarenArt.Race or PandarenArt.CentaurRace)&&guideArtAttempted!=race&&PandarenArt.Model(race==PandarenArt.Race?"nP0B":"cU03")==null){
+            guideArtAttempted=race;guideLoading=true;StartCoroutine(OpenPandarenArtGuide(race));return;
         }
         if(MobileContent.Active&&race!=0&&race!=BlackHand.Race&&!Pack(race)){
             guideLoading=true;StartCoroutine(PrepareMobileGuide(race));return;
@@ -100,23 +100,27 @@ public sealed partial class PcGame {
     }
 
     int GuideActorKind=>guideUnit?GuideUnitKinds(guideEntry)[guideActorIndex]:guideEntry;
-    Texture2D GuideIcon(int kind)=>HdIcon(CatalogBuildingIcon(guideRace,kind,guideAuthority.Lines[kind].building));
+    Texture2D GuideIcon(int kind){
+        string raw=guideAuthority.Lines[kind].building;
+        if(EquippedSuite(guideRace)!=null&&OutfitBuildingArt(raw) is Texture2D outfit&&outfit)return outfit;
+        return HdIcon(CatalogBuildingIcon(guideRace,kind,raw));
+    }
     Texture2D GuideUnitIcon(int kind){
         var actor=guideAuthority.Lines[kind].unit;
         var flyIcon=PandarenArt.FlyingIcon(actor);
         if(flyIcon)return flyIcon;
-        var repaint=ReforgedPaintPortrait(actor);
-        if(repaint)return repaint;
+        if(guideRace==BlackHand.Race&&BlackHandUi.Fighter(actor,LocalLegion) is Texture2D clanIcon&&clanIcon)return clanIcon;
+        if(guideRace==PepeContent.Race&&PepeContent.FighterIcon(actor) is Texture2D pepeIcon&&pepeIcon)return pepeIcon;
+        var hdPortrait=HdActorIcon(actor);
+        if(hdPortrait)return hdPortrait;
         var insect=NerubFighterIcon(actor);
         if(insect)return insect;
         var icon=HdModels.Icon(ReforgedModelPack.IconAddress("Unit-"+actor));
         if(icon)return icon;
         icon=ContentResources.Load<Texture2D>("NerubianUnitIcon/"+actor);
         if(icon)return icon;
-        if(guideRace==0&&kind<unitIcons.Length)icon=unitIcons[kind];
-        if(guideRace==PepeContent.Race)icon=PepeContent.FighterIcon(actor);
+        if(guideRace==0&&kind<unitIcons.Length)icon=HdIcon(unitIcons[kind]);
         if(guideRace==15)icon=CentaurUnitIcon(actor);
-        if(guideRace==BlackHand.Race)icon=BlackHandUi.Fighter(actor,LocalLegion);
         return icon?icon:GuideIcon(kind);
     }
 
@@ -351,6 +355,19 @@ public sealed partial class PcGame {
             guideUnit=false;guideTextScroll=Vector2.zero;guideDescription=GuideEntryText();
         }
         var area=GuideTextArea;
+        var activeLine=guideUnit?guideAuthority.Lines[GuideActorKind]:line;
+        var skillIds=(guideUnit
+            ?HumanMatch.Strings(activeLine.stats?["abilities"])
+            :(activeLine.abilities??Array.Empty<string>()).Concat(HumanMatch.Strings(activeLine.buildingStats?["abilities"])))
+            .Distinct().Where(id=>guideAuthority.Abilities[id]!=null&&AbilityArt(id)!=null).Take(6).ToArray();
+        if(skillIds.Length>0){
+            for(int s=0;s<skillIds.Length;s++){
+                var sRect=new Rect(area.x+s*46,area.y,40,40);
+                AtlasTile(sRect,false,false);
+                GUI.DrawTexture(new Rect(sRect.x+3,sRect.y+3,34,34),AbilityArt(skillIds[s]),ScaleMode.ScaleToFit);
+            }
+            area=new Rect(area.x,area.y+46,area.width,area.height-46);
+        }
         DrawRaceDescription(area,guideDescription,guideLore,ref guideTextScroll);
         var upgrades=line.upgrades.Select(guideAuthority.Kind).Where(kind=>kind>=0).ToArray();
         if(upgrades.Length==0)return;

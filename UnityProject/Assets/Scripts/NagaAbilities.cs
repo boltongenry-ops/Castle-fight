@@ -35,8 +35,8 @@ public sealed partial class HumanMatch {
         string raw=Lines[h.kind].building;
         if(raw=="h00G") {
             float radius=F(Abilities["A007"],"area",700f/30);
-            foreach(var u in Units)if(u.team==h.team&&u.hp>0&&Vector2.Distance(u.position,h.position)<=radius)u.hp=Mathf.Min(u.maxHp,u.hp+7.5f*dt);
-            foreach(var target in Huts)if(target.team==h.team&&target.paid&&target.hp>0&&Vector2.Distance(target.position,h.position)<=radius)RestoreHutHealth(target,2.5f*dt);
+            foreach(var u in Units)if(SameSide(u.team,h.team)&&u.hp>0&&Vector2.Distance(u.position,h.position)<=radius)u.hp=Mathf.Min(u.maxHp,u.hp+7.5f*dt);
+            foreach(var target in Huts)if(SameSide(target.team,h.team)&&target.paid&&target.hp>0&&Vector2.Distance(target.position,h.position)<=radius)RestoreHutHealth(target,2.5f*dt);
             if(Vector2.Distance(BattleCastlePosition(h.team),h.position)<=radius)RestoreCastleHealth(h.team,2.5f*dt);
         }
         if(raw=="h00I"&&h.AutoCastEnabled("A00M")) {

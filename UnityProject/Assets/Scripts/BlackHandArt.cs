@@ -118,10 +118,14 @@ internal static class BlackHandArt {
                 var paints=EliteRole(role)?eliteMaterials:materials;
                 if(skin.sharedMesh.subMeshCount!=paints.Length)throw new InvalidDataException("Surface count mismatch");
                 skin.sharedMaterials=paints;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-                if(role is 7 or 8){
+                if(role is 1 or 2)model.transform.localScale=Vector3.one*(role==1?1.02f:1.08f);
+                else if(role is 3 or 4)model.transform.localScale=Vector3.one*(role==3?1.16f:1.22f);
+                else if(role is 5 or 6)model.transform.localScale=Vector3.one*(role==5?.78f:.82f);
+                else if(role is 7 or 8){
                     model.transform.localScale=Vector3.one*(role==7?.52f:.64f);
                     skin.updateWhenOffscreen=true;
                 }
+                else if(role is 9 or 10)model.transform.localScale=Vector3.one*(role==9?.84f:.88f);
                 if(role>=11){
                     model.transform.localScale=Vector3.one*(role==11?.63f:name=="Golem"?.79f:.49f);
                     if(role>=12){

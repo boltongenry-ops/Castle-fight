@@ -33,6 +33,7 @@ namespace CastleFight {
             var family=HumanMatch.EpochalFamily((string)rules["id"]);
             if(family==HumanMatch.WinterTrial)opponent=HumanMatch.WinterBossCatalog(opponent);
             if(family==HumanMatch.EluneTrial)opponent=HumanMatch.EluneBossCatalog(opponent,true);
+            if(family==HumanMatch.AshenTrial)opponent=HumanMatch.AshenBossCatalog(opponent,true);
             if(family is HumanMatch.HordeTrial or HumanMatch.AbyssTrial)opponent=HumanMatch.ExpertFinaleCatalog(opponent,family);
             match=new HumanMatch(party[0],(int?)rules["start_gold"]??500,(int?)rules["difficulty"]??2,
                 botCatalog:opponent,alliedCatalogs:party.Skip(1).ToArray());

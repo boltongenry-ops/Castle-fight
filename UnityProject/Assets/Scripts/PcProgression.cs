@@ -25,7 +25,7 @@ public sealed partial class PcGame {
     bool ActiveExpertTrial=>HumanMatch.IsExpertTrial(ActiveChallengeId);
     int challengeReward;int[] savedChallengeSetup;
     GameObject builderCosmetic;Material builderCosmeticMaterial;
-    static readonly string[] ProgressRaces={"Human Alliance","Orcish Horde","Naga Faction","Nature Force","Chaos Legions","Northern Realms","Mech Coalition","Undead Forces","Corrupted Conglomerate","Elementals' Universe","Night Elfs","Elven Union","Ultimate Builder","Nerubian Swarm","Pandaren Order","Centaur Khanates","Pepe Brotherhood"};
+    static readonly string[] ProgressRaces={"Human Alliance","Orcish Horde","Naga Faction","Nature Force","Chaos Legions","Northern Realms","Mech Coalition","Undead Forces","Corrupted Conglomerate","Elementals' Universe","Night Elfs","Elven Union","Ultimate Builder","Nerubian Swarm","Pandaren Order","Centaur Khanates","Pepe Brotherhood","Black Hand"};
     static JObject ExpertDefinition(JObject row,string summary=null,string description=null){
         row["id"]=HumanMatch.ExpertId((string)row["id"]);
         if(summary!=null)row["summary"]=summary;
@@ -39,7 +39,7 @@ public sealed partial class PcGame {
         ExpertDefinition(HordeDefinition(),"После гибели цитадели Каржар штурмует ваш замок.",$"Уничтожьте цитадель Кряжа. Багровый Каржар с 5000 HP появится у вашего замка. У него божественная броня и {HumanMatch.YurneroDamage} урона Хаоса за удар. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Каржара."),
         ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
         ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.",$"Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP и божественной бронёй. За атаку она выпускает до {HumanMatch.HydraTargets} ядовитых снарядов по разным целям. Каждый наносит {HumanMatch.HydraDamage} урона Хаоса и замедляет цель. Победите гидру, чтобы завершить бой."),
-        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition(),EluneExpertDefinition());
+        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition(),EluneExpertDefinition(),AshenExpertDefinition());
 
     void LoadProgression(){
         var asset=ContentResources.Load<TextAsset>("PcProgression");
@@ -47,7 +47,7 @@ public sealed partial class PcGame {
         var data=JObject.Parse(asset.text);
         ChallengeCatalog034.Extend(data);
         ChallengeCampaign038.Extend(data);
-        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition(),EluneDefinition());
+        data["mythic"]=new JArray(WinterTrialDefinition(),ChoirDefinition(),HordeDefinition(),ProtocolDefinition(),AbyssDefinition(),QuackDefinition(),ChaosSealDefinition(),EluneDefinition(),AshenDefinition());
         data["expert"]=ExpertChallengeCatalog();
         var items=(JArray)data["items"];
         items.Add(new JObject{["id"]=MemePackId,["kind"]="stickers",["title"]="Рофлопак · местные легенды",["description"]="4 стикера: наги, гриб, вышки и Терминатор. Для личного чата и сетевого боя.",["cost"]=300});
@@ -327,6 +327,7 @@ public sealed partial class PcGame {
         if(match.LastProtocol){DrawProtocolHud();return;}
         if(match.AbyssTrialActive){DrawAbyssHud();return;}
         if(match.EluneActive){DrawMoonHud();return;}
+        if(match.AshenActive){DrawAshenHud();return;}
         if(match.ChaosSealActive){DrawChaosSealHud();return;}
         if(match.CursedHorde){DrawHordeHud();return;}
         if(match.FuneralChoir){DrawChoirHud();return;}

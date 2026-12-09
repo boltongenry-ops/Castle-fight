@@ -112,8 +112,8 @@ public sealed partial class HumanMatch {
         PulseAt(victim.position,1.2f,Color.yellow,"Оглушение",.85f,"pepe-wc3:stun",victim.id);
     }
 
-    static bool PepeCanCleanse(Effect effect,int team) =>
-        effect.left>0&&effect.sourceTeam!=team&&(bool?)effect.config?["undispellable"]!=true&&
+    bool PepeCanCleanse(Effect effect,int team) =>
+        effect.left>0&&!SameSide(effect.sourceTeam,team)&&(bool?)effect.config?["undispellable"]!=true&&
         (effect.speed<0||effect.haste<0||effect.power<0||effect.armor<0||effect.root||F(effect.config,"dps")>0||
          (string)effect.config?["kind"] is "debuff" or "poison" or "corruption");
 
@@ -122,7 +122,7 @@ public sealed partial class HumanMatch {
         if(heal==null||Silenced(sage))return false;
         bool Ready(string id)=>sage.abilities.Contains(id)&&HasSpell(sage,id);
         IEnumerable<Unit> Allies(JToken cfg)=>PepeInRange(sage.position,F(cfg,"range",F(cfg,"area")))
-            .Where(unit=>unit.team==sage.team&&PepeMainFighter(unit)&&PepeVisible(unit,sage.team));
+            .Where(unit=>SameSide(unit.team,sage.team)&&PepeMainFighter(unit)&&PepeVisible(unit,sage.team));
         bool Animate(string id,Unit target,string fx){
             var cfg=Abilities[id];
             sage.mana-=F(cfg,"mana");
@@ -206,7 +206,7 @@ public sealed partial class HumanMatch {
     }
 
     float PepeMitigate(Unit victim, float amount, bool spell, int team,string attack=null,bool direct=false) {
-        if (team == victim.team || amount <= 0 || Abilities[PepeShieldId] == null) return amount;
+        if (SameSide(team, victim.team) || amount <= 0 || Abilities[PepeShieldId] == null) return amount;
         if(!spell&&direct&&attack=="pierce"&&victim.abilities.Contains("PWet")){
             amount*=1-F(Abilities["PWet"],"power")-(PepeAspect(victim.team,0)?ShellAspectBonus:0);
             PepeProtectionFlash(victim,"pepe_wet_fx","defend");
@@ -315,7 +315,7 @@ public sealed partial class HumanMatch {
         float mana = F(cfg, "mana");
         if (sage.mana < mana) return false;
         var ally = PepeInRange(sage.position, F(cfg, "area"))
-            .Where(unit => unit.team == sage.team && PepeMainFighter(unit) && PepeVisible(unit, sage.team)
+            .Where(unit => SameSide(unit.team, sage.team) && PepeMainFighter(unit) && PepeVisible(unit, sage.team)
                 && unit.maxHp - unit.hp >= F(cfg, "minimum"))
             .OrderBy(unit => unit.hp / unit.maxHp).ThenBy(unit => unit.id).FirstOrDefault();
         if (ally == null) return false;
@@ -348,7 +348,7 @@ public sealed partial class HumanMatch {
         switch (id) {
             case "PCry":
             case "PCr2":
-                var inspired=candidates.Where(unit=>unit.team==building.team&&PepeMainFighter(unit)
+                var inspired=candidates.Where(unit=>SameSide(unit.team,building.team)&&PepeMainFighter(unit)
                     &&PepeVisible(unit,building.team,!global)&&(unit.attackPoseLeft>0||unit.combatTarget>0)
                     &&!unit.effects.Any(e=>e.group=="pepe_battle_cry"&&e.left>0))
                     .OrderBy(unit=>(unit.position-building.position).sqrMagnitude)
@@ -394,7 +394,7 @@ public sealed partial class HumanMatch {
                 }
                 break;
             case "PBll":
-                var shielded = candidates.Where(unit => unit.team == building.team && PepeMainFighter(unit)
+                var shielded = candidates.Where(unit => SameSide(unit.team, building.team) && PepeMainFighter(unit)
                     && PepeVisible(unit, building.team,!global) && (unit.attackPoseLeft > 0 || unit.combatTarget > 0)
                     && PepeShield(unit) == null).OrderBy(unit => unit.hp / unit.maxHp)
                     .ThenBy(unit => unit.id).Take(count).ToArray();

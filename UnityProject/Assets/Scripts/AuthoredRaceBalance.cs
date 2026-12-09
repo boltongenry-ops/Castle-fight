@@ -108,7 +108,24 @@ internal static class AuthoredRaceBalance {
     }
     static void ApplyAuthoredMissileArt(JObject catalog){
         foreach(var row in catalog["lines"]){
-            string path=(string)row["unit"] switch{
+            string unit=(string)row["unit"];
+            var stats=row["stats"];
+            if(stats!=null){
+                if(unit=="YTct"&&(string)stats["armor_type"]=="normal")stats["armor_type"]="heavy";
+                if(unit=="h06B"&&F(stats,"fly_height")>15f)stats["fly_height"]=8f;
+                if(unit is "h034" or "h03N"&&F(stats,"range")<=0){
+                    stats["range"]=3.33f;
+                    foreach(var w in stats["weapons"]??new JArray())if(F(w,"range")<=0)w["range"]=3.33f;
+                }
+                if(unit is "o00C" or "o00D" or "o00E" or "e00G" or "n01V")
+                    foreach(var w in stats["weapons"]??new JArray())
+                        if(F(w,"damage")>0&&F(w,"damage_point")<=0)w["damage_point"]=0.35f;
+                if(unit=="h06R")
+                    foreach(var w in stats["weapons"]??new JArray())
+                        if(string.Equals((string)w["missile"],@"Abilities\Weapons\GyroCopter\GyroCopterMissile.mdl",StringComparison.OrdinalIgnoreCase))
+                            w["missile"]=@"Abilities\Weapons\GyroCopter\GyroCopterImpact.mdl";
+            }
+            string path=unit switch{
                 "cU05" or "cU15" or "pU05" or "pU18" or "nN09" or "nN0A"=>@"Abilities\Weapons\WitchDoctorMissile\WitchDoctorMissile.mdl",
                 "cU06" or "cU16"=>@"Abilities\Weapons\FarseerMissile\FarseerMissile.mdl",
                 "nP05" or "nP06" or "nP0F"=>@"Abilities\Spells\Other\AcidBomb\BottleMissile.mdl",
@@ -198,7 +215,7 @@ internal static class AuthoredRaceBalance {
         };
         abilities["CT28"]=new JObject{
             ["id"]="CT28",["name"]="Грозовой шквал",["kind"]="passive",
-            ["description"]="Каждая третья атака выпускает цепную молнию ещё в двух врагов в радиусе 300 на 75 магического урона, снижает броню основной цели на 4 на 5 с и замедляет её на 20% на 3 с."
+            ["description"]="Каждая третья атака выпускает цепную молнию ещё в двух врагов в радиусе 300 на 75 магического урона, снижает броню основной цели на 4 и замедляет её на 20% на 5 с."
         };
         abilities["CT29"]=new JObject{["id"]="CT29",["name"]="Порыв бури",["kind"]="debuff",["armor"]=-2,["duration"]=4,["stack_group"]="CT29",["description"]="Броня снижена на 2."};
         abilities["CT2A"]=new JObject{["id"]="CT2A",["name"]="Грозовой шквал",["kind"]="debuff",["armor"]=-4,["speed"]=-.20f,["duration"]=5,["stack_group"]="CT29",["description"]="Броня снижена на 4, скорость передвижения −20%."};

@@ -44,7 +44,7 @@ public sealed partial class PcGame {
         if(match==null)return;
         selectedGroup.RemoveAll(id=>!match.Units.Any(u=>u.id==id&&u.hp>0&&CanSeeUnit(u)));
         if(selectedGroup.Count>0&&!selectedGroup.Contains(selectedUnit))selectedUnit=selectedGroup[0];
-        foreach(var id in selectedGroup){var actor=match.Units.First(u=>u.id==id);if(!groupRings.TryGetValue(id,out var ring)||!ring){ring=Ring("Group selection "+id,visuals.transform);groupRings[id]=ring;}ring.SetActive((page==Page.Match||SpectatorSceneReady)&&id!=selectedUnit);ring.transform.position=World(actor.position)+Vector3.up*.13f;}
+        foreach(var id in selectedGroup){var actor=match.Units.FirstOrDefault(u=>u.id==id);if(actor==null||actor.hp<=0)continue;if(!groupRings.TryGetValue(id,out var ring)||!ring){ring=Ring("Group selection "+id,visuals.transform);groupRings[id]=ring;}ring.SetActive((page==Page.Match||SpectatorSceneReady)&&id!=selectedUnit);ring.transform.position=World(actor.position)+Vector3.up*.13f;}
         foreach(int id in groupRings.Keys.Where(id=>!selectedGroup.Contains(id)).ToArray()){if(groupRings[id])Destroy(groupRings[id]);groupRings.Remove(id);}
     }
     void DrawSelectionMarquee(){if(!selectionDragging||!selectionPending)return;var rect=SelectionRect(GuiPoint(selectionStart),GuiPoint(selectionEnd));Fill(rect,new Color(.15f,.8f,.22f,.10f));Border(rect,new Color(.25f,1,.3f),1);}

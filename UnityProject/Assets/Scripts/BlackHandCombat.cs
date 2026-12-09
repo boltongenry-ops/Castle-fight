@@ -38,11 +38,13 @@ public sealed partial class HumanMatch {
     bool HandTarget(Unit target,int team) => !SameSide(target.team,team) && target.hp>0 && !Invulnerable(target) && PepeVisible(target,team);
     void HandEffect(Unit target,int team,string id,int duration,float power=0) {
         var e=target.effects.Find(x=>x.id==id && x.sourceTeam==team);
-        if(e==null){e=new Effect{id=id,group=id,sourceTeam=team,config=(JObject)Abilities[id]};target.effects.Add(e);}
+        var cfg=(JObject)Abilities[id];
+        if(e==null){e=new Effect{id=id,group=id,sourceTeam=team,config=cfg};target.effects.Add(e);}
         e.lifetime=e.left=duration;e.power=power;
+        e.armor=F(cfg,"armor");e.haste=F(cfg,"haste");e.speed=F(cfg,"speed")-F(cfg,"slow");
     }
     float BlackHandMelee(Unit owner,Unit victim,float amount,bool primary) {
-        if(!primary||owner==null||owner.team==victim.team||Invulnerable(victim)||Ethereal(victim))return amount;
+        if(!primary||owner==null||SameSide(owner.team,victim.team)||Invulnerable(victim)||Ethereal(victim))return amount;
         string id=Lines[owner.kind].unit;
         if((id=="bU05"||id=="bU06")&&ReadyHand(owner,"BHLunge")){
             amount+=id=="bU06"?40:25;owner.spellTimers["BHLunge"]=id=="bU06"?7:8;
@@ -70,6 +72,7 @@ public sealed partial class HumanMatch {
         }else if(id=="bU07"||id=="bU08"){
             bool elite=id=="bU08";string skill=elite?"BH08":"BH07";
             if((bool?)Abilities[skill]?["legion_hydra"]==true){
+                if(handHydraHits.Count>32)foreach(int dead in handHydraHits.Keys.Where(k=>!Units.Any(u=>u.id==k&&u.hp>0)).ToArray())handHydraHits.Remove(dead);
                 int count=handHydraHits.TryGetValue(owner.id,out int prev)?prev+1:1;
                 handHydraHits[owner.id]=count;
                 if(count%3!=0)return;
@@ -147,7 +150,7 @@ public sealed partial class HumanMatch {
         if(shot.chaosSpell=="hand-bolt")PierceHandBolt(shot);
         if(shot.kind!=3 || shot.spell || Lines[shot.line].unit!="bU04")return;
         var target=FindUnit(shot.target);
-        if(target!=null && target.team!=shot.team && target.hp>0 && target.maxHp>=450)
+        if(target!=null && !SameSide(target.team,shot.team) && target.hp>0 && target.maxHp>=450)
             shot.damage*=1.35f;
     }
 

@@ -113,8 +113,8 @@ public sealed partial class HumanMatch {
     bool MechRepair(Unit u,float dt) {
         var target=FindUnit(u.mechRepairTarget);var hut=FindHut(u.mechRepairTarget);bool castle=u.mechRepairTarget==-1&&CastleHp[SideOf(u.team)]<CastleHealthLimit(u.team);
         if(!castle&&(target==null||!SameSide(target.team,u.team)||target.hp>=target.maxHp)&&(hut==null||!SameSide(hut.team,u.team)||hut.hp>=hut.maxHp)) {
-            var candidates=Huts.Where(h=>h.paid&&h.hp>0&&h.team==u.team&&h.maxHp-h.hp>100).Select(HutTarget).ToList();if(CastleHealthLimit(u.team)-CastleHp[SideOf(u.team)]>100)candidates.Add(-1);
-            if(candidates.Count==0)candidates.AddRange(Units.Where(v=>v!=u&&v.hp>0&&v.team==u.team&&!Organic(v)&&v.maxHp-v.hp>100).Select(v=>v.id));
+            var candidates=Huts.Where(h=>h.paid&&h.hp>0&&SameSide(h.team,u.team)&&h.maxHp-h.hp>100).Select(HutTarget).ToList();if(CastleHealthLimit(u.team)-CastleHp[SideOf(u.team)]>100)candidates.Add(-1);
+            if(candidates.Count==0)candidates.AddRange(Units.Where(v=>v!=u&&v.hp>0&&SameSide(v.team,u.team)&&!Organic(v)&&v.maxHp-v.hp>100).Select(v=>v.id));
             u.mechRepairTarget=candidates.Count>0?candidates[Mathf.Min(candidates.Count-1,(int)(Roll()*candidates.Count))]:-1000000;target=FindUnit(u.mechRepairTarget);hut=FindHut(u.mechRepairTarget);castle=u.mechRepairTarget==-1;
         }
         if(target==null&&hut==null&&!castle){u.pose="Stand";return true;}
@@ -145,13 +145,13 @@ public sealed partial class HumanMatch {
         if(shot.chaosSpell!="mech_auto_fire")return false;var victim=FindUnit(shot.target);var cfg=Abilities["A09F"];if(Valid(victim,shot.team,cfg,false)){DamageUnit(victim,F(cfg,"power"),shot.team);if(victim.hp>0){var status=(JObject)cfg.DeepClone();status["power"]=0;ApplyEffectData(victim,status,shot.team);}}return true;
     }
     void MechBuildingAuras() {
-        foreach(var h in Huts)if(h.paid&&h.hp>0&&Lines[h.kind].building=="h100")foreach(var u in Units)if(u.hp>0&&u.team==h.team&&!Invulnerable(u)&&!Organic(u)&&Vector2.Distance(u.position,h.position)<=F(Abilities["A10C"],"area")) {
+        foreach(var h in Huts)if(h.paid&&h.hp>0&&Lines[h.kind].building=="h100")foreach(var u in Units)if(u.hp>0&&SameSide(u.team,h.team)&&!Invulnerable(u)&&!Organic(u)&&Vector2.Distance(u.position,h.position)<=F(Abilities["A10C"],"area")) {
             u.auraArmor=Mathf.Max(u.auraArmor,F(Abilities["A10C"]?["profile"]?["effects"],"armor"));u.auraRegen=Mathf.Max(u.auraRegen,F(Abilities["A10D"]?["profile"]?["effects"],"regen"));u.auraIds.Add("A10C");u.auraIds.Add("A10D");
         }
     }
     public bool TryBlockSpell(Unit unit)=>NagaShieldBlock(unit);
     bool MechHeatReleased(Unit source,int target) {
-        var victim=FindUnit(target);if(!MechFighter(source)||!TeamMech[source.team]||Aspects[source.team]!=1||victim==null||victim.team==source.team||!MechFighter(victim))return false;
+        var victim=FindUnit(target);if(!MechFighter(source)||!TeamMech[source.team]||Aspects[source.team]!=1||victim==null||SameSide(victim.team,source.team)||!MechFighter(victim))return false;
         return ++source.mechHeatAttacks%5==0;
     }
     internal const string MechFlameLineFx="mech:flame-line";

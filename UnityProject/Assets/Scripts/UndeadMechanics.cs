@@ -84,7 +84,7 @@ public sealed partial class HumanMatch {
         h.mana-=F(cfg,"mana");h.spellTimers[id]=BuildingCooldown(h,F(cfg,"cd"));h.attackPoseLeft=1;h.attackSerial++;SpellsCast++;return true;
     }
     bool UndeadVampireKill(Unit killer,Unit victim) {
-        if(killer==null||killer.hp<=0||killer.team==victim.team||ElementalIllusion(killer)||ElementalIllusion(victim))return false;
+        if(killer==null||killer.hp<=0||SameSide(killer.team,victim.team)||ElementalIllusion(killer)||ElementalIllusion(victim))return false;
         string raw=Lines[killer.kind].unit=="h01U"?"h01V":Lines[killer.kind].unit=="h05H"?"h01U":null,types=((string)Lines[victim.kind].stats["unit_types"]??"").ToLowerInvariant();
         if(raw==null||!types.Contains("sapper")||types.Contains("undead")||types.Contains("mechanical")||victim.abilities.Contains("A08H"))return false;
         victim.noCorpse=true;victim.deadAge=100;UndeadBirths.Add(new UndeadBirth{team=killer.team,raw=raw,point=victim.position});UndeadConversions++;PulseAt(victim.position,2,Color.green,"Обращение",1,"undead_turn",victim.id,killer);return true;

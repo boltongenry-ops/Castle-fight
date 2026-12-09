@@ -12,7 +12,7 @@ public sealed partial class PcGame {
 
     void RenderBattleAtmosphere() {
         // These encounters direct their own lighting or precipitation.
-        if(match.EluneActive||match.EternalWinter||match.FuneralChoir||match.QuackActive)return;
+        if(match.EluneActive||match.EternalWinter||match.FuneralChoir||match.QuackActive||match.AshenActive)return;
         uint seed=SpectatorOpen?spectatorAtmosphereSeed??BattleAtmosphere.Seed(spectatorId,0):
             onlineMatch?BattleAtmosphere.Seed((string)networkRoom?["code"]??"",series.Round):LocalAtmosphereSeed();
         atmosphere.Render(match.Elapsed,seed,match.NorthernWeather>0,Camera.main,visuals.transform,World(Vector2.zero).y);

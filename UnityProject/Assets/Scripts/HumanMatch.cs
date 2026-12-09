@@ -456,7 +456,7 @@ public sealed partial class HumanMatch {
         Units.RemoveAll(u=>u.hp<=0&&u.deadAge>3);Shots.RemoveAll(s=>s.age>s.duration+(s.kind==2||s.kind==3?.35f:0));
         if(CastleHp[1]<=0&&!expertCastleFallen)ExpertFinaleCastleHit(1,0);
         PrepareExpertFinaleAfterCombat();
-        bool enemyDefeated=CastleHp[1]<=0&&!QuackRitualPending&&!WinterCastleHit(1,0)&&!ChoirCastleHit(1,0)&&!ExpertFinaleBlocksVictory;
+        bool enemyDefeated=CastleHp[1]<=0&&!QuackRitualPending&&!WinterCastleHit(1,0)&&!ChoirCastleHit(1,0)&&!ExpertFinaleBlocksVictory&&!AshenCastleLocked;
         if(CastleHp[0]<=0||enemyDefeated)Winner=CastleHp[0]<=0&&enemyDefeated?-1:CastleHp[0]<=0?1:0;
         if(!WinterAwakeningPending)ResolveChallengeClock(dt);
         FlushWinterDefections();

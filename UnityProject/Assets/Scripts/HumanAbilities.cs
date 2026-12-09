@@ -101,7 +101,7 @@ public sealed partial class HumanMatch {
             else if(kind!=null&&kind.StartsWith("north_",StringComparison.Ordinal))target=NorthernUnitReady(u,cfg)?u:null;
             else if(kind=="twins_blast")target=ChaosBlastReady(u)?u:null;
             else if(kind=="chaos_roar")target=ChaosRoarReady(u)?u:null;
-            else if(kind=="resurrect")target=Corpses.Any(c=>c.unit.team==u.team&&Vector2.Distance(c.unit.position,u.position)<=F(cfg,"area"))?u:null;
+            else if(kind=="resurrect")target=Corpses.Any(c=>SameSide(c.unit.team,u.team)&&Vector2.Distance(c.unit.position,u.position)<=F(cfg,"area"))?u:null;
             else if(kind=="nature_trees")target=u;
             else if(kind=="taunt")target=RadiusUnits035(u.position,F(cfg,"range")).FirstOrDefault(v=>Valid(v,u.team,cfg,false)&&Vector2.Distance(v.position,u.position)<=F(cfg,"range"));
             else if(kind=="regen")target=RadiusUnits035(u.position,F(cfg,"range")).Where(v=>Valid(v,u.team,cfg,true)&&v.hp<v.maxHp&&!v.effects.Any(e=>e.id==((string)cfg["effect_id"]??id))&&Vector2.Distance(u.position,v.position)<=F(cfg,"range")).OrderBy(v=>v.hp/v.maxHp).FirstOrDefault();
@@ -192,7 +192,7 @@ public sealed partial class HumanMatch {
                 foreach(var u in Units)if(Valid(u,job.team,Abilities["A0I2"],true)&&Vector2.Distance(u.position,job.center)<=15)ApplyEffect(u,"A0I2");
                 QueueHumanJob035(new HumanJob {kind="prayer_raise",source=job.source,team=job.team,center=job.center,left=.1f,count=job.count});
             } else if(job.kind=="prayer_raise") {
-                if(Corpses.Any(c=>c.unit.team==job.team&&Organic(c.unit)&&Vector2.Distance(c.unit.position,job.center)<=15))Raise(job.team,job.center,F(Abilities["A0I4"],"area"),job.count,true,FindUnit(job.source));
+                if(Corpses.Any(c=>SameSide(c.unit.team,job.team)&&Organic(c.unit)&&Vector2.Distance(c.unit.position,job.center)<=15))Raise(job.team,job.center,F(Abilities["A0I4"],"area"),job.count,true,FindUnit(job.source));
             } else {
                 var source=FindUnit(job.source);if(source==null||source.stun>0)continue;
                 string id=job.kind=="paladin_raise"?"A03H":Lines[source.kind].unit=="h03C"?"A03I":"A03M";

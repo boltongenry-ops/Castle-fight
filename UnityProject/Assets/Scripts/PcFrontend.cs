@@ -92,7 +92,7 @@ public sealed partial class PcGame {
         versusSerial++;versusActive=false;versusPrepared=false;mobileRoundPrepared=false;
         if(MobileContent.Active)MobileContent.Current.VersusLoading=false;
         DisposeVersusArt();
-        versusWinter=choirVersus=hordeVersus=protocolVersus=abyssVersus=quackVersus=sealVersus=false;
+        versusWinter=choirVersus=hordeVersus=protocolVersus=abyssVersus=quackVersus=sealVersus=moonVersus=ashenVersus=false;
     }
     void BeginVersus(int a,int b,bool online){
         DisposeVersusArt();versusSerial++;versusA=Mathf.Clamp(a,0,VersusKeys.Length-1);versusB=Mathf.Clamp(b,0,VersusKeys.Length-1);versusActive=true;versusPrepared=false;versusNetwork=online;versusAt=Time.realtimeSinceStartup;versusReadyVisible=0;versusReadyDrawFrame=-1;
@@ -104,9 +104,10 @@ public sealed partial class PcGame {
         quackVersus=!online&&ActiveChallengeFamily==HumanMatch.QuackTrial;
         sealVersus=!online&&ActiveChallengeFamily==HumanMatch.ChaosSealTrial;
         moonVersus=!online&&ActiveChallengeFamily==HumanMatch.EluneTrial;
-        versusWinter=moonVersus||sealVersus||quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
+        ashenVersus=!online&&ActiveChallengeFamily==HumanMatch.AshenTrial;
+        versusWinter=ashenVersus||moonVersus||sealVersus||quackVersus||abyssVersus||protocolVersus||choirVersus||hordeVersus||!online&&ActiveChallengeFamily==HumanMatch.WinterTrial;
         winterVersusFrame=-1;winterVersusReveal=0;
-        if(versusWinter&&!moonVersus&&!sealVersus&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
+        if(versusWinter&&!ashenVersus&&!moonVersus&&!sealVersus&&!quackVersus&&!choirVersus&&!hordeVersus&&!protocolVersus&&!abyssVersus)WinterArtwork();
         if(MobileContent.Active){
             MobileContent.Current.VersusLoading=true;
             PrepareVersusFallbacks();
@@ -191,7 +192,7 @@ public sealed partial class PcGame {
             yield return PrepareMoonResources(generation);
             if(generation!=versusSerial)yield break;
         }
-        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive||match.ChaosSealActive||match.EluneActive){
+        if(match.LastProtocol||match.AbyssTrialActive||match.QuackActive||match.ChaosSealActive||match.EluneActive||match.AshenActive){
             yield return PrepareBossSoundtrack(generation);
             if(generation!=versusSerial)yield break;
         }
@@ -206,10 +207,11 @@ public sealed partial class PcGame {
             if(protocolIntro)UpdateProtocolIntro(false);
             if(abyssIntro)UpdateAbyssIntro(false);
             if(sealIntro)UpdateChaosSealIntro(false);
+            if(ashenIntro)UpdateAshenIntro(false);
             if(moonScene)UpdateMoonCinematic(false);
             CloseVersus();
             ReleaseWinterArtwork();
-            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||moonScene||match.QuackActive)StartBossSoundtrack();
+            if(winterIntro||hordeIntro||protocolIntro||abyssIntro||sealIntro||moonScene||ashenIntro||match.QuackActive)StartBossSoundtrack();
         }
     }
 

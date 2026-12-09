@@ -10,7 +10,7 @@ public sealed partial class PcGame {
     readonly Vector3[] fogProjectionNodes=new Vector3[FogMeshWidth*FogMeshHeight];
     Vector3 fogCameraPosition;Quaternion fogCameraRotation;Matrix4x4 fogProjection;Rect fogViewport;int fogWidth,fogHeight;bool fogSoft;double fogProjectionMs,fogMaskMs;
     readonly HashSet<int> fogKnownHuts=new HashSet<int>();
-    bool FogActive=>SpectatorSceneReady?spectatorFog!=null:match!=null&&!winterIntro&&!winterFinale&&!choirIntro&&!hordeIntro&&!yurneroScene&&!protocolIntro&&!protocolMarchIntro&&!abyssIntro&&!sealIntro&&!moonScene&&quackScene==QuackScene.None&&(onlineMatch?onlineFog:(activeChallenge!=null||options.fogOfWar));
+    bool FogActive=>SpectatorSceneReady?spectatorFog!=null:match!=null&&!winterIntro&&!winterFinale&&!choirIntro&&!hordeIntro&&!yurneroScene&&!protocolIntro&&!protocolMarchIntro&&!abyssIntro&&!sealIntro&&!moonScene&&!ashenIntro&&quackScene==QuackScene.None&&(onlineMatch?onlineFog:(activeChallenge!=null||options.fogOfWar));
     bool FogVisible(Vector2 point)=>!FogActive||fog!=null&&fog.Visible(point);
     // Spectator entities come from a snapshot already filtered by the host's vision.
     bool CanSeeUnit(HumanMatch.Unit unit)=>unit!=null&&(SpectatorSceneReady?!unit.pandaSplit:
