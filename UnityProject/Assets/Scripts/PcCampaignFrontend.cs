@@ -1,5 +1,6 @@
 using System.IO;
 using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 namespace CastleFight {
@@ -65,7 +66,116 @@ public sealed partial class PcGame {
         return null;
     }
 
+    enum UiSfx { Hover, Click, Page }
+    readonly AudioClip[] uiSfxClips=new AudioClip[3];
+    AudioSource uiSfxSource;
+    string uiHoveredId="";
+    int uiHoveredFrame=-1;
+    readonly float[] cardHoverAnim=new float[3];
+    Page lastFrontendPage=(Page)(-1);
+    float pageTransitionAt=-10f;
+    Texture2D emberDot;
+
+    void TrackFrontendTransition(){
+        if(page==lastFrontendPage)return;
+        bool wasMenu=lastFrontendPage is Page.Main or Page.Setup or Page.Network or Page.Settings or Page.Guide or Page.Progression or Page.Profile;
+        bool nowMenu=page is Page.Main or Page.Setup or Page.Network or Page.Settings or Page.Guide or Page.Progression or Page.Profile;
+        lastFrontendPage=page;
+        pageTransitionAt=Time.unscaledTime;
+        if(wasMenu&&nowMenu)PlayUiSound(UiSfx.Page);
+    }
+
+    void DrawFrontendTransitionVeil(){
+        if(Event.current.type!=EventType.Repaint)return;
+        float dt=Time.unscaledTime-pageTransitionAt;
+        if(dt<0||dt>=.18f)return;
+        float alpha=(1f-Mathf.SmoothStep(0f,1f,dt/.18f))*.26f;
+        Fill(new Rect(0,0,1280,720),new Color(.015f,.028f,.020f,alpha));
+    }
+
+    static AudioClip BuildUiSfx(UiSfx kind){
+        const int rate=22050;
+        float duration=kind==UiSfx.Hover?.042f:kind==UiSfx.Click?.075f:.145f;
+        var samples=new float[Mathf.Max(1,Mathf.RoundToInt(rate*duration))];
+        uint rng=0x51A7BEEFu^(uint)kind*2654435761u;
+        for(int i=0;i<samples.Length;i++){
+            float t=i/(float)rate;
+            float s;
+            if(kind==UiSfx.Hover){
+                float env=Mathf.Clamp01(t*360f)*Mathf.Exp(-t*78f);
+                s=env*(.65f*Mathf.Sin(2*Mathf.PI*440f*t)+.35f*Mathf.Sin(2*Mathf.PI*660f*t));
+            }else if(kind==UiSfx.Click){
+                float env=Mathf.Clamp01(t*420f)*Mathf.Exp(-t*48f);
+                float body=Mathf.Sin(2*Mathf.PI*(240f+110f*Mathf.Exp(-t*35f))*t);
+                float crisp=Mathf.Sin(2*Mathf.PI*680f*t)*Mathf.Exp(-t*65f);
+                s=env*(.62f*body+.38f*crisp);
+            }else{
+                rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;
+                float noise=((rng&0xFFFF)/32768f-1f)*.16f;
+                float env=Mathf.Clamp01(t*60f)*Mathf.Exp(-t*18f);
+                float tone=.55f*Mathf.Sin(2*Mathf.PI*329.63f*t)+.45f*Mathf.Sin(2*Mathf.PI*493.88f*t);
+                s=env*(tone*.65f+noise);
+            }
+            float tail=Mathf.Clamp01((duration-t)*40f);
+            samples[i]=Mathf.Clamp(s*.45f*tail,-1f,1f);
+        }
+        var clip=AudioClip.Create("UiSfx_"+kind,samples.Length,1,rate,false);
+        clip.SetData(samples,0);
+        return clip;
+    }
+
+    void PlayUiSound(UiSfx kind){
+        if(testing||options.volume<=.005f)return;
+        int idx=(int)kind;
+        if(!uiSfxClips[idx])uiSfxClips[idx]=BuildUiSfx(kind);
+        if(!uiSfxSource){
+            uiSfxSource=gameObject.AddComponent<AudioSource>();
+            uiSfxSource.playOnAwake=false;
+            uiSfxSource.ignoreListenerPause=true;
+        }
+        float gain=kind==UiSfx.Hover?.15f:kind==UiSfx.Click?.36f:.24f;
+        uiSfxSource.PlayOneShot(uiSfxClips[idx],options.volume*gain);
+    }
+
+    void NotifyUiHover(string id,bool hover){
+        if(!hover||Application.isMobilePlatform||Event.current.type!=EventType.Repaint)return;
+        uiHoveredFrame=Time.frameCount;
+        if(uiHoveredId!=id){
+            uiHoveredId=id;
+            PlayUiSound(UiSfx.Hover);
+        }
+    }
+
+    void DrawMenuEmbers(){
+        if(Event.current.type!=EventType.Repaint)return;
+        if(!emberDot){
+            const int s=16;
+            emberDot=new Texture2D(s,s,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            for(int y=0;y<s;y++)for(int x=0;x<s;x++){
+                float dx=(x-7.5f)/7.5f,dy=(y-7.5f)/7.5f;
+                float a=Mathf.Pow(Mathf.Clamp01(1f-Mathf.Sqrt(dx*dx+dy*dy)),2.1f);
+                emberDot.SetPixel(x,y,new Color(1f,.92f,.64f,a));
+            }
+            emberDot.Apply();
+        }
+        float t=Time.unscaledTime;
+        var prev=GUI.color;
+        for(int i=0;i<20;i++){
+            float speed=.024f+(i%5)*.007f;
+            float cycle=Mathf.Repeat(t*speed+i*.193f,1f);
+            float x=40f+((i*173)%1200)+Mathf.Sin(t*(.6f+(i%4)*.18f)+i*1.7f)*26f;
+            float y=690f-cycle*650f;
+            float fade=Mathf.Sin(cycle*Mathf.PI)*(.22f+.20f*Mathf.Sin(t*2.1f+i*2.3f));
+            float size=4f+(i%4)*2.2f;
+            GUI.color=new Color(1f,.84f+.12f*(i%2),.46f,Mathf.Clamp01(fade));
+            GUI.DrawTexture(new Rect(x-size*.5f,y-size*.5f,size,size),emberDot);
+        }
+        GUI.color=prev;
+    }
+
     void DisposeCampaignArtwork(){
+        for(int i=0;i<uiSfxClips.Length;i++)if(uiSfxClips[i]){Destroy(uiSfxClips[i]);uiSfxClips[i]=null;}
+        if(emberDot){Destroy(emberDot);emberDot=null;}
         if(campaignArtOnDisk){
             if(campaignMap)Destroy(campaignMap);
             if(campaignCards)Destroy(campaignCards);
@@ -221,6 +331,7 @@ public sealed partial class PcGame {
 
     bool AtlasButton(string id,Rect rect,string caption,bool primary=false,int icon=-1,bool parchment=false,Texture2D artwork=null){
         bool hover=GUI.enabled&&rect.Contains(Event.current.mousePosition);
+        NotifyUiHover(id,hover);
         Color bg=primary?(hover?new Color(.94f,.83f,.61f):AtlasPaper):
             hover?new Color(.18f,.25f,.19f):new Color(.087f,.133f,.103f);
         if(!GUI.enabled)bg=Color.Lerp(bg,AtlasInk,.56f);
@@ -240,30 +351,62 @@ public sealed partial class PcGame {
             labelRect=new Rect(rect.x+38,rect.y,rect.width-40,rect.height);
         }
         GUI.Label(labelRect,caption,parchment?atlasDarkButton:atlasButton);
-        return Button(id,rect,"",false,GUIStyle.none);
+        bool clicked=Button(id,rect,"",false,GUIStyle.none);
+        if(clicked)PlayUiSound(UiSfx.Click);
+        return clicked;
     }
 
     static bool AtlasCardHighlighted(Rect rect,Vector2 pointer,bool acceptsHover)=>
         acceptsHover&&rect.Contains(pointer);
 
-    bool AtlasCard(string id,Rect rect,int artIndex,string caption){
+    bool AtlasCard(string id,Rect rect,int artIndex,string caption,string badge=null,Color? badgeColor=null){
         bool hover=AtlasCardHighlighted(rect,Event.current.mousePosition,GUI.enabled&&!Application.isMobilePlatform);
-        if(!campaignChrome)AtlasPanel(rect,new Color(.07f,.095f,.081f),hover?AtlasGold:AtlasPaper);
-        var art=new Rect(rect.x+12,rect.y+12,rect.width-24,rect.height-48);
+        NotifyUiHover(id,hover);
+        if(Event.current.type==EventType.Repaint&&artIndex>=0&&artIndex<cardHoverAnim.Length)
+            cardHoverAnim[artIndex]=Mathf.MoveTowards(cardHoverAnim[artIndex],hover?1f:0f,Time.unscaledDeltaTime*7.5f);
+        float h=artIndex>=0&&artIndex<cardHoverAnim.Length?cardHoverAnim[artIndex]:(hover?1f:0f);
+        float enter=Mathf.SmoothStep(0f,1f,Mathf.Clamp01((Time.unscaledTime-pageTransitionAt-artIndex*.055f)/.26f));
+        var drawRect=new Rect(rect.x,rect.y+(1f-enter)*18f-h*7f,rect.width,rect.height);
+        var savedColor=GUI.color;
+        if(enter<.999f)GUI.color=new Color(savedColor.r,savedColor.g,savedColor.b,savedColor.a*enter);
+        if(h>.01f)Fill(new Rect(drawRect.x+6,drawRect.yMax-4,drawRect.width-12,10),new Color(0,0,0,.35f*h));
+        if(!campaignChrome)AtlasPanel(drawRect,new Color(.07f,.095f,.081f),hover?AtlasGold:AtlasPaper);
+        var art=new Rect(drawRect.x+12,drawRect.y+12,drawRect.width-24,drawRect.height-48);
         if(campaignCards){
             float tileWidth=campaignCards.width/3f;
             float fittedHeight=Mathf.Min(campaignCards.height,tileWidth*art.height/art.width);
-            var crop=new Rect(tileWidth*artIndex+2,(campaignCards.height-fittedHeight)*.5f,tileWidth-4,fittedHeight);
+            float zoom=1f+h*.045f;
+            float cropW=(tileWidth-4)/zoom,cropH=fittedHeight/zoom;
+            float cx=tileWidth*artIndex+tileWidth*.5f,cy=campaignCards.height*.5f;
+            var crop=new Rect(cx-cropW*.5f,cy-cropH*.5f,cropW,cropH);
             if(campaignChrome)DrawAtlasCardPhoto(art,crop);
             else Source(campaignCards,crop,art);
         }else if(campaignMap)GUI.DrawTexture(art,campaignMap,ScaleMode.ScaleAndCrop);
-        if(campaignChrome)DrawAtlasChrome(hover?0:1,rect);
-        var plate=new Rect(rect.x+14,rect.yMax-64,rect.width-28,55);
+        if(campaignChrome)DrawAtlasChrome(hover?0:1,drawRect);
+        if(h>.02f){
+            float gleam=Mathf.Repeat(Time.unscaledTime*.75f+artIndex*.31f,1f);
+            float gx=drawRect.x+20+gleam*(drawRect.width-80);
+            Fill(new Rect(gx,drawRect.y+4,46,2),new Color(1f,.94f,.68f,.55f*h));
+        }
+        if(!string.IsNullOrEmpty(badge)){
+            Color bc=badgeColor??AtlasGold;
+            var bStyle=new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,wordWrap=false,padding=new RectOffset(8,8,0,0),normal={textColor=AtlasIvory}};
+            float bw=Mathf.Min(drawRect.width-44,Mathf.Max(96,bStyle.CalcSize(new GUIContent(badge)).x+18));
+            var bRect=new Rect(drawRect.xMax-bw-22,drawRect.y+22,bw,24);
+            Fill(bRect,new Color(.045f,.072f,.058f,.90f));
+            Border(bRect,new Color(bc.r,bc.g,bc.b,.72f),1);
+            if(badgeColor.HasValue)Fill(new Rect(bRect.x+8,bRect.y+8,7,7),bc);
+            GUI.Label(new Rect(bRect.x+(badgeColor.HasValue?12:0),bRect.y,bRect.width-(badgeColor.HasValue?12:0),bRect.height),badge,bStyle);
+        }
+        var plate=new Rect(drawRect.x+14,drawRect.yMax-64,drawRect.width-28,55);
         if(campaignChrome)DrawAtlasBar(4,plate);
         else Fill(plate,AtlasPaper);
         DrawAtlasIcon(artIndex,new Rect(plate.x+20,plate.center.y-21,42,42),true);
         GUI.Label(new Rect(plate.x+62,plate.y,plate.width-70,plate.height),caption,atlasCardText);
-        return Button(id,rect,"",false,GUIStyle.none);
+        GUI.color=savedColor;
+        bool clicked=Button(id,rect,"",false,GUIStyle.none);
+        if(clicked)PlayUiSound(UiSfx.Click);
+        return clicked;
     }
 
     string AtlasAccountName=>!HasEndpointToken?"":rememberedAccountName;
@@ -320,7 +463,7 @@ public sealed partial class PcGame {
         GUI.enabled=enabled;
     }
 
-    static Rect MainFooterButton(int index)=>new Rect(132+index*189,651,174,46);
+    static Rect MainFooterButton(int index)=>new Rect(272+index*192,650,174,46);
     Texture2D MainMenuIcon(string key)=>AuthoredIcon("MainMenuIcons",key,"MainMenuIcon-");
     bool MainNavigationButton(string key,int index,string caption)=>
         AtlasButton("main."+key,MainFooterButton(index),caption,artwork:MainMenuIcon(key));
@@ -328,21 +471,30 @@ public sealed partial class PcGame {
     void DrawCampaignMenu(){
         PrepareCampaignArtwork();
         EnsureCampaignStyles();
+        if(Event.current.type==EventType.Repaint&&uiHoveredFrame<Time.frameCount-1)uiHoveredId="";
         Fill(new Rect(0,0,1280,720),new Color(.025f,.048f,.033f,.12f));
+        DrawMenuEmbers();
         DrawAtlasHeader();
         DrawAtlasChrome(5,new Rect(-34,584,205,140));
         DrawMainStoreLinks();
-        if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение")){choosingBotRace=false;page=Page.Setup;}
-        if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания"))OpenProgression(false);
-        if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра"))OpenNetwork();
+        string battleBadge=matchMode==1?"Случайные расы":matchMode==3?"Полигон":"Раса: "+RaceTitle(raceChoice);
+        int cleared=progression?.CompletedCount??0;
+        int totalChallenges=(progression?.Catalog?["challenges"] as Newtonsoft.Json.Linq.JArray)?.Count??0;
+        string challengeBadge=cleared>0&&totalChallenges>0?"Пройдено "+cleared+" / "+totalChallenges:"Новое: Пепельный Суд";
+        int onlineFriends=(socialState?["friends"] as Newtonsoft.Json.Linq.JArray)?.Count(f=>(bool?)f["online"]==true)??0;
+        string netBadge=onlineFriends>0?"Друзей в сети: "+onlineFriends:directoryReady&&directoryRooms.Count>0?"Открытых игр: "+directoryRooms.Count:"Онлайн 1×1";
+        Color? netColor=onlineFriends>0||(directoryReady&&directoryRooms.Count>0)?new Color(.34f,.88f,.48f):(Color?)null;
+        if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение",battleBadge)){choosingBotRace=false;page=Page.Setup;}
+        if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания",challengeBadge))OpenProgression(false);
+        if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра",netBadge,netColor))OpenNetwork();
         DrawReforgedMenuDownload();
 
         if(MainNavigationButton("viewer",0,"Карта")){page=Page.Viewer;controls.Focus("west");}
-        if(MainNavigationButton("quit",1,"Выход"))Application.Quit();
-        if(MainNavigationButton("guide",4,"Учебник"))OpenGuide();
-        if(MainNavigationButton("settings",5,"Настройки"))OpenSettings();
-        GUI.Label(new Rect(532,702,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
-            new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=AtlasInk}});
+        if(MainNavigationButton("guide",1,"Учебник"))OpenGuide();
+        if(MainNavigationButton("settings",2,"Настройки"))OpenSettings();
+        if(MainNavigationButton("quit",3,"Выход"))Application.Quit();
+        GUI.Label(new Rect(532,701,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
+            new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=new Color(AtlasMuted.r,AtlasMuted.g,AtlasMuted.b,.78f)}});
     }
 
     const float AtlasRowTop=164,AtlasRowPitch=51;
@@ -369,14 +521,52 @@ public sealed partial class PcGame {
         var knob=new Rect(selected?1084:1040,rail.y+3,24,25);
         GUI.DrawTexture(knob,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
             selected?AtlasIvory:new Color(.55f,.59f,.48f),0,12);
-        return Button(id,option,"",false,GUIStyle.none);
+        bool toggled=Button(id,option,"",false,GUIStyle.none);
+        if(toggled)PlayUiSound(UiSfx.Click);
+        return toggled;
+    }
+
+    float DrawAtlasSlider(Rect area,float value,float minimum,float maximum){
+        int controlId=GUIUtility.GetControlID(FocusType.Passive,area);
+        var e=Event.current;
+        float t=Mathf.Clamp01((value-minimum)/Mathf.Max(.0001f,maximum-minimum));
+        float railY=area.center.y-4f;
+        var rail=new Rect(area.x+8,railY,area.width-16,8);
+        bool hover=GUI.enabled&&area.Contains(e.mousePosition);
+        bool dragging=GUIUtility.hotControl==controlId;
+        if(GUI.enabled){
+            if(e.type==EventType.MouseDown&&e.button==0&&area.Contains(e.mousePosition)){
+                GUIUtility.hotControl=controlId;
+                t=Mathf.Clamp01((e.mousePosition.x-rail.x)/Mathf.Max(1f,rail.width));
+                value=Mathf.Lerp(minimum,maximum,t);
+                PlayUiSound(UiSfx.Hover);
+                e.Use();
+            }else if(e.type==EventType.MouseDrag&&dragging){
+                t=Mathf.Clamp01((e.mousePosition.x-rail.x)/Mathf.Max(1f,rail.width));
+                value=Mathf.Lerp(minimum,maximum,t);
+                e.Use();
+            }else if(e.type==EventType.MouseUp&&dragging){
+                GUIUtility.hotControl=0;
+                e.Use();
+            }
+        }
+        if(e.type==EventType.Repaint){
+            GUI.DrawTexture(rail,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.12f,.17f,.14f,.95f),0,4);
+            var fill=new Rect(rail.x,rail.y,Mathf.Max(4,rail.width*t),rail.height);
+            GUI.DrawTexture(fill,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,hover||dragging?AtlasPaper:AtlasGold,0,4);
+            float kx=rail.x+rail.width*t;
+            var knob=new Rect(kx-9,area.center.y-9,18,18);
+            GUI.DrawTexture(knob,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,hover||dragging?Color.white:AtlasIvory,0,9);
+            GUI.DrawTexture(new Rect(kx-6,area.center.y-6,12,12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,AtlasGold,0,6);
+        }
+        return value;
     }
 
     float AtlasSlider(int row,string name,float value,float minimum,float maximum,string amount){
         AtlasSettingLabel(row,name);
         var option=AtlasOption(row);
         Text(1040,option.y,68,option.height,amount,small);
-        return GUI.HorizontalSlider(new Rect(option.x,option.y+13,217,30),value,minimum,maximum);
+        return DrawAtlasSlider(new Rect(option.x,option.y+7,217,28),value,minimum,maximum);
     }
 
     void DrawCampaignSettings(){

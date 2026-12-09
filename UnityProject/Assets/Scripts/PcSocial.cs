@@ -13,13 +13,15 @@ public sealed partial class PcGame {
     static readonly int[] RankThresholds={0,3,10,25,50,100};
     static readonly string[] RankNames={"Ополченец","Защитник","Страж","Воевода","Хранитель цитадели","Владыка замков"};
     bool HasNetworkProfile=>networkProfile!=null&&networkProfile.HasValues;
+    enum SocialChimeKind { Message, Invite, FriendRequest, FriendOnline }
     sealed class SocialNotification {
         public JToken Sender;
         public long Id;
-        public bool FriendRequest;
+        public bool FriendRequest,FriendOnline;
         public string Text,Room,Preview;
         public bool Invitation=>!string.IsNullOrEmpty(Room);
         public bool HasDecision=>Invitation||FriendRequest;
+        public SocialChimeKind Chime=>FriendOnline?SocialChimeKind.FriendOnline:FriendRequest?SocialChimeKind.FriendRequest:Invitation?SocialChimeKind.Invite:SocialChimeKind.Message;
     }
     sealed class NotificationHistory {
         public string Peer;
@@ -32,12 +34,15 @@ public sealed partial class PcGame {
     readonly Queue<NotificationHistory> notificationHistory=new Queue<NotificationHistory>();
     readonly HashSet<long> declinedInvitations=new HashSet<long>();
     readonly Dictionary<string,long> friendRequestSeen=new Dictionary<string,long>();
+    readonly Dictionary<string,bool> friendOnlineKnown=new Dictionary<string,bool>();
+    bool friendPresenceSeeded;
     SocialNotification activeNotification;
     NotificationHistory notificationReading;
     float nextNotificationState,notificationAge;
     bool notificationDecision;
     AudioSource notificationSource;
     AudioClip notificationChime;
+    readonly AudioClip[] socialChimes=new AudioClip[4];
     GUIStyle notificationName,notificationPreview,notificationKind;
 
     void ResetSocialNotifications(){
@@ -47,10 +52,35 @@ public sealed partial class PcGame {
         notificationHistory.Clear();
         declinedInvitations.Clear();
         friendRequestSeen.Clear();
+        friendOnlineKnown.Clear();
+        friendPresenceSeeded=false;
         notificationReading=null;
         activeNotification=null;
         notificationDecision=false;
         nextNotificationState=0;
+    }
+
+    void ObserveFriendPresence(JArray friends){
+        if(friends==null||!HasNetworkProfile)return;
+        var current=new HashSet<string>();
+        foreach(var friend in friends){
+            string id=(string)friend?["id"]??"";
+            if(id.Length==0)continue;
+            current.Add(id);
+            bool online=(bool?)friend["online"]==true;
+            if(friendPresenceSeeded&&friendOnlineKnown.TryGetValue(id,out bool wasOnline)&&!wasOnline&&online){
+                if(socialNotifications.Count>=8)socialNotifications.Dequeue();
+                socialNotifications.Enqueue(new SocialNotification{
+                    Sender=friend,FriendOnline=true,Text="Зашёл в сеть · нажмите, чтобы написать"
+                });
+            }
+            friendOnlineKnown[id]=online;
+        }
+        if(friendPresenceSeeded){
+            foreach(string stale in friendOnlineKnown.Keys.Where(k=>!current.Contains(k)).ToArray())
+                friendOnlineKnown.Remove(stale);
+        }
+        friendPresenceSeeded=true;
     }
 
     long NotificationSeen(string peer){
@@ -171,31 +201,50 @@ public sealed partial class PcGame {
             notificationDecision=false;
         }
         if(!SocialNotificationVisible)return;
-        if(notificationAge<0){notificationAge=0;PlaySocialNotification();}
+        if(notificationAge<0){notificationAge=0;PlaySocialNotification(activeNotification.Chime);}
         notificationAge+=Time.unscaledDeltaTime;
-        if(notificationAge>(notificationDecision?22:activeNotification.HasDecision?12:6.5f))activeNotification=null;
+        if(notificationAge>(notificationDecision?22:activeNotification.HasDecision?12:activeNotification.FriendOnline?5.2f:6.5f))activeNotification=null;
     }
 
-    void PlaySocialNotification(){
-        if(options.volume<=0)return;
-        if(!notificationChime){
-            const int rate=22050;
-            var samples=new float[rate*24/100];
-            for(int i=0;i<samples.Length;i++){
-                float t=i/(float)rate, noteTime=t<.075f?t:t-.075f;
-                float frequency=t<.075f?587.33f:783.99f;
-                float envelope=Mathf.Clamp01(noteTime*190)*Mathf.Exp(-noteTime*22)*Mathf.Clamp01((.24f-t)*30);
-                samples[i]=.38f*envelope*Mathf.Sin(2*Mathf.PI*frequency*noteTime);
+    static AudioClip BuildSocialChime(string clipName,float[] notes,float noteStep,float decay,float duration){
+        const int rate=22050;
+        var samples=new float[Mathf.Max(1,Mathf.RoundToInt(rate*duration))];
+        for(int i=0;i<samples.Length;i++){
+            float t=i/(float)rate,sum=0;
+            for(int n=0;n<notes.Length;n++){
+                float nt=t-n*noteStep;
+                if(nt<0)continue;
+                float env=Mathf.Clamp01(nt*200f)*Mathf.Exp(-nt*decay);
+                float f=notes[n];
+                sum+=env*(.76f*Mathf.Sin(2*Mathf.PI*f*nt)+.24f*Mathf.Sin(4*Mathf.PI*f*nt));
             }
-            notificationChime=AudioClip.Create("Личное уведомление",samples.Length,1,rate,false);
-            notificationChime.SetData(samples,0);
+            float tail=Mathf.Clamp01((duration-t)*24f);
+            samples[i]=Mathf.Clamp(sum*.34f*tail,-1f,1f);
+        }
+        var clip=AudioClip.Create(clipName,samples.Length,1,rate,false);
+        clip.SetData(samples,0);
+        return clip;
+    }
+
+    void PlaySocialNotification(SocialChimeKind kind=SocialChimeKind.Message){
+        if(options.volume<=0)return;
+        int idx=(int)kind;
+        if(!socialChimes[idx]){
+            socialChimes[idx]=kind switch{
+                SocialChimeKind.Invite=>BuildSocialChime("Приглашение в игру",new[]{523.25f,659.25f,783.99f,1046.50f},.078f,11f,.52f),
+                SocialChimeKind.FriendRequest=>BuildSocialChime("Заявка в друзья",new[]{440.00f,554.37f,659.25f},.085f,13f,.42f),
+                SocialChimeKind.FriendOnline=>BuildSocialChime("Друг в сети",new[]{659.25f,987.77f},.065f,16f,.32f),
+                _=>BuildSocialChime("Личное сообщение",new[]{587.33f,783.99f},.072f,18f,.28f)
+            };
         }
         if(!notificationSource){
             notificationSource=gameObject.AddComponent<AudioSource>();
             notificationSource.playOnAwake=false;
             notificationSource.ignoreListenerPause=true;
         }
-        notificationSource.PlayOneShot(notificationChime,options.volume*.56f);
+        notificationChime=socialChimes[idx];
+        float gain=kind==SocialChimeKind.Invite?.68f:kind==SocialChimeKind.FriendOnline?.52f:.60f;
+        notificationSource.PlayOneShot(socialChimes[idx],options.volume*gain);
     }
 
     void DrawSocialNotification(){
@@ -210,13 +259,17 @@ public sealed partial class PcGame {
         var item=activeNotification;
         var box=SocialNotificationRect;
         AtlasSurface(box,true);
+        Color accent=item.FriendOnline?new Color(.34f,.88f,.48f):AtlasGold;
+        Fill(new Rect(box.x+2,box.y+2,3,box.height-4),accent);
         var avatarBox=new Rect(box.x+14,box.y+14,51,51);
         Fill(avatarBox,AtlasWell);
         var avatar=AccountAvatar(item.Sender);
         if(avatar)GUI.DrawTexture(avatarBox,avatar,ScaleMode.ScaleAndCrop);
-        Border(avatarBox,AtlasGold,1);
+        Border(avatarBox,accent,1);
+        if(item.FriendOnline)Fill(new Rect(avatarBox.xMax-10,avatarBox.yMax-10,8,8),new Color(.28f,.92f,.45f));
         float left=box.x+77,width=box.width-98;
-        Text(left,box.y+9,width-32,19,item.FriendRequest?"Заявка в друзья":item.Invitation?"Приглашение в матч":"Личное сообщение",notificationKind);
+        var kindStyle=item.FriendOnline?new GUIStyle(notificationKind){normal={textColor=new Color(.42f,.92f,.56f)}}:notificationKind;
+        Text(left,box.y+9,width-32,19,item.FriendOnline?"Друг в сети":item.FriendRequest?"Заявка в друзья":item.Invitation?"Приглашение в матч":"Личное сообщение",kindStyle);
         string name=(string)item.Sender["name"]??"Игрок";
         Text(left,box.y+27,width-30,25,FitAtlasLabel(name,width-30,notificationName),notificationName);
         var preview=new Rect(left,box.y+54,width,45);
@@ -225,7 +278,8 @@ public sealed partial class PcGame {
         if(notificationDecision&&!item.FriendRequest&&!CanAcceptSocialInvitation)
             text=directoryReady?"Выйдите из текущей комнаты.":"Нет связи с сервером.";
         GUI.Label(preview,text,notificationPreview);
-        Fill(new Rect(box.x+13,box.yMax-5,(box.width-26)*Mathf.Clamp01(1-notificationAge/(notificationDecision?22:item.HasDecision?12:6.5f)),2),AtlasGold);
+        float maxLife=notificationDecision?22:item.HasDecision?12:item.FriendOnline?5.2f:6.5f;
+        Fill(new Rect(box.x+13,box.yMax-5,(box.width-26)*Mathf.Clamp01(1-notificationAge/maxLife),2),accent);
         var close=new Rect(box.xMax-49,box.y+9,40,30);
         if(AtlasControl("social.toast.close",close,"×")){activeNotification=null;return;}
         if(notificationDecision){
@@ -381,6 +435,7 @@ public sealed partial class PcGame {
         }
         if(packet["friends"] is JArray){
             socialState=(JObject)packet.DeepClone();
+            ObserveFriendPresence(packet["friends"] as JArray);
             ObserveFriendRequests(packet["requests"] as JArray);
             ObserveSocialNotifications(packet["conversations"] as JArray);
         }
@@ -401,7 +456,18 @@ public sealed partial class PcGame {
             if(older){var all=new JArray(messages.Concat(socialMessages).GroupBy(m=>(long)m["id"]).Select(g=>g.First()).OrderBy(m=>(long)m["id"]));socialMessages=all;}
             else if(socialMessages.Count<=50)socialMessages=messages;
             else{var all=new JArray(socialMessages.Concat(messages).GroupBy(m=>(long)m["id"]).Select(g=>g.First()).OrderBy(m=>(long)m["id"]));socialMessages=all;}
-            if(older||socialMessages.Count<=50)socialMore=(bool?)packet["has_more"]??false;if(newer){LoadStickerCatalog();foreach(var m in messages.Where(m=>(long)m["id"]>socialRead&&(string)m["from"]!=(string)networkProfile["id"]&&(string)m["kind"]=="sticker")){var item=stickerPacks.SelectMany(p=>p.items).FirstOrDefault(it=>it.id==(string)m["sticker"]);if(item!=null)PreviewSticker(item);}}if(messages.Count>0)socialRead=Math.Max(socialRead,(long)messages.Last["id"]);if(newer)messageScroll.y=100000;
+            if(older||socialMessages.Count<=50)socialMore=(bool?)packet["has_more"]??false;
+            if(newer){
+                bool hadIncoming=false,hadInvite=false;
+                LoadStickerCatalog();
+                foreach(var m in messages.Where(m=>(long)m["id"]>socialRead&&(string)m["from"]!=(string)networkProfile["id"])){
+                    hadIncoming=true;
+                    if((string)m["kind"]=="invite")hadInvite=true;
+                    if((string)m["kind"]=="sticker"){var item=stickerPacks.SelectMany(p=>p.items).FirstOrDefault(it=>it.id==(string)m["sticker"]);if(item!=null)PreviewSticker(item);}
+                }
+                if(hadIncoming&&socialRead>0)PlaySocialNotification(hadInvite?SocialChimeKind.Invite:SocialChimeKind.Message);
+            }
+            if(messages.Count>0)socialRead=Math.Max(socialRead,(long)messages.Last["id"]);if(newer)messageScroll.y=100000;
             if(packet["peer"] is JObject remote)socialPlayer=remote;
             if(socialPlayer!=null&&newer)
                 foreach(var message in messages.Where(row=>(string)row["kind"]=="invite"))QueueSocialNotification(socialPlayer,message);

@@ -51,7 +51,7 @@ public sealed partial class PcGame {
                     }
                     break;
                 case "lobby":networkRoom=packet;roomMessages=(JArray)(packet["messages"]?.DeepClone()??new JArray());break;
-                case "chat":if(packet["message"] is JObject message){roomMessages.Add(message.DeepClone());while(roomMessages.Count>40)roomMessages.RemoveAt(0);chatScroll.y=100000;if(onlineMatch&&onlineStarted)AddBattleMessage(message);}break;
+                case "chat":if(packet["message"] is JObject message){roomMessages.Add(message.DeepClone());while(roomMessages.Count>40)roomMessages.RemoveAt(0);chatScroll.y=100000;if((int?)message["slot"]!=networkSlot)PlaySocialNotification(SocialChimeKind.Message);if(onlineMatch&&onlineStarted)AddBattleMessage(message);}break;
                 case "profile":
                     if((string)packet["request_type"]=="profile_social"){ReceiveSocial(packet);break;}
                     socialSupported=socialSupported||(int?)packet["social_supported"]==1;profilePending=false;profilePassword="";directoryStatus=(string)packet["message"]??((bool?)packet["ok"]==true?"Профиль обновлён":"Ошибка профиля");

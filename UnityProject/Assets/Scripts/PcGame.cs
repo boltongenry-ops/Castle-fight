@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.9";
+    string Version=>MobileContent.Active?Application.version:"0.53.10";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -894,6 +894,8 @@ public sealed partial class PcGame : MonoBehaviour {
         if(updateModal)GUI.enabled=true;DrawGameUpdates();
         if(notificationInput)Event.current.type=inputEvent;
         DrawSocialNotification();
+        TrackFrontendTransition();
+        DrawFrontendTransitionVeil();
         DismissBuildMenuOnEmptyClick();
         GUI.matrix=previous;
     }
@@ -936,7 +938,7 @@ public sealed partial class PcGame : MonoBehaviour {
             if(Button("pause.leave",new Rect(450,onlineMatch?394:442,380,44),"Сдаться"))page=Page.Leave;
             float volY=onlineMatch?456:498;
             GUI.Label(new Rect(450,volY,140,26),"Звук: "+Mathf.RoundToInt(options.volume*100)+"%",small);
-            float nextVol=GUI.HorizontalSlider(new Rect(590,volY+6,158,20),options.volume,0f,1f);
+            float nextVol=DrawAtlasSlider(new Rect(586,volY,162,26),options.volume,0f,1f);
             if(Mathf.Abs(nextVol-options.volume)>.005f){options.volume=nextVol;AudioListener.volume=nextVol;SaveSettings();}
             if(Button("pause.mute",new Rect(756,volY-2,74,28),options.volume>.01f?"Тихо":"Вкл")){
                 options.volume=options.volume>.01f?0f:.8f;AudioListener.volume=options.volume;SaveSettings();

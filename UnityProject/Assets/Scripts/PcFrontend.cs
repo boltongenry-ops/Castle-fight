@@ -73,7 +73,7 @@ public sealed partial class PcGame {
     void DrawMenuBackground() {
         Fill(new Rect(0,0,1280,720),new Color(0,0,0,.18f));
     }
-    void DisposeFrontend(){ReleaseStartCameraPreview();StopDirectory();DisposeAccountAvatars();DisposeStickers();DisposeCampaignArtwork();DisposeAuthoredBuildingIcons();ReleaseRaceArtwork();DisposeLoadingArt();if(menuMist)Destroy(menuMist);if(notificationChime)Destroy(notificationChime);DisposeWinterArtwork();DisposeHordeArtwork();}
+    void DisposeFrontend(){ReleaseStartCameraPreview();StopDirectory();DisposeAccountAvatars();DisposeStickers();DisposeCampaignArtwork();DisposeAuthoredBuildingIcons();ReleaseRaceArtwork();DisposeLoadingArt();if(menuMist)Destroy(menuMist);for(int i=0;i<socialChimes.Length;i++)if(socialChimes[i]){Destroy(socialChimes[i]);socialChimes[i]=null;}notificationChime=null;DisposeWinterArtwork();DisposeHordeArtwork();}
     // Only the current pair is decoded; fifteen source paintings stay on disk.
     static readonly string[] VersusKeys={"human","orc","naga","nature","chaos","northern","mech","undead","corrupted","elemental","night","elven","ultimate","nerubian","pandaren","centaur","pepe","blackhand"};
     static readonly string[] VersusNames=FactionDisplay.Races;
