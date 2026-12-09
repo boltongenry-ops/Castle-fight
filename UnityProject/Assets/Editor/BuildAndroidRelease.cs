@@ -104,6 +104,7 @@ public static class BuildAndroidRelease {
     public static void BuildCastleFight0538()=>BuildSigned("0.53.8",103);
     public static void BuildCastleFight0539()=>BuildSigned("0.53.9",104);
     public static void BuildCastleFight05310()=>BuildSigned("0.53.10",105);
+    public static void BuildCastleFight05311()=>BuildSigned("0.53.11",106);
     public static void BuildCastleFight0517()=>BuildSigned("0.51.7",83);
     public static void BuildCastleFight0516()=>BuildSigned("0.51.6",82);
     public static void BuildCastleFight0515()=>BuildSigned("0.51.5",81);

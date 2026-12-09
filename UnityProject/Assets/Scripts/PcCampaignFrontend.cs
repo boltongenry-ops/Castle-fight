@@ -71,6 +71,7 @@ public sealed partial class PcGame {
     AudioSource uiSfxSource;
     string uiHoveredId="";
     int uiHoveredFrame=-1;
+    float uiHoverSoundAt=-10f;
     readonly float[] cardHoverAnim=new float[3];
     Page lastFrontendPage=(Page)(-1);
     float pageTransitionAt=-10f;
@@ -139,10 +140,14 @@ public sealed partial class PcGame {
 
     void NotifyUiHover(string id,bool hover){
         if(!hover||Application.isMobilePlatform||Event.current.type!=EventType.Repaint)return;
+        if(uiHoveredFrame==Time.frameCount)return;
         uiHoveredFrame=Time.frameCount;
         if(uiHoveredId!=id){
             uiHoveredId=id;
-            PlayUiSound(UiSfx.Hover);
+            if(Time.unscaledTime-uiHoverSoundAt>=.09f){
+                uiHoverSoundAt=Time.unscaledTime;
+                PlayUiSound(UiSfx.Hover);
+            }
         }
     }
 
@@ -463,7 +468,7 @@ public sealed partial class PcGame {
         GUI.enabled=enabled;
     }
 
-    static Rect MainFooterButton(int index)=>new Rect(272+index*192,650,174,46);
+    static Rect MainFooterButton(int index)=>new Rect(132+index*189,651,174,46);
     Texture2D MainMenuIcon(string key)=>AuthoredIcon("MainMenuIcons",key,"MainMenuIcon-");
     bool MainNavigationButton(string key,int index,string caption)=>
         AtlasButton("main."+key,MainFooterButton(index),caption,artwork:MainMenuIcon(key));
@@ -491,8 +496,8 @@ public sealed partial class PcGame {
 
         if(MainNavigationButton("viewer",0,"Карта")){page=Page.Viewer;controls.Focus("west");}
         if(MainNavigationButton("guide",1,"Учебник"))OpenGuide();
-        if(MainNavigationButton("settings",2,"Настройки"))OpenSettings();
-        if(MainNavigationButton("quit",3,"Выход"))Application.Quit();
+        if(MainNavigationButton("settings",4,"Настройки"))OpenSettings();
+        if(MainNavigationButton("quit",5,"Выход"))Application.Quit();
         GUI.Label(new Rect(532,701,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
             new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=new Color(AtlasMuted.r,AtlasMuted.g,AtlasMuted.b,.78f)}});
     }
