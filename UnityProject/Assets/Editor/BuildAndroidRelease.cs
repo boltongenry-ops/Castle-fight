@@ -102,6 +102,7 @@ public static class BuildAndroidRelease {
     public static void BuildCastleFight0536()=>BuildSigned("0.53.6",101);
     public static void BuildCastleFight0537()=>BuildSigned("0.53.7",102);
     public static void BuildCastleFight0538()=>BuildSigned("0.53.8",103);
+    public static void BuildCastleFight0539()=>BuildSigned("0.53.9",104);
     public static void BuildCastleFight0517()=>BuildSigned("0.51.7",83);
     public static void BuildCastleFight0516()=>BuildSigned("0.51.6",82);
     public static void BuildCastleFight0515()=>BuildSigned("0.51.5",81);
@@ -129,7 +130,7 @@ public static class BuildAndroidRelease {
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
-        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.castlefight.unitymap");
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.castlefight.unitymap");PlayerSettings.defaultInterfaceOrientation=UIOrientation.AutoRotation;PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;PlayerSettings.allowedAutorotateToLandscapeLeft=true;PlayerSettings.allowedAutorotateToLandscapeRight=true;
         bool custom=PlayerSettings.Android.useCustomKeystore;
         string oldKey=PlayerSettings.Android.keystoreName,oldAlias=PlayerSettings.Android.keyaliasName;
         try{

@@ -179,15 +179,21 @@ public sealed partial class PcGame {
                 track.retire=Mathf.Max(track.retire,track.orcImpact+.32f);
         }
     }
-    void NetworkReturnToMenu(){onlineMatch=false;onlineStarted=false;onlineReplica=null;showBattleChat=false;StopDirectory();MainMenu();}
+    void NetworkReturnToMenu(){onlineOpponentLeft=false;onlineOpponentLeftReason="";onlineMatch=false;onlineStarted=false;onlineReplica=null;showBattleChat=false;StopDirectory();MainMenu();}
     bool NetworkCommand(JObject packet){
         if(onlineMatch&&onlineStarted&&!NetworkBlocked&&network!=null&&network.Connected){SendNetwork(packet);return true;}
         Notice("Ожидаем соединение с боем");return false;
     }
+    Vector2 battleChatScroll;
+    int battleChatEnterFrame=-1;
+    Rect BattleChatHistoryRect=>new Rect(BattleChatEntry.x,BattleChatEntry.y-184,BattleChatEntry.width,178);
+
     void ToggleBattleChat(){
         if(!onlineMatch||page!=Page.Match)return;
         showBattleChat=!showBattleChat;
         focusBattleChat=showBattleChat&&!Application.isMobilePlatform;
+        if(showBattleChat)battleChatScroll.y=100000;
+        else GUI.FocusControl(null);
         showStickerPicker=showVoicePanel=false;
     }
 
@@ -203,14 +209,15 @@ public sealed partial class PcGame {
         if(body.Length==0)return;
         bool own=(int?)message["slot"]==networkSlot;
         string name=own?"Вы":(string)message["name"]??"Игрок";
-        if(battleMessages.Count==4)battleMessages.RemoveAt(0);
+        if(battleMessages.Count>=40)battleMessages.RemoveAt(0);
         battleMessages.Add(new BattleMessage{text=name+": "+body,own=own,time=Time.unscaledTime});
+        battleChatScroll.y=100000;
     }
 
-    void SendBattleChat(){
+    void SendBattleChat(bool closeAfter=true){
         string body=battleChat.Trim();
-        if(body.Length==0)return;
-        if(NetworkCommand(new JObject{["type"]="chat",["text"]=body}))battleChat="";
+        if(body.Length>0&&NetworkCommand(new JObject{["type"]="chat",["text"]=body}))battleChat="";
+        if(closeAfter){GUI.FocusControl(null);showBattleChat=false;focusBattleChat=false;}
     }
 
     Rect BattleStickerArea(){
@@ -219,7 +226,7 @@ public sealed partial class PcGame {
     }
 
     bool BattleSocialContains(Vector2 point)=>onlineMatch&&page==Page.Match&&
-        (showBattleChat&&BattleChatEntry.Contains(point)||showStickerPicker&&BattleStickerArea().Contains(point));
+        (showBattleChat&&(BattleChatEntry.Contains(point)||BattleChatHistoryRect.Contains(point))||showStickerPicker&&BattleStickerArea().Contains(point));
 
     void DrawNetworkHudOverlay() {
         if(!onlineMatch)return;
@@ -240,10 +247,11 @@ public sealed partial class PcGame {
     }
 
     void DrawBattleMessages(){
-        if(Event.current.type!=EventType.Repaint)return;
+        if(showBattleChat||Event.current.type!=EventType.Repaint)return;
         var style=new GUIStyle(label){fontSize=16,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset()};
         float y=BattleChatEntry.y-7;
-        for(int i=battleMessages.Count-1;i>=0;i--){
+        int shown=0;
+        for(int i=battleMessages.Count-1;i>=0&&shown<4;i--){
             var line=battleMessages[i];
             float alpha=Mathf.Clamp01((12-(Time.unscaledTime-line.time))/1.1f);
             if(alpha<=0)break;
@@ -258,19 +266,58 @@ public sealed partial class PcGame {
             style.normal.textColor=new Color(.95f,.93f,.86f,alpha);
             GUI.Label(new Rect(rect.x+12,rect.y+5,width-24,height-9),content,style);
             y-=5;
+            shown++;
         }
     }
 
+    void DrawBattleChatHistory(){
+        var box=BattleChatHistoryRect;
+        Fill(box,new Color(.045f,.068f,.056f,.94f));
+        Border(box,AtlasEdge,1);
+        Fill(new Rect(box.x,box.y,box.width,24),new Color(.032f,.052f,.043f,.98f));
+        Text(box.x+10,box.y+3,box.width-20,18,"История чата ("+battleMessages.Count+")",new GUIStyle(small){fontSize=12,normal={textColor=AtlasGold}});
+        var style=new GUIStyle(label){fontSize=15,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset()};
+        float innerWidth=box.width-34;
+        float totalH=0;
+        foreach(var msg in battleMessages)totalH+=Mathf.Max(26,style.CalcHeight(new GUIContent(msg.text),innerWidth-14)+10)+4;
+        var view=new Rect(box.x+6,box.y+27,box.width-12,box.height-32);
+        ScrollTextByTouch(view,ref battleChatScroll,Mathf.Max(0,totalH-view.height));
+        battleChatScroll=GUI.BeginScrollView(view,battleChatScroll,new Rect(0,0,innerWidth,Mathf.Max(view.height-4,totalH)));
+        if(battleMessages.Count==0){
+            Text(8,10,innerWidth-16,24,"Сообщений пока нет. Введите текст и нажмите Enter.",new GUIStyle(small){fontSize=13,normal={textColor=AtlasMuted}});
+        }else{
+            float cy=2;
+            foreach(var msg in battleMessages){
+                float h=Mathf.Max(26,style.CalcHeight(new GUIContent(msg.text),innerWidth-14)+10);
+                var row=new Rect(2,cy,innerWidth-4,h);
+                Fill(row,msg.own?new Color(.08f,.11f,.085f,.9f):new Color(.05f,.078f,.088f,.9f));
+                Fill(new Rect(row.x,row.y,2,h),msg.own?AtlasGold:new Color(.51f,.72f,.88f));
+                style.normal.textColor=AtlasIvory;
+                GUI.Label(new Rect(row.x+10,row.y+4,row.width-14,h-6),msg.text,style);
+                cy+=h+4;
+            }
+        }
+        GUI.EndScrollView();
+    }
+
     void DrawBattleChatPanel(){
+        DrawBattleChatHistory();
         var rect=BattleChatEntry;
         LobbyPanel(rect);
+        bool enterPressed=Event.current.type==EventType.KeyDown&&(Event.current.keyCode==KeyCode.Return||Event.current.keyCode==KeyCode.KeypadEnter);
+        if(enterPressed&&battleChatEnterFrame!=Time.frameCount){
+            battleChatEnterFrame=Time.frameCount;
+            Event.current.Use();
+            SendBattleChat(true);
+            return;
+        }
         var field=new Rect(rect.x+7,rect.y+7,306,41);
         GUI.SetNextControlName(BattleChatField);
         battleChat=GUI.TextField(field,battleChat,180,menuInput);
         if(focusBattleChat&&Event.current.type==EventType.Repaint){GUI.FocusControl(BattleChatField);focusBattleChat=false;}
         if(battleChat.Length==0&&GUI.GetNameOfFocusedControl()!=BattleChatField)
-            Text(field.x+12,field.y+9,field.width-24,25,"Сообщение в бой",small);
-        if(BattleCompactButton("battle.chat.send",new Rect(rect.x+319,rect.y+7,111,41),"Отправить",true))SendBattleChat();
+            Text(field.x+12,field.y+9,field.width-24,25,"Сообщение в бой (Enter)",small);
+        if(BattleCompactButton("battle.chat.send",new Rect(rect.x+319,rect.y+7,111,41),"Отправить",true))SendBattleChat(true);
         if(BattleCompactButton("battle.chat.close",new Rect(rect.x+435,rect.y+7,36,41),"×")){
             GUI.FocusControl(null);showBattleChat=false;
         }

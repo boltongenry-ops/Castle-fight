@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.8";
+    string Version=>MobileContent.Active?Application.version:"0.53.9";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -39,6 +39,13 @@ public sealed partial class PcGame : MonoBehaviour {
     string pendingTestAction;bool testing;int testFailures;JArray testChecks=new JArray();
     public bool InMatch=>page==Page.Match;
     IEnumerator Start() {
+        if(Application.isMobilePlatform){
+            Screen.autorotateToPortrait=false;
+            Screen.autorotateToPortraitUpsideDown=false;
+            Screen.autorotateToLandscapeLeft=true;
+            Screen.autorotateToLandscapeRight=true;
+            Screen.orientation=ScreenOrientation.AutoRotation;
+        }
         StartFrontend();LoadLauncherSession();LoadProgression();StartLoadingArt();
         yield return null;
         yield return DesktopRefreshAssets.Open(value=>refreshArtProgress=value);
@@ -446,7 +453,10 @@ public sealed partial class PcGame : MonoBehaviour {
             if(Input.GetKeyDown(KeyCode.F11))page=page==Page.Teams?Page.Match:Page.Teams;
             if(Input.GetKeyDown(KeyCode.F12)){if(onlineMatch)ToggleBattleChat();else Notice("Чат доступен в сетевой игре");}
             if(onlineMatch&&page==Page.Match&&!HelpOpen&&!showVoicePanel&&(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter))){
-                if(showBattleChat)SendBattleChat();else ToggleBattleChat();
+                if(battleChatEnterFrame!=Time.frameCount){
+                    battleChatEnterFrame=Time.frameCount;
+                    if(showBattleChat)SendBattleChat(true);else ToggleBattleChat();
+                }
             }
             if(onlineMatch&&Input.GetKeyDown(KeyCode.F8))ToggleBattleStickers();
             if(onlineMatch&&Input.GetKeyDown(KeyCode.F7)){showVoicePanel=!showVoicePanel;showBattleChat=showStickerPicker=false;}
@@ -936,7 +946,9 @@ public sealed partial class PcGame : MonoBehaviour {
             if(Button("leave.confirm",new Rect(450,375,380,48),"Да, сдаться")){if(onlineMatch)NetworkReturnToMenu();else{match.Surrender(0);series.FinishRound(match.Winner);SettleChallenge();SettleMatchReward();page=Page.Result;}}
             if(Button("leave.cancel",new Rect(450,440,380,48),"Вернуться в матч",true))page=Page.Match;
         } else {
-            Text(450,290,380,75,(series.Finished?"Серия завершена":"Раунд "+series.Round+" / "+series.Rounds)+" · счёт "+series.Wins[0]+":"+series.Wins[1]+"\nВремя: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" · Погибло: "+match.Kills,label);
+            string reason=MatchOutcomeReason(out Color reasonCol);
+            DrawLobbyPill(new Rect(450,262,380,24),reason,new Color(.045f,.072f,.058f,.95f),new Color(reasonCol.r,reasonCol.g,reasonCol.b,.6f),reasonCol,11);
+            Text(450,294,380,68,(series.Finished?"Серия завершена":"Раунд "+series.Round+" / "+series.Rounds)+" · счёт "+series.Wins[0]+":"+series.Wins[1]+"\nВремя: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" · Погибло: "+match.Kills,label);
             DrawChallengeResult();DrawMatchReward(new Rect(450,508,380,64));GUI.enabled=!onlineMatch||!onlineDecision;
             if(Button("result.again",new Rect(450,385,380,48),onlineMatch&&onlineDecision?"Ожидаем соперника":series.Finished?"Реванш":series.Draw?"Переиграть раунд":"Следующий раунд",true)){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="next_round" });}else if(series.Finished){skipNextIntro=true;BeginOfflineVersus();}else if(series.Advance()){skipNextIntro=true;BeginOfflineVersus(true);}}
             if(Button("result.menu",new Rect(450,450,380,48),onlineMatch?"Вернуться в комнату":"Главное меню")){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="return_lobby" });}else MainMenu();}GUI.enabled=true;

@@ -430,20 +430,31 @@ public sealed partial class PcGame {
     int SocialUnread=>((socialState["conversations"] as JArray)??new JArray()).Sum(c=>(int?)c["unread"]??0);
     void DrawSocialTabs(){
         string[] captions={"Битвы","Друзья"+(((socialState["requests"] as JArray)?.Count(r=>(bool?)r["incoming"]==true)??0)>0?" ●":""),"Сообщения"+(SocialUnread>0?" · "+SocialUnread:"")};
-        for(int i=0;i<captions.Length;i++)if(LobbyButton("social.tab."+i,new Rect(42+i*402,78,392,48),captions[i],socialTab==i))OpenSocialTab(i);
+        Fill(new Rect(42,81,1196,40),new Color(.045f,.072f,.058f,.92f));
+        Border(new Rect(42,81,1196,40),AtlasEdge,1);
+        for(int i=0;i<captions.Length;i++){
+            var tabRect=new Rect(46+i*397,85,390,32);
+            if(LobbyButton("social.tab."+i,tabRect,captions[i],socialTab==i))OpenSocialTab(i);
+            if(socialTab==i)Fill(new Rect(tabRect.x+16,tabRect.yMax+2,tabRect.width-32,2),AtlasGold);
+        }
     }
     void DrawSocialContent(){
-        if(!HasNetworkProfile){LobbyPanel(new Rect(42,149,1196,480));Text(78,194,1000,43,"Друзья, личные сообщения и ранг",heading);Text(78,257,1000,60,"Войдите в сетевой аккаунт. Он общий с Godot-версией — прогресс и друзья хранятся на VPS metal.",label);if(LobbyButton("social.login",new Rect(78,351,440,52),"Войти / создать аккаунт",true)){profileName=networkName;showNetworkProfile=true;}return;}
+        if(!HasNetworkProfile){LobbyPanel(new Rect(42,136,1196,518));Text(78,194,1000,43,"Друзья, личные сообщения и ранг",heading);Text(78,257,1000,60,"Войдите в сетевой аккаунт. Он общий с Godot-версией — прогресс и друзья хранятся на VPS metal.",label);if(LobbyButton("social.login",new Rect(78,351,440,52),"Войти / создать аккаунт",true)){profileName=networkName;showNetworkProfile=true;}return;}
         if(!socialSupported){Text(64,200,1100,100,"На этом сервере социальные функции ещё недоступны.",label);return;}
         if(!string.IsNullOrEmpty(socialViewed)){DrawSocialPlayer(false);return;}
         if(socialTab==1)DrawFriends();else if(socialTab==2)DrawDirectMessages();else DrawSocialPlayer(true);
     }
     void DrawFriendRow(JObject player,float y,string suffix,string action,string caption,string detail=null){
-        if(player==null)return;string id=(string)player["id"];Fill(new Rect(0,y,1158,86),new Color(.045f,.075f,.085f));RankImage(new Rect(7,y+3,74,74),(int?)player["wins"]??0);
-        if(LobbyButton("social.player."+suffix,new Rect(91,y+3,515,44),(string)player["name"]??"Игрок"))OpenPlayer(id);
-        Text(100,y+49,590,30,detail??(RankNames[RankIndex((int?)player["wins"]??0)]+" · "+PeerStatus(player)),small);
+        if(player==null)return;string id=(string)player["id"];
+        bool online=(bool?)player["online"]==true;
+        var card=new Rect(0,y,1158,86);
+        AtlasTile(card,false,false);
+        Fill(new Rect(card.x+1,card.y+10,3,card.height-20),online?new Color(.34f,.88f,.48f):AtlasEdge);
+        RankImage(new Rect(12,y+6,74,74),(int?)player["wins"]??0);
+        if(LobbyButton("social.player."+suffix,new Rect(96,y+6,510,40),(string)player["name"]??"Игрок"))OpenPlayer(id);
+        Text(104,y+50,590,28,detail??(RankNames[RankIndex((int?)player["wins"]??0)]+" · "+PeerStatus(player)),new GUIStyle(small){normal={textColor=online?AtlasIvory:AtlasMuted}});
         GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;
-        if(!string.IsNullOrEmpty(action)&&LobbyButton("social.action."+suffix,new Rect(905,y+17,237,50),caption,true)){if(action=="message")OpenConversation(id);else SocialRequest(action,new JObject{["peer"]=id});}
+        if(!string.IsNullOrEmpty(action)&&LobbyButton("social.action."+suffix,new Rect(905,y+19,237,48),caption,true)){if(action=="message")OpenConversation(id);else SocialRequest(action,new JObject{["peer"]=id});}
         GUI.enabled=true;
     }
     void DrawFriends(){

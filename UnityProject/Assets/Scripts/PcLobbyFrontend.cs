@@ -78,7 +78,7 @@ public sealed partial class PcGame {
                     ReceiveAccountOperation(request,packet);
                     break;
                 case "error":directoryStatus=(string)packet["message"]??"Ошибка сервера";Debug.LogWarning("CF_NETWORK_SERVER_ERROR "+directoryStatus);if(onlineMatch)Notice(directoryStatus);break;
-                case "room_closed":directoryStatus=(string)packet["message"]??"Комната закрыта";if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}else{networkSlot=-1;networkRoom=null;}break;
+                case "room_closed":directoryStatus=(string)packet["message"]??"Комната закрыта";if(onlineMatch&&onlineStarted&&match!=null&&!DuoBattle&&page!=Page.Result){onlineOpponentLeft=true;onlineOpponentLeftReason=directoryStatus;match.Winner=0;if(series!=null&&!series.RoundFinished)series.FinishRound(0);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;}else if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}else{networkSlot=-1;networkRoom=null;}break;
                 case "resumed":case "connection_hold":case "connection_restored":case "resume_rejected":RecoveryPacket(packet);break;
                 case "load":NetworkLoad(packet);break;
                 case "snapshot":NetworkSnapshot(packet);break;
@@ -203,115 +203,189 @@ public sealed partial class PcGame {
         if(lobbyFont){label.font=lobbyFont;small.font=lobbyFont;heading.font=lobbyFont;menuInput.font=lobbyFont;}
         try{DrawNetworkContent();if(showNetworkRacePicker)DrawNetworkRacePicker();if(!string.IsNullOrEmpty(networkLoadError))DrawNetworkLoadError();}finally{label.font=oldLabel;small.font=oldSmall;heading.font=oldHeading;menuInput.font=oldInput;}
     }
+    void DrawLobbyPill(Rect r,string text,Color bg,Color border,Color fg,int fontSize=12){
+        Fill(r,bg);
+        Border(r,border,1);
+        GUI.Label(r,text,new GUIStyle(small){
+            fontSize=fontSize,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,
+            wordWrap=false,padding=new RectOffset(),normal={textColor=fg}
+        });
+    }
     void DrawNetworkContent() {
-        DrawMenuBackground();AtlasSurface(new Rect(20,14,1240,669));
+        DrawMenuBackground();
+        AtlasSurface(new Rect(20,14,1240,692));
         bool joined=networkSlot>=0&&networkRoom!=null;
-        Text(42,23,580,47,joined?"Игровая комната":"Сетевая игра",atlasTitle);
+        Text(42,21,360,44,joined?"Игровая комната":"Сетевая игра",atlasTitle);
+        Color dotColor=directoryReady?new Color(.28f,.85f,.42f):directoryLoading?new Color(.96f,.76f,.26f):new Color(.82f,.32f,.28f);
+        string connText=directoryReady?"Сервер онлайн":directoryLoading?"Подключение…":"Нет связи";
+        var pillRect=new Rect(joined?388:328,31,134,26);
+        Fill(pillRect,new Color(.045f,.072f,.058f,.95f));
+        Border(pillRect,new Color(dotColor.r,dotColor.g,dotColor.b,.45f),1);
+        Fill(new Rect(pillRect.x+10,pillRect.y+9,8,8),dotColor);
+        GUI.Label(new Rect(pillRect.x+24,pillRect.y,pillRect.width-28,pillRect.height),connText,new GUIStyle(small){fontSize=12,alignment=TextAnchor.MiddleLeft,normal={textColor=AtlasIvory}});
         if(showNetworkProfile){DrawNetworkProfile();return;}
-        if(HasNetworkProfile)DrawFriendsShortcut(new Rect(627,24,49,44));
-        if((joined||socialTab>0)&&LobbyButton("network.profile",new Rect(690,24,184,44),"Профиль")){
+        if(HasNetworkProfile)DrawFriendsShortcut(new Rect(632,23,48,42));
+        if((joined||socialTab>0)&&LobbyButton("network.profile",new Rect(692,23,182,42),"Профиль")){
             if(HasNetworkProfile)OpenSocialTab(3);
             else{profileName="";showNetworkProfile=true;}
         }
-        if(joined&&LobbyButton("network.leave",new Rect(887,24,184,44),"К списку игр")){StopDirectory();BeginDirectory();}
-        if(LobbyButton("network.back",new Rect(1084,24,154,44),"В меню"))ExitNetworkToMenu();
+        if(joined&&LobbyButton("network.leave",new Rect(886,23,186,42),"К списку игр")){StopDirectory();BeginDirectory();}
+        if(LobbyButton("network.back",new Rect(1084,23,154,42),"В меню"))ExitNetworkToMenu();
+        Accent(42,73,1196);
         DrawSocialTabs();
-        Fill(new Rect(20,684,1240,30),AtlasInk);Text(44,684,1160,28,directoryStatus,small);
+        var footer=new Rect(22,670,1236,34);
+        Fill(footer,new Color(.045f,.070f,.057f,.98f));
+        Fill(new Rect(footer.x,footer.y,footer.width,1),AtlasEdge);
+        Fill(new Rect(42,footer.y+13,8,8),dotColor);
+        Text(58,footer.y+3,1160,26,directoryStatus,new GUIStyle(small){fontSize=13,normal={textColor=AtlasMuted}});
         if(showStickerPicker){DrawStickerPicker();return;}
         if(socialTab>0){DrawSocialContent();return;}
-        GUI.BeginGroup(new Rect(0,26,1280,650));
         if(networkSlot<0||networkRoom==null)DrawDirectory();else DrawRoom();
-        GUI.EndGroup();
     }
 
     void DrawDirectory() {
-        LobbyPanel(new Rect(42,112,816,519));
-        LobbyPanel(new Rect(877,112,361,519));
-        Text(64,129,490,41,"Открытые игры",heading);
+        LobbyPanel(new Rect(42,130,816,528));
+        LobbyPanel(new Rect(876,130,362,528));
+        Text(64,144,320,34,"Открытые игры",heading);
+        if(directoryReady)DrawLobbyPill(new Rect(298,149,54,24),directoryRooms.Count.ToString(),new Color(.05f,.085f,.068f,.95f),AtlasEdge,AtlasGold,13);
         GUI.enabled=!directoryLoading;
-        if(LobbyButton("network.refresh",new Rect(679,133,157,38),directoryReady?"Обновить":"Подключить"))BeginDirectory();
+        if(LobbyButton("network.refresh",new Rect(682,143,154,36),directoryReady?"Обновить":"Подключить"))BeginDirectory();
         GUI.enabled=true;
-        Accent(64,181,772);
-        Text(74,188,466,33,"Игра",small);
-        Text(530,188,161,33,"Игроки",small);
-        directoryScroll=GUI.BeginScrollView(new Rect(62,223,775,384),directoryScroll,new Rect(0,0,747,Mathf.Max(376,directoryRooms.Count*74)));
-        if(directoryRooms.Count==0)Text(12,14,715,48,directoryLoading?"Подключаемся к серверу…":directoryReady?"Список пуст. Создайте игру, чтобы пригласить соперника.":"Нет соединения с сервером.",label);
+        Accent(64,189,772);
+        var colStyle=new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,normal={textColor=AtlasMuted}};
+        Text(74,196,420,22,"КОМНАТА И СТАТУС",colStyle);
+        Text(486,196,100,22,"ИГРОКИ",colStyle);
+        directoryScroll=GUI.BeginScrollView(new Rect(62,224,776,418),directoryScroll,new Rect(0,0,750,Mathf.Max(408,directoryRooms.Count*76)));
+        if(directoryRooms.Count==0){
+            var empty=new Rect(90,118,570,132);
+            Fill(empty,new Color(.045f,.072f,.058f,.88f));
+            Border(empty,AtlasEdge,1);
+            GUI.Label(new Rect(empty.x+20,empty.y+24,empty.width-40,34),
+                directoryLoading?"Подключаемся к серверу…":directoryReady?"Открытых комнат пока нет":"Нет соединения с сервером",
+                new GUIStyle(heading){fontSize=21,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}});
+            GUI.Label(new Rect(empty.x+24,empty.y+66,empty.width-48,44),
+                directoryLoading?"Проверяем список активных лобби.":directoryReady?"Нажмите «Создать игру» справа, чтобы открыть комнату и пригласить друга.":"Проверьте подключение или нажмите «Подключить».",
+                new GUIStyle(small){fontSize=14,alignment=TextAnchor.MiddleCenter,wordWrap=true,normal={textColor=AtlasMuted}});
+        }
         int row=0;
         foreach(var room in directoryRooms.OfType<JObject>()) {
             bool joinable=(bool?)room["joinable"]==true;
-            string state=(string)room["state"]=="playing"?"Идёт бой":(string)room["state"]=="loading"?"Загрузка":joinable?"Ожидает игрока":"Места заняты";
-            float y=row*74;
-            AtlasTile(new Rect(0,y,741,66),false,false);
-            Text(12,y+4,445,28,(string)room["host"]??"Игрок",label);
-            Text(12,y+33,445,24,state,small);
-            Text(470,y+12,72,42,((int?)room["players"]??0)+" / "+((int?)room["capacity"]??2),label);
+            string rawState=(string)room["state"]??"";
+            string state=rawState=="playing"?"Идёт бой":rawState=="loading"?"Загрузка":joinable?"Ожидает игрока":"Заполнена";
+            Color stateCol=joinable?new Color(.34f,.88f,.48f):rawState=="playing"?new Color(.96f,.76f,.28f):AtlasMuted;
+            float y=row*76;
+            var card=new Rect(0,y,744,68);
+            AtlasTile(card,false,false);
+            Fill(new Rect(card.x+1,card.y+8,3,card.height-16),stateCol);
+            Text(18,y+8,420,26,(string)room["host"]??"Игрок",new GUIStyle(label){fontSize=18,fontStyle=FontStyle.Bold,wordWrap=false,clipping=TextClipping.Clip,normal={textColor=AtlasIvory}});
+            DrawLobbyPill(new Rect(18,y+38,136,22),state,new Color(.045f,.072f,.058f,.95f),new Color(stateCol.r,stateCol.g,stateCol.b,.55f),stateCol,11);
+            int cur=(int?)room["players"]??0,cap=(int?)room["capacity"]??2;
+            DrawLobbyPill(new Rect(422,y+19,74,30),cur+" / "+cap,new Color(.045f,.072f,.058f,.95f),AtlasEdge,AtlasIvory,14);
             GUI.enabled=directoryReady&&joinable;
-            if(LobbyButton("network.join."+row,new Rect(573,y+10,155,46),"Войти",true))EnterRoom("join",(string)room["id"]??"");
+            if(LobbyButton("network.join."+row,new Rect(572,y+12,156,44),"Войти",true))EnterRoom("join",(string)room["id"]??"");
             GUI.enabled=true;
             row++;
         }
         GUI.EndScrollView();
-        Text(900,131,312,40,HasNetworkProfile?"Вы вошли":"Гостевой вход",heading);
+
+        var accCard=new Rect(896,148,322,138);
+        Fill(accCard,new Color(.045f,.072f,.058f,.92f));
+        Border(accCard,AtlasEdge,1);
+        Text(accCard.x+14,accCard.y+10,accCard.width-28,20,HasNetworkProfile?"СЕТЕВОЙ АККАУНТ":"ГОСТЕВОЙ ВХОД",new GUIStyle(small){fontSize=11,fontStyle=FontStyle.Bold,normal={textColor=AtlasGold}});
         if(HasNetworkProfile){
-            DrawProfileBadge(new Rect(900,174,38,38));
-            Text(948,174,260,38,FitAtlasAccountName(networkName,253),atlasProfileName);
+            DrawProfileBadge(new Rect(accCard.x+14,accCard.y+36,40,40));
+            Text(accCard.x+64,accCard.y+36,accCard.width-78,38,FitAtlasAccountName(networkName,240),atlasProfileName);
+        }else{
+            networkName=AccountText("guest.name",new Rect(accCard.x+14,accCard.y+36,accCard.width-28,40),networkName,24,false,"Имя в игре");
         }
-        else networkName=AccountText("guest.name",new Rect(900,173,315,44),networkName,24,false,"Имя в игре");
         GUI.enabled=directoryReady;
-        if(LobbyButton("network.profile",new Rect(900,230,315,47),"Профиль")){
+        if(LobbyButton("network.profile",new Rect(accCard.x+14,accCard.y+86,accCard.width-28,40),HasNetworkProfile?"Открыть профиль":"Войти в аккаунт")){
             if(HasNetworkProfile)OpenSocialTab(3);
             else{profileName="";showNetworkProfile=true;}
         }
         GUI.enabled=directoryReady&&directoryCanCreate;
-        if(LobbyButton("network.create",new Rect(900,301,315,58),"Создать игру",true))EnterRoom("create","");
+        if(LobbyButton("network.create",new Rect(896,300,322,54),"Создать игру",true))EnterRoom("create","");
         GUI.enabled=true;
-        AtlasScene(2,new Rect(900,374,315,112));
-        if(LobbyButton("network.endpoint",new Rect(900,500,315,41),"Адрес сервера"))networkEndpointOpen=!networkEndpointOpen;
+        var sceneRect=new Rect(896,368,322,126);
+        AtlasScene(2,sceneRect);
+        Border(sceneRect,AtlasEdge,1);
+        if(LobbyButton("network.endpoint",new Rect(896,508,322,38),networkEndpointOpen?"Скрыть адрес сервера":"Адрес сервера"))networkEndpointOpen=!networkEndpointOpen;
         if(networkEndpointOpen){
-            directoryEndpoint=GUI.TextField(new Rect(900,548,315,46),directoryEndpoint,256,menuInput);
+            directoryEndpoint=GUI.TextField(new Rect(896,554,322,42),directoryEndpoint,256,menuInput);
         }
     }
     void DrawRoom() {
         var players=networkRoom["players"] as JArray??new JArray();var config=networkRoom["config"] as JObject??new JObject();
         string mode=(string)config["mode"]??"fixed";
         for(int i=0;i<2;i++) {
-            var player=i<players.Count?players[i] as JObject:null;float y=112+i*108;bool present=player!=null&&player.HasValues;
-            LobbyPanel(new Rect(42,y,570,96));
-            Text(57,y+7,300,21,i==0?"Создатель":"Соперник",new GUIStyle(small){normal={textColor=new Color(.85f,.73f,.47f)}});
-            Text(470,y+7,125,21,present?((bool?)player["ready"]==true?"ГОТОВ":"ВЫБИРАЕТ"):"ОЖИДАНИЕ",small);
+            var player=i<players.Count?players[i] as JObject:null;float y=130+i*102;bool present=player!=null&&player.HasValues;
+            bool isReady=present&&(bool?)player["ready"]==true;
+            Color accent=isReady?new Color(.34f,.88f,.48f):present?AtlasGold:new Color(.36f,.38f,.34f);
+            var slotCard=new Rect(42,y,570,92);
+            LobbyPanel(slotCard);
+            Fill(new Rect(slotCard.x+2,slotCard.y+10,3,slotCard.height-20),accent);
+            Text(58,y+8,240,20,i==0?"СОЗДАТЕЛЬ КОМНАТЫ":"СОПЕРНИК",new GUIStyle(small){fontSize=11,fontStyle=FontStyle.Bold,normal={textColor=AtlasGold}});
+            DrawLobbyPill(new Rect(486,y+8,110,22),isReady?"ГОТОВ":present?"ВЫБИРАЕТ":"ОЖИДАНИЕ",new Color(.045f,.072f,.058f,.95f),new Color(accent.r,accent.g,accent.b,.6f),accent,11);
             string name=present?(string)player["name"]??"Игрок":"Свободный слот";
-            string account=(string)player?["id"]??"";if(!string.IsNullOrEmpty(account)){if(LobbyButton("network.player."+i,new Rect(58,y+31,232,42),name+(i==networkSlot?" · вы":""))){socialTab=1;OpenPlayer(account);}}else Text(58,y+31,232,42,name+(i==networkSlot?" · вы":""),new GUIStyle(label){wordWrap=false,clipping=TextClipping.Clip});
-            if(present){RankImage(new Rect(302,y+38,36,36),(int?)player["wins"]??0);}
+            string account=(string)player?["id"]??"";
+            if(present)RankImage(new Rect(56,y+38,38,38),(int?)player["wins"]??0);
+            float nameX=present?102:58,nameW=present?236:280;
+            if(!string.IsNullOrEmpty(account)){if(LobbyButton("network.player."+i,new Rect(nameX,y+36,nameW,40),name+(i==networkSlot?" · вы":""))){socialTab=1;OpenPlayer(account);}}
+            else Text(nameX,y+40,nameW,34,name+(i==networkSlot?" · вы":""),new GUIStyle(label){fontSize=17,wordWrap=false,clipping=TextClipping.Clip,normal={textColor=present?AtlasIvory:AtlasMuted}});
             string raw=present?(string)player["race"]??"":"";int raceIndex=Array.IndexOf(networkRaceNames,raw);
             string race=mode=="random"?"Случайная раса":mode=="mirror"&&i==1?"Как у создателя":raceIndex>=0?networkRaceLabels[raceIndex]:raw;
-            if(i==networkSlot&&present){GUI.enabled=mode!="random"&&!(mode=="mirror"&&i==1);if(LobbyButton("network.change-race",new Rect(350,y+36,246,42),race+"  ▾"))ChangeRace();GUI.enabled=true;}
-            else Text(350,y+38,242,36,present?race:"Ждём вашего друга…",small);
+            if(i==networkSlot&&present){GUI.enabled=mode!="random"&&!(mode=="mirror"&&i==1);if(LobbyButton("network.change-race",new Rect(350,y+36,246,40),race+"  ▾"))ChangeRace();GUI.enabled=true;}
+            else Text(350,y+41,246,32,present?race:"Ждём соперника…",new GUIStyle(small){fontSize=14,alignment=TextAnchor.MiddleLeft,normal={textColor=present?AtlasPaper:AtlasMuted}});
         }
-        LobbyPanel(new Rect(42,329,570,184));
-        Text(58,338,520,25,"НАСТРОЙКИ СРАЖЕНИЯ",new GUIStyle(small){normal={textColor=new Color(.85f,.73f,.47f)}});
+        LobbyPanel(new Rect(42,336,570,182));
+        Text(58,346,280,22,"НАСТРОЙКИ СРАЖЕНИЯ",new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,normal={textColor=AtlasGold}});
+        if(networkSlot!=0)Text(370,346,226,22,"Настраивает создатель",new GUIStyle(small){fontSize=11,alignment=TextAnchor.MiddleRight,normal={textColor=AtlasMuted}});
+        Accent(58,371,538);
         int gold=(int?)config["gold"]??250,rounds=(int?)config["rounds"]??1;bool fog=(bool?)config["fog"]??true;
         GUI.enabled=networkSlot==0;
-        int wins=rounds/2+1;if(LobbyButton("network.rounds",new Rect(58,369,250,39),"До "+wins+(wins==1?" победы":" побед")+"  ▾"))Configure("rounds",rounds==1?3:rounds==3?5:rounds==5?7:1);
-        if(LobbyButton("network.gold",new Rect(320,369,276,39),"Золото: "+gold+"  ▾"))Configure("gold",gold==250?500:gold==500?1000:250);
-        if(LobbyButton("network.mode",new Rect(58,418,538,37),mode=="fixed"?"Выбранные расы  ▾":mode=="random"?"Случайные расы  ▾":"Зеркальные расы  ▾"))Configure("mode",mode=="fixed"?"mirror":mode=="mirror"?"random":"fixed");
-        if(LobbyButton("network.fog",new Rect(58,464,250,36),"Туман войны: "+(fog?"вкл.":"выкл.")))Configure("fog",!fog);
+        int wins=rounds/2+1;
+        if(LobbyButton("network.rounds",new Rect(58,382,260,38),"До "+wins+(wins==1?" победы":" побед")+"  ▾"))Configure("rounds",rounds==1?3:rounds==3?5:rounds==5?7:1);
+        if(LobbyButton("network.gold",new Rect(330,382,266,38),"Золото: "+gold+"  ▾"))Configure("gold",gold==250?500:gold==500?1000:250);
+        if(LobbyButton("network.mode",new Rect(58,428,538,38),mode=="fixed"?"Выбранные расы  ▾":mode=="random"?"Случайные расы  ▾":"Зеркальные расы  ▾"))Configure("mode",mode=="fixed"?"mirror":mode=="mirror"?"random":"fixed");
+        if(LobbyButton("network.fog",new Rect(58,472,260,36),"Туман войны: "+(fog?"вкл.":"выкл.")))Configure("fog",!fog);
         bool aspects=(bool?)config["aspects"]??false;
-        if(LobbyButton("network.aspects",new Rect(320,464,276,36),"Аспекты: "+(aspects?"вкл.":"выкл.")))Configure("aspects",!aspects);
+        if(LobbyButton("network.aspects",new Rect(330,472,266,36),"Аспекты: "+(aspects?"вкл.":"выкл.")))Configure("aspects",!aspects);
         GUI.enabled=true;
-        LobbyPanel(new Rect(630,112,608,401));Text(648,124,560,25,"ЧАТ КОМНАТЫ  ·  КОД "+((string)networkRoom["code"]??""),new GUIStyle(small){normal={textColor=new Color(.85f,.73f,.47f)}});
-        var roomChatStyle=new GUIStyle(small){fontSize=15,wordWrap=true,padding=new RectOffset(0,0,0,0)};float chatHeight=roomMessages.Sum(item=>Mathf.Max(58,roomChatStyle.CalcHeight(new GUIContent((string)item["text"]??""),510)+34)+10);
-        chatScroll=GUI.BeginScrollView(new Rect(648,157,572,278),chatScroll,new Rect(0,0,545,Mathf.Max(265,chatHeight)));
-        if(roomMessages.Count==0)Text(4,9,520,58,"Сообщений пока нет.",small);
-        float chatY=0;foreach(var item in roomMessages){string name=(string)item["name"]??"Игрок",body=(string)item["text"]??"";float height=Mathf.Max(58,roomChatStyle.CalcHeight(new GUIContent(body),510)+34);Fill(new Rect(0,chatY,535,height),new Color(.045f,.079f,.092f));Text(12,chatY+5,510,24,name,new GUIStyle(small){fontSize=13,wordWrap=false,normal={textColor=new Color(.84f,.72f,.48f)}});Text(12,chatY+30,510,height-30,body,roomChatStyle);chatY+=height+10;}GUI.EndScrollView();
-        networkChat=GUI.TextField(new Rect(648,453,394,42),networkChat,180,menuInput);
-        if(LobbyButton("network.chat",new Rect(1052,453,168,42),"Отправить")){string body=networkChat.Trim();if(body.Length>0){SendNetwork(new JObject { ["type"]="chat",["text"]=body });networkChat="";}}
+
+        LobbyPanel(new Rect(628,130,610,388));
+        Text(648,142,240,24,"ЧАТ КОМНАТЫ",new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,normal={textColor=AtlasGold}});
+        string roomCode=(string)networkRoom["code"]??"";
+        if(roomCode.Length>0)DrawLobbyPill(new Rect(1078,138,140,26),"КОД: "+roomCode,new Color(.045f,.072f,.058f,.95f),AtlasGold,AtlasIvory,13);
+        Accent(648,171,570);
+        var roomChatStyle=new GUIStyle(small){fontSize=15,wordWrap=true,padding=new RectOffset(0,0,0,0),normal={textColor=AtlasIvory}};
+        float chatHeight=roomMessages.Sum(item=>Mathf.Max(52,roomChatStyle.CalcHeight(new GUIContent((string)item["text"]??""),516)+30)+8);
+        chatScroll=GUI.BeginScrollView(new Rect(648,180,572,272),chatScroll,new Rect(0,0,548,Mathf.Max(264,chatHeight)));
+        if(roomMessages.Count==0)Text(8,14,520,30,"Сообщений пока нет.",new GUIStyle(small){fontSize=14,normal={textColor=AtlasMuted}});
+        float chatY=0;
+        foreach(var item in roomMessages){
+            string name=(string)item["name"]??"Игрок",body=(string)item["text"]??"";
+            float height=Mathf.Max(52,roomChatStyle.CalcHeight(new GUIContent(body),516)+30);
+            var msgBox=new Rect(0,chatY,540,height);
+            Fill(msgBox,new Color(.045f,.072f,.058f,.92f));
+            Fill(new Rect(msgBox.x,msgBox.y+4,2,height-8),AtlasGold);
+            Text(12,chatY+5,516,22,name,new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,wordWrap=false,normal={textColor=AtlasGold}});
+            Text(12,chatY+27,516,height-29,body,roomChatStyle);
+            chatY+=height+8;
+        }
+        GUI.EndScrollView();
+        networkChat=GUI.TextField(new Rect(648,464,404,40),networkChat,180,menuInput);
+        if(LobbyButton("network.chat",new Rect(1062,464,156,40),"Отправить")){string body=networkChat.Trim();if(body.Length>0){SendNetwork(new JObject { ["type"]="chat",["text"]=body });networkChat="";}}
+
         bool ready=networkSlot<players.Count&&(bool?)players[networkSlot]?["ready"]==true;
-        if(LobbyButton("network.ready",new Rect(42,531,570,51),ready?"Отменить готовность":"Я готов"))SetNetworkReady(!ready);
+        if(LobbyButton("network.ready",new Rect(42,530,570,50),ready?"Отменить готовность":"Я готов"))SetNetworkReady(!ready);
         bool supported=players.Count==2&&players.All(p=>p is JObject j&&j.HasValues&&Array.IndexOf(networkRaceNames,(string)j["race"])>=0&&(bool?)j["ready"]==true);
-        GUI.enabled=networkSlot==0&&supported;if(LobbyButton("network.start",new Rect(630,531,608,51),networkSlot==0?"Начать сражение →":"Ожидаем старта…",true))SendNetwork(new JObject { ["type"]="start" });GUI.enabled=true;
-        Text(44,583,1160,22,Application.isMobilePlatform&&mode=="random"?"Случайные расы: перед готовностью скачаются модели всех рас; в память загрузятся только две.":"После готовности обоих игроков создатель комнаты нажимает «Начать сражение».",small);
-        if(LobbyButton("network.stickers",new Rect(42,605,280,42),"Стикеры"))showStickerPicker=true;
-        if(LobbyButton("network.voice",new Rect(334,605,280,42),"Голосовая связь"))showVoicePanel=true;
+        GUI.enabled=networkSlot==0&&supported;
+        if(LobbyButton("network.start",new Rect(628,530,610,50),networkSlot==0?"Начать сражение  →":"Ожидаем старта…",true))SendNetwork(new JObject { ["type"]="start" });
+        GUI.enabled=true;
+
+        if(LobbyButton("network.stickers",new Rect(42,592,279,42),"Стикеры"))showStickerPicker=true;
+        if(LobbyButton("network.voice",new Rect(333,592,279,42),"Голосовая связь"))showVoicePanel=true;
+        Text(628,592,610,42,Application.isMobilePlatform&&mode=="random"?"Случайные расы: перед готовностью скачаются модели рас; в память загрузятся только две.":"После готовности обоих игроков создатель комнаты нажимает «Начать сражение».",new GUIStyle(small){fontSize=13,alignment=TextAnchor.MiddleLeft,wordWrap=true,normal={textColor=AtlasMuted}});
     }
     void AuthenticateProfile(string action) {
         CloseAccountKeyboard();string name=profileName.Trim();
@@ -321,41 +395,41 @@ public sealed partial class PcGame {
         SendNetwork(new JObject { ["type"]="profile_auth",["action"]=action,["name"]=name,["password"]=profilePassword });profilePassword="";
     }
     void DrawNetworkProfile() {
-        Fill(new Rect(0,0,1280,720),new Color(0,0,0,.72f));
-        AtlasSurface(new Rect(335,115,610,494),true);
-        Text(374,151,535,45,HasNetworkProfile?"Профиль игрока":page==Page.Profile?"Вход в аккаунт":"Вход в сетевую игру",heading);
-        Accent(375,204,530);
+        Fill(new Rect(0,0,1280,720),new Color(0,0,0,.74f));
+        AtlasSurface(new Rect(345,116,590,488),true);
+        Text(384,146,512,42,HasNetworkProfile?"Профиль игрока":page==Page.Profile?"Вход в аккаунт":"Вход в сетевую игру",heading);
+        Accent(384,196,512);
         bool entryCheckingToken=WaitingForNetworkAccount&&HasEndpointToken&&(directoryLoading||profilePending||!directoryReady);
         if(entryCheckingToken){
-            Text(380,264,500,74,"Восстанавливаем вход в сетевой аккаунт…",label);
+            Text(384,264,512,64,"Восстанавливаем вход в сетевой аккаунт…",label);
         }else if(!HasNetworkProfile) {
-            Text(380,221,515,48,"Аккаунт хранит ранг, историю матчей и достижения.",small);
-            Text(380,295,150,29,"Имя",label);profileName=AccountText("account.login",new Rect(530,291,350,40),profileName,20,false,"Логин");
-            Text(380,350,150,29,"Пароль",label);profilePassword=AccountText("account.password",new Rect(530,346,350,40),profilePassword,128,true,"Пароль");
+            Text(384,212,512,40,"Аккаунт сохраняет ранг, друзей, историю матчей и жетоны.",new GUIStyle(small){fontSize=14,normal={textColor=AtlasMuted}});
+            Text(384,274,136,34,"Логин",label);profileName=AccountText("account.login",new Rect(520,270,376,40),profileName,20,false,"Имя аккаунта");
+            Text(384,328,136,34,"Пароль",label);profilePassword=AccountText("account.password",new Rect(520,324,376,40),profilePassword,128,true,"Пароль");
             GUI.enabled=!profilePending&&directoryReady;
-            if(Button("profile.login",new Rect(380,416,235,43),"Войти",true))AuthenticateProfile("login");
-            if(Button("profile.register",new Rect(630,416,250,43),"Создать аккаунт"))AuthenticateProfile("register");GUI.enabled=true;
+            if(Button("profile.login",new Rect(384,388,248,44),"Войти",true))AuthenticateProfile("login");
+            if(Button("profile.register",new Rect(648,388,248,44),"Создать аккаунт"))AuthenticateProfile("register");GUI.enabled=true;
         } else {
-            Text(380,232,500,34,networkGuest?"Гостевой аккаунт · ключ хранится на устройстве":"Логин · "+((string)networkProfile["login"]??(string)networkProfile["name"]),label);
-            Text(380,271,500,30,"Победы в сети · "+((int?)networkProfile["wins"]??0)+" / "+((int?)networkProfile["games"]??0)+"   |   Жетоны · "+AccountCoins,small);
-            Text(380,319,110,41,"Ник",label);
+            Text(384,218,512,30,networkGuest?"Гостевой аккаунт · ключ хранится на устройстве":"Логин: "+((string)networkProfile["login"]??(string)networkProfile["name"]),label);
+            Text(384,254,512,28,"Победы: "+((int?)networkProfile["wins"]??0)+" / "+((int?)networkProfile["games"]??0)+"   ·   Жетоны: "+AccountCoins,new GUIStyle(small){fontSize=14,normal={textColor=AtlasGold}});
+            Text(384,306,100,40,"Ник",label);
             if(string.IsNullOrEmpty(socialNickname))socialNickname=(string)networkProfile["name"]??"";
-            socialNickname=AccountText("account.nickname",new Rect(487,319,393,43),socialNickname,24,false,"Ник");
+            socialNickname=AccountText("account.nickname",new Rect(484,306,412,42),socialNickname,24,false,"Отображаемый ник");
             GUI.enabled=!profilePending&&!socialPending&&Time.realtimeSinceStartup>=socialNext&&networkSlot<0;
-            if(Button("profile.logout",new Rect(380,415,241,43),networkGuest?"Войти в аккаунт":"Выйти из аккаунта")){
+            if(Button("profile.logout",new Rect(384,388,248,44),networkGuest?"Войти в аккаунт":"Выйти из аккаунта")){
                 if(networkGuest){SwitchFromGuest();GUI.enabled=true;return;}
                 profilePending=true;SendNetwork(new JObject{["type"]="profile_logout"});
             }
-            if(Button("profile.rename",new Rect(635,415,245,43),"Сохранить ник",true)){CloseAccountKeyboard();profilePending=true;SendNetwork(new JObject{["type"]="profile_update",["nickname"]=socialNickname.Trim()});}
+            if(Button("profile.rename",new Rect(648,388,248,44),"Сохранить ник",true)){CloseAccountKeyboard();profilePending=true;SendNetwork(new JObject{["type"]="profile_update",["nickname"]=socialNickname.Trim()});}
             GUI.enabled=true;
         }
-        Text(380,478,500,38,directoryStatus,small);
+        Text(384,452,512,34,directoryStatus,new GUIStyle(small){fontSize=13,normal={textColor=AtlasMuted}});
         if(!HasNetworkProfile&&!directoryReady&&!directoryLoading&&!profilePending&&
-            LobbyButton("profile.retry",new Rect(380,263,500,30),"Подключиться снова"))BeginDirectory();
+            LobbyButton("profile.retry",new Rect(384,492,512,34),"Подключиться снова"))BeginDirectory();
         bool entry=WaitingForNetworkAccount;
         bool offerGuest=!HasNetworkProfile&&!networkGuest;
-        if(offerGuest&&Button("profile.guest",new Rect(380,542,318,40),"Играть гостем"))ContinueNetworkAsGuest();
-        if(Button("profile.close",new Rect(offerGuest?716:380,542,offerGuest?164:500,40),entry?"В меню":"Закрыть"))CloseNetworkAccount();
+        if(offerGuest&&Button("profile.guest",new Rect(384,540,326,42),"Играть гостем"))ContinueNetworkAsGuest();
+        if(Button("profile.close",new Rect(offerGuest?726:384,540,offerGuest?170:512,42),entry?"В меню":"Закрыть"))CloseNetworkAccount();
     }
     IEnumerator ExerciseNetworkLobby(string folder) {
         yield return Action("network.create");float until=Time.realtimeSinceStartup+12;

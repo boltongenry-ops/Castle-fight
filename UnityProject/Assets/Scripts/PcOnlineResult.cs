@@ -1,39 +1,153 @@
-using System;using System.Linq;using Newtonsoft.Json.Linq;using UnityEngine;
-namespace CastleFight {public sealed partial class PcGame {
-    JArray onlineBattleStats=new JArray(),onlineChoices=new JArray();bool resultDetails;Vector2 resultScroll;Texture2D resultEmblem;
+using System;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+namespace CastleFight {
+public sealed partial class PcGame {
+    JArray onlineBattleStats=new JArray(),onlineChoices=new JArray();bool resultDetails,onlineOpponentLeft;string onlineOpponentLeftReason="";Vector2 resultScroll;Texture2D resultEmblem;
+
+    string MatchOutcomeReason(out Color pillColor){
+        if(onlineOpponentLeft){
+            pillColor=new Color(.34f,.88f,.48f);
+            return "СОПЕРНИК СДАЛСЯ ИЛИ ПОКИНУЛ БОЙ";
+        }
+        bool won=match.Winner==0,lost=match.Winner==1;
+        bool myAlive=match.CastleHp[0]>0.5f,enemyAlive=match.CastleHp[1]>0.5f;
+        if(won){
+            pillColor=enemyAlive?new Color(.34f,.88f,.48f):AtlasGold;
+            return enemyAlive?"СОПЕРНИК СДАЛСЯ":"ЗАМОК СОПЕРНИКА РАЗРУШЕН";
+        }
+        if(lost){
+            pillColor=new Color(.88f,.36f,.32f);
+            return myAlive?"ВЫ СДАЛИСЬ":"ВАШ ЗАМОК РАЗРУШЕН";
+        }
+        pillColor=AtlasMuted;
+        return "БОЙ ЗАВЕРШИЛСЯ ВНИЧЬЮ";
+    }
+
     void DrawOnlineResult(){
-        GUI.enabled=false;DrawMatch();GUI.enabled=true;Fill(new Rect(0,0,1280,720),new Color(.008f,.018f,.026f,.89f));LobbyPanel(new Rect(200,35,880,650));
-        DrawMatchReward(new Rect(280,441,720,54));
-        bool won=match.Winner==0;var gold=new Color(.9f,.77f,.48f);var dim=new Color(.65f,.73f,.79f);
-        var emblem=FrontendTexture(ref resultEmblem,"victory-emblem.png");if(emblem){var before=GUI.color;GUI.color=won?Color.white:dim;GUI.DrawTexture(new Rect(500,48,280,100),emblem,ScaleMode.ScaleToFit);GUI.color=before;}
-        Text(240,153,800,65,won?"ПОБЕДА":match.Winner==1?"ПОРАЖЕНИЕ":"НИЧЬЯ",new GUIStyle(heading){fontSize=48,alignment=TextAnchor.MiddleCenter,normal={textColor=won?gold:dim}});
+        GUI.enabled=false;DrawMatch();GUI.enabled=true;
+        Fill(new Rect(0,0,1280,720),new Color(.008f,.016f,.020f,.87f));
+        var card=new Rect(180,26,920,668);
+        LobbyPanel(card);
+        bool won=match.Winner==0,lost=match.Winner==1;
+        Color accent=won?AtlasGold:lost?new Color(.82f,.32f,.28f):AtlasMuted;
+        Fill(new Rect(card.x+2,card.y+2,card.width-4,3),accent);
+
+        var emblem=FrontendTexture(ref resultEmblem,"victory-emblem.png");
+        if(emblem){
+            var before=GUI.color;
+            GUI.color=won?Color.white:new Color(.70f,.72f,.74f,.72f);
+            GUI.DrawTexture(new Rect(530,36,220,76),emblem,ScaleMode.ScaleToFit);
+            GUI.color=before;
+        }
+        Text(220,112,840,46,won?"ПОБЕДА":lost?"ПОРАЖЕНИЕ":"НИЧЬЯ",new GUIStyle(heading){
+            fontSize=44,alignment=TextAnchor.MiddleCenter,normal={textColor=won?AtlasGold:lost?new Color(.94f,.48f,.44f):AtlasIvory}
+        });
+        string reason=MatchOutcomeReason(out Color reasonCol);
+        DrawLobbyPill(new Rect(445,162,390,26),reason,new Color(.045f,.072f,.058f,.96f),new Color(reasonCol.r,reasonCol.g,reasonCol.b,.65f),reasonCol,12);
+
         if(DuoBattle){
-            var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter};
-            Text(240,236,800,38,(string)activeChallenge?["title"]+" · "+ExpertPartyTitle,centered);
-            Text(240,294,800,34,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" в бою",centered);
+            var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}};
+            Text(220,218,840,36,(string)activeChallenge?["title"]+" · "+ExpertPartyTitle,centered);
+            Text(220,262,840,30,"Время в бою: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),new GUIStyle(small){fontSize=15,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+            DrawMatchReward(new Rect(216,450,848,54));
             GUI.enabled=!NetworkBlocked&&!onlineDecision;
-            if(LobbyButton("duo.result.lobby",new Rect(240,505,388,55),"В комнату",true)){
+            if(LobbyButton("duo.result.lobby",new Rect(216,520,416,50),"В комнату",true)){
                 onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});
             }
             GUI.enabled=true;
-            if(LobbyButton("duo.result.exit",new Rect(644,505,396,55),"В главное меню"))NetworkReturnToMenu();
+            if(LobbyButton("duo.result.exit",new Rect(648,520,416,50),"В главное меню"))NetworkReturnToMenu();
             return;
         }
-        Text(240,222,800,32,(series.Finished?"Серия завершена":"Битва окончена")+" · раунд "+series.Round+" / "+series.Rounds,new GUIStyle(label){alignment=TextAnchor.MiddleCenter});
-        Text(242,270,280,36,ResultPlayerName(networkSlot),new GUIStyle(label){alignment=TextAnchor.MiddleCenter});Text(758,270,280,36,ResultPlayerName(1-networkSlot),new GUIStyle(label){alignment=TextAnchor.MiddleCenter});
-        Text(528,259,224,62,series.Wins[0]+" : "+series.Wins[1],new GUIStyle(heading){fontSize=43,alignment=TextAnchor.MiddleCenter,normal={textColor=gold}});
-        Text(242,317,796,30,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" в бою · убийства "+match.TeamKills[0]+" / "+match.TeamKills[1]+" · построек "+match.Huts.Count(h=>h.team==0),new GUIStyle(small){alignment=TextAnchor.MiddleCenter});
-        if(resultDetails){resultScroll=GUI.BeginScrollView(new Rect(240,360,800,128),resultScroll,new Rect(0,0,770,200));Text(8,0,750,200,OnlineResultStatistics(),new GUIStyle(label){fontSize=17,wordWrap=true});GUI.EndScrollView();}
-        else {Text(260,374,760,88,"Результат и ранг сохраняются на сервере.\nДля продолжения оба игрока выбирают реванш или следующий раунд.\nЕсли кто-то выберет смену расы, вы вернётесь в комнату.",new GUIStyle(label){fontSize=17,wordWrap=true,alignment=TextAnchor.MiddleCenter});}
-        bool blocked=NetworkBlocked;GUI.enabled=!onlineDecision&&!blocked;
-        if(LobbyButton("result.again",new Rect(240,505,388,55),series.Finished?"Реванш":"Следующий раунд",true)){onlineDecision=true;SendNetwork(new JObject{["type"]="next_round"});}
-        if(LobbyButton("result.menu",new Rect(644,505,396,55),"Сменить расу / в комнату")){onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});}GUI.enabled=!blocked;
-        if(LobbyButton("result.stats",new Rect(240,574,388,48),resultDetails?"Скрыть статистику":"Статистика"))resultDetails=!resultDetails;
-        if(LobbyButton("result.exit",new Rect(644,574,396,48),"В главное меню"))NetworkReturnToMenu();GUI.enabled=true;
-        string pending=onlineDecision?"Ожидаем решение соперника…":"Выберите, что делать дальше";
-        if(onlineChoices.Count==2){string other=(string)onlineChoices[1-networkSlot];if(other=="lobby")pending="Соперник хочет сменить расу · подтвердите любой выбор";else if(other=="rematch")pending="Соперник готов продолжить";}
-        Text(242,639,796,30,pending,new GUIStyle(small){alignment=TextAnchor.MiddleCenter});
+
+        var scoreBox=new Rect(216,198,848,88);
+        Fill(scoreBox,new Color(.045f,.072f,.058f,.92f));
+        Border(scoreBox,AtlasEdge,1);
+        Text(232,208,290,30,ResultPlayerName(networkSlot),new GUIStyle(label){fontSize=19,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}});
+        Text(232,238,290,22,RaceName,new GUIStyle(small){fontSize=13,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasGold}});
+        Text(758,208,290,30,ResultPlayerName(1-networkSlot),new GUIStyle(label){fontSize=19,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}});
+        Text(758,238,290,22,BotRaceName,new GUIStyle(small){fontSize=13,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+        Text(528,202,224,52,series.Wins[0]+" : "+series.Wins[1],new GUIStyle(heading){fontSize=42,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasGold}});
+        Text(470,256,340,22,(series.Finished?"Серия завершена":"Раунд "+series.Round+" из "+series.Rounds),new GUIStyle(small){fontSize=12,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+
+        var mid=new Rect(216,298,848,144);
+        Fill(mid,new Color(.042f,.066f,.054f,.88f));
+        Border(mid,AtlasEdge,1);
+        if(resultDetails){
+            DrawOnlineStatBars(mid);
+        }else{
+            DrawResultStatTile(new Rect(mid.x+16,mid.y+16,260,64),"ВРЕМЯ В БОЮ",TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),AtlasIvory);
+            DrawResultStatTile(new Rect(mid.x+294,mid.y+16,260,64),"УБИЙСТВА (ВЫ / ВРАГ)",match.TeamKills[0]+" / "+match.TeamKills[1],AtlasGold);
+            DrawResultStatTile(new Rect(mid.x+572,mid.y+16,260,64),"ВАШИ ПОСТРОЙКИ",match.Huts.Count(h=>h.team==0).ToString(),new Color(.56f,.86f,.64f));
+            Text(mid.x+24,mid.y+92,mid.width-48,42,"Результат и ранг сохранены на сервере.\nДля продолжения оба игрока подтверждают реванш, либо любой может вернуться в комнату.",new GUIStyle(small){
+                fontSize=13,alignment=TextAnchor.MiddleCenter,wordWrap=true,normal={textColor=AtlasMuted}
+            });
+        }
+
+        DrawMatchReward(new Rect(216,454,848,52));
+
+        bool blocked=NetworkBlocked;
+        if(onlineOpponentLeft){
+            if(LobbyButton("result.menu",new Rect(216,518,416,48),"К списку игр",true)){onlineOpponentLeft=false;onlineMatch=false;onlineStarted=false;onlineReplica=null;ClearMatch();series=null;page=Page.Network;StopDirectory();BeginDirectory();}
+            if(LobbyButton("result.exit",new Rect(648,518,416,48),"В главное меню")){onlineOpponentLeft=false;NetworkReturnToMenu();}
+            if(LobbyButton("result.stats",new Rect(216,576,848,44),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
+            string note=string.IsNullOrEmpty(onlineOpponentLeftReason)?"Комната закрыта — вам засчитана победа":onlineOpponentLeftReason;
+            DrawLobbyPill(new Rect(296,634,688,28),note,new Color(.045f,.072f,.058f,.95f),new Color(.34f,.88f,.48f,.5f),new Color(.34f,.88f,.48f),13);
+            return;
+        }
+        GUI.enabled=!onlineDecision&&!blocked;
+        if(LobbyButton("result.again",new Rect(216,518,416,48),series.Finished?"Реванш  →":"Следующий раунд  →",true)){onlineDecision=true;SendNetwork(new JObject{["type"]="next_round"});}
+        if(LobbyButton("result.menu",new Rect(648,518,416,48),"Сменить расу / в комнату")){onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});}
+        GUI.enabled=!blocked;
+        if(LobbyButton("result.stats",new Rect(216,576,416,44),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
+        if(LobbyButton("result.exit",new Rect(648,576,416,44),"В главное меню"))NetworkReturnToMenu();
+        GUI.enabled=true;
+
+        string pending=onlineDecision?"Ожидаем решение соперника…":"Выберите дальнейшее действие";
+        Color pendingCol=AtlasMuted;
+        if(onlineChoices.Count==2){
+            string other=(string)onlineChoices[1-networkSlot];
+            if(other=="lobby"){pending="Соперник хочет вернуться в комнату · подтвердите любой выбор";pendingCol=AtlasGold;}
+            else if(other=="rematch"){pending="Соперник готов к продолжению!";pendingCol=new Color(.34f,.88f,.48f);}
+        }
+        DrawLobbyPill(new Rect(296,634,688,28),pending,new Color(.045f,.072f,.058f,.95f),new Color(pendingCol.r,pendingCol.g,pendingCol.b,.5f),pendingCol,13);
     }
+
+    void DrawResultStatTile(Rect r,string caption,string value,Color valueColor){
+        Fill(r,new Color(.056f,.086f,.070f,.95f));
+        Border(r,AtlasEdge,1);
+        GUI.Label(new Rect(r.x+8,r.y+8,r.width-16,18),caption,new GUIStyle(small){fontSize=11,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+        GUI.Label(new Rect(r.x+8,r.y+28,r.width-16,28),value,new GUIStyle(heading){fontSize=22,alignment=TextAnchor.MiddleCenter,normal={textColor=valueColor}});
+    }
+
+    void DrawOnlineStatBars(Rect area){
+        if(onlineBattleStats.Count!=2){
+            GUI.Label(area,"Статистика сервера пока недоступна",new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+            return;
+        }
+        var a=onlineBattleStats[networkSlot];var b=onlineBattleStats[1-networkSlot];
+        string[] keys={"damage","castle_damage","healing","kills","spent","aspect_damage","aspect_prevented","aspect_healing"};
+        string[] names={"Урон","По замку","Лечение","Убийства","Потрачено золота","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};
+        float contentH=keys.Length*32+8;
+        resultScroll=GUI.BeginScrollView(new Rect(area.x+10,area.y+8,area.width-20,area.height-16),resultScroll,new Rect(0,0,area.width-44,contentH));
+        for(int i=0;i<keys.Length;i++){
+            float va=(float?)a[keys[i]]??0,vb=(float?)b[keys[i]]??0;
+            float maxV=Mathf.Max(1f,va,vb);
+            float y=4+i*32;
+            GUI.Label(new Rect(6,y+3,184,22),names[i],new GUIStyle(small){fontSize=13,normal={textColor=AtlasIvory}});
+            GUI.Label(new Rect(192,y+3,86,22),Mathf.RoundToInt(va).ToString("N0"),new GUIStyle(small){fontSize=13,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleRight,normal={textColor=AtlasGold}});
+            float barX=288,barW=390;
+            Fill(new Rect(barX,y+6,barW,6),new Color(.08f,.11f,.09f));
+            Fill(new Rect(barX,y+6,barW*(va/maxV),6),AtlasGold);
+            Fill(new Rect(barX,y+15,barW,6),new Color(.08f,.11f,.09f));
+            Fill(new Rect(barX,y+15,barW*(vb/maxV),6),new Color(.46f,.68f,.86f));
+            GUI.Label(new Rect(barX+barW+10,y+3,86,22),Mathf.RoundToInt(vb).ToString("N0"),new GUIStyle(small){fontSize=13,alignment=TextAnchor.MiddleLeft,normal={textColor=new Color(.68f,.82f,.94f)}});
+        }
+        GUI.EndScrollView();
+    }
+
     string ResultPlayerName(int slot){var players=networkRoom?["players"] as JArray;return players!=null&&slot>=0&&slot<players.Count?(string)players[slot]?["name"]??"Игрок":"Игрок";}
     string OnlineResultStatistics(){if(onlineBattleStats.Count!=2)return "Статистика сервера пока недоступна";var a=onlineBattleStats[networkSlot];var b=onlineBattleStats[1-networkSlot];string[] keys={"damage","castle_damage","healing","kills","spent","aspect_damage","aspect_prevented","aspect_healing"},names={"Урон","По замку","Лечение","Убийства","Потрачено золота","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};return "Вы / Соперник\n"+string.Join("\n",keys.Select((key,i)=>names[i]+": "+((float?)a[key]??0).ToString("0")+" / "+((float?)b[key]??0).ToString("0")));}
-}}
+}
+}
