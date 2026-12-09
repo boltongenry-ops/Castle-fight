@@ -79,7 +79,7 @@ public sealed partial class HumanMatch {
     bool IsProtocolStation(Hut hut)=>LastProtocol&&hut!=null&&(hut==protocolStations[0]||hut==protocolStations[1]);
     bool IsProtocolDefense(Hut hut)=>IsProtocolStation(hut)||LastProtocol&&hut!=null&&(hut==protocolTowers[0]||hut==protocolTowers[1]);
 
-    bool ProtocolBlocksPlot(int team,int x,int y){
+    public bool ProtocolBlocksPlot(int team,int x,int y){
         if(ChaosSealBlocksPlot(team,x,y))return true;
         if(team!=1||!LastProtocol)return false;
         var point=Plot(team,x,y);

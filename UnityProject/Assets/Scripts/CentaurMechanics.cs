@@ -5,7 +5,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class HumanMatch {
     const string CentaurReserve="CTCR";
-    internal const string CentaurSeniorHarpoon="CT28", CentaurSeniorNet="CT29";
+    internal const string CentaurSeniorHarpoon="CT30", CentaurSeniorNet="CT31";
     static readonly Newtonsoft.Json.Linq.JObject SpareCharge=new Newtonsoft.Json.Linq.JObject{
         ["id"]=CentaurReserve,["name"]="Запасной натиск",["kind"]="buff",["duration"]=48
     };

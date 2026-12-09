@@ -19,10 +19,12 @@ public sealed class PcNetworkClient : IDisposable {
     JObject latestSpectatorFrame;
     readonly SemaphoreSlim sendLock=new SemaphoreSlim(1,1);
     readonly CancellationTokenSource stop=new CancellationTokenSource();
+    readonly CancellationToken stopToken;
+    int disposed;
     ClientWebSocket socket;readonly JObject opening;readonly Stopwatch receiveClock=Stopwatch.StartNew();
-    public PcNetworkClient(JObject handshake=null){opening=handshake;}
+    public PcNetworkClient(JObject handshake=null){opening=handshake;stopToken=stop.Token;}
     public double SecondsSinceReceive=>receiveClock.Elapsed.TotalSeconds;
-    public bool Connected => socket!=null&&socket.State==WebSocketState.Open&&!stop.IsCancellationRequested;
+    public bool Connected => Volatile.Read(ref disposed)==0&&socket!=null&&socket.State==WebSocketState.Open&&!stopToken.IsCancellationRequested;
     public bool TryRead(out JObject packet){
         if(incoming.TryDequeue(out packet)){
             // Full battle snapshots can pile up while the Unity main thread is busy.
@@ -41,20 +43,29 @@ public sealed class PcNetworkClient : IDisposable {
     void Status(string message)=>incoming.Enqueue(new JObject { ["type"]="_status",["message"]=message });
     public async Task ConnectAsync(Uri endpoint) {
         try {
+            if(Volatile.Read(ref disposed)!=0)return;
             if(endpoint==null||(endpoint.Scheme!="wss"&&!(endpoint.Scheme=="ws"&&endpoint.IsLoopback)))throw new ArgumentException("Используйте wss:// или локальный ws://");
-            socket=new ClientWebSocket();socket.Options.KeepAliveInterval=TimeSpan.FromSeconds(20);
-            using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)) {
+            var ws=new ClientWebSocket();ws.Options.KeepAliveInterval=TimeSpan.FromSeconds(20);
+            if(Volatile.Read(ref disposed)!=0){ws.Dispose();return;}
+            socket=ws;
+            if(Volatile.Read(ref disposed)!=0){ws.Dispose();return;}
+            using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(stopToken)) {
                 deadline.CancelAfter(TimeSpan.FromSeconds(12));
-                await socket.ConnectAsync(endpoint,deadline.Token);
+                await ws.ConnectAsync(endpoint,deadline.Token);
             }
             receiveClock.Restart();await SendAsync(opening??Handshake("browse","", "Игрок", "Human Alliance"));
             Status("Подключено к серверу");
             _=HeartbeatAsync();
             await ReceiveAsync();
-            if(!stop.IsCancellationRequested)Status("Соединение закрыто сервером");
-        } catch(OperationCanceledException) { if(!stop.IsCancellationRequested)Status("Время подключения истекло"); }
-        catch(Exception e) { if(!stop.IsCancellationRequested)Status("Ошибка соединения: "+e.GetBaseException().Message); }
-        finally { if(!stop.IsCancellationRequested)incoming.Enqueue(new JObject { ["type"]="_disconnected" }); }
+            if(!stopToken.IsCancellationRequested)Status("Соединение закрыто сервером");
+        } catch(OperationCanceledException) { if(!stopToken.IsCancellationRequested)Status("Время подключения истекло"); }
+        catch(ObjectDisposedException) { if(Volatile.Read(ref disposed)==0&&!stopToken.IsCancellationRequested)Status("Соединение закрыто"); }
+        catch(Exception e) { if(Volatile.Read(ref disposed)==0&&!stopToken.IsCancellationRequested)Status("Ошибка соединения: "+e.GetBaseException().Message); }
+        finally {
+            bool wasDisposed=Volatile.Read(ref disposed)!=0;
+            if(!wasDisposed&&!stopToken.IsCancellationRequested)incoming.Enqueue(new JObject { ["type"]="_disconnected" });
+            if(!wasDisposed)try{stop.Cancel();}catch(ObjectDisposedException){}
+        }
     }
     // Do not claim optional capabilities until their corresponding Unity flows are implemented.
     public static JObject Handshake(string action,string code,string name,string race)=>new JObject {
@@ -66,9 +77,14 @@ public sealed class PcNetworkClient : IDisposable {
         if(!Connected)return;
         byte[] payload=Encoding.UTF8.GetBytes(packet.ToString(Formatting.None));
         if(payload.Length>MaxFrame)throw new InvalidOperationException("Слишком большое сообщение");
-        await sendLock.WaitAsync(stop.Token);
-        try { if(Connected)await socket.SendAsync(new ArraySegment<byte>(payload),WebSocketMessageType.Text,true,stop.Token); }
-        finally {sendLock.Release();}
+        bool entered=false;
+        try {
+            await sendLock.WaitAsync(stopToken);
+            entered=true;
+            if(Connected)await socket.SendAsync(new ArraySegment<byte>(payload),WebSocketMessageType.Text,true,stopToken);
+        } catch(ObjectDisposedException) {}
+        catch(OperationCanceledException) when(Volatile.Read(ref disposed)!=0||stopToken.IsCancellationRequested) {}
+        finally {if(entered)try{sendLock.Release();}catch(ObjectDisposedException){}}
     }
     internal static byte[] CompressSpectatorFrame(JObject frame){
         using(var bytes=new MemoryStream()){
@@ -81,31 +97,35 @@ public sealed class PcNetworkClient : IDisposable {
 
     internal async Task SendSpectatorFrameAsync(byte[] frame){
         if(frame==null||!Connected)return;
-        await sendLock.WaitAsync(stop.Token);
+        bool entered=false;
         try{
+            await sendLock.WaitAsync(stopToken);
+            entered=true;
             if(!Connected)return;
             var chunk=new byte[SpectatorChunk];
             for(int offset=0;offset<frame.Length;){
                 int size=Math.Min(SpectatorChunk-1,frame.Length-offset);
                 chunk[0]=(byte)((offset==0?1:0)|(offset+size==frame.Length?2:0));
                 Buffer.BlockCopy(frame,offset,chunk,1,size);
-                await socket.SendAsync(new ArraySegment<byte>(chunk,0,size+1),WebSocketMessageType.Binary,true,stop.Token);
+                await socket.SendAsync(new ArraySegment<byte>(chunk,0,size+1),WebSocketMessageType.Binary,true,stopToken);
                 offset+=size;
             }
-        }finally{sendLock.Release();}
+        }catch(ObjectDisposedException){}
+        catch(OperationCanceledException) when(Volatile.Read(ref disposed)!=0||stopToken.IsCancellationRequested){}
+        finally{if(entered)try{sendLock.Release();}catch(ObjectDisposedException){}}
     }
 
     async Task HeartbeatAsync() {
-        try {while(!stop.IsCancellationRequested){await Task.Delay(TimeSpan.FromSeconds(10),stop.Token);await SendAsync(new JObject { ["type"]="ping" });}}
-        catch(OperationCanceledException) {} catch(Exception e) {if(!stop.IsCancellationRequested)Status("Потеря связи: "+e.GetBaseException().Message);}
+        try {while(!stopToken.IsCancellationRequested){await Task.Delay(TimeSpan.FromSeconds(10),stopToken);await SendAsync(new JObject { ["type"]="ping" });}}
+        catch(OperationCanceledException) {} catch(ObjectDisposedException) {} catch(Exception e) {if(Volatile.Read(ref disposed)==0&&!stopToken.IsCancellationRequested)Status("Потеря связи: "+e.GetBaseException().Message);}
     }
     async Task ReceiveAsync() {
         var buffer=new byte[16384];
-        while(!stop.IsCancellationRequested&&Connected) {
+        while(!stopToken.IsCancellationRequested&&Connected) {
             using(var bytes=new MemoryStream()) {
                 WebSocketReceiveResult result;
                 do {
-                    result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),stop.Token);
+                    result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),stopToken);
                     receiveClock.Restart();if(result.MessageType==WebSocketMessageType.Close)return;
                     bytes.Write(buffer,0,result.Count);
                     if(bytes.Length>MaxFrame)throw new IOException("Пакет сервера слишком большой");
@@ -136,7 +156,13 @@ public sealed class PcNetworkClient : IDisposable {
             }
         } catch(Exception) {} finally {Dispose();}
     }
-    internal void InterruptTransport(){socket?.Abort();}
-    public void Dispose(){if(!stop.IsCancellationRequested)stop.Cancel();socket?.Dispose();}
+    internal void InterruptTransport(){try{socket?.Abort();}catch(ObjectDisposedException){}}
+    public void Dispose(){
+        if(Interlocked.Exchange(ref disposed,1)!=0)return;
+        try{stop.Cancel();}catch(ObjectDisposedException){}
+        try{socket?.Dispose();}catch(ObjectDisposedException){}
+        try{stop.Dispose();}catch(ObjectDisposedException){}
+        try{sendLock.Dispose();}catch(ObjectDisposedException){}
+    }
 }
 }

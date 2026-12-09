@@ -101,12 +101,12 @@ public sealed partial class PcGame {
         if(LobbyButton("result.menu",new Rect(648,518,416,48),"Сменить расу / в комнату")){onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});}
         GUI.enabled=!blocked;
         if(LobbyButton("result.stats",new Rect(216,576,416,44),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
-        if(LobbyButton("result.exit",new Rect(648,576,416,44),"В главное меню"))NetworkReturnToMenu();
+        if(LobbyButton("result.exit",new Rect(648,576,416,44),"В главное меню")){NetworkReturnToMenu();return;}
         GUI.enabled=true;
 
         string pending=onlineDecision?"Ожидаем решение соперника…":"Выберите дальнейшее действие";
         Color pendingCol=AtlasMuted;
-        if(onlineChoices.Count==2){
+        if(onlineChoices.Count==2&&networkSlot>=0&&networkSlot<2){
             string other=(string)onlineChoices[1-networkSlot];
             if(other=="lobby"){pending="Соперник хочет вернуться в комнату · подтвердите любой выбор";pendingCol=AtlasGold;}
             else if(other=="rematch"){pending="Соперник готов к продолжению!";pendingCol=new Color(.34f,.88f,.48f);}
@@ -130,7 +130,9 @@ public sealed partial class PcGame {
         string[] keys={"damage","castle_damage","healing","kills","spent","aspect_damage","aspect_prevented","aspect_healing"};
         string[] names={"Урон","По замку","Лечение","Убийства","Потрачено золота","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};
         float contentH=keys.Length*32+8;
-        resultScroll=GUI.BeginScrollView(new Rect(area.x+10,area.y+8,area.width-20,area.height-16),resultScroll,new Rect(0,0,area.width-44,contentH));
+        var view=new Rect(area.x+10,area.y+8,area.width-20,area.height-16);
+        ScrollTextByTouch(view,ref resultScroll,Mathf.Max(0,contentH-view.height));
+        resultScroll=GUI.BeginScrollView(view,resultScroll,new Rect(0,0,area.width-44,contentH));
         for(int i=0;i<keys.Length;i++){
             float va=(float?)a[keys[i]]??0,vb=(float?)b[keys[i]]??0;
             float maxV=Mathf.Max(1f,va,vb);

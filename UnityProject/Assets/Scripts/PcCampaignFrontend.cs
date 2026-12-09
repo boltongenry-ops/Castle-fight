@@ -135,7 +135,7 @@ public sealed partial class PcGame {
             uiSfxSource.ignoreListenerPause=true;
         }
         float gain=kind==UiSfx.Hover?.15f:kind==UiSfx.Click?.36f:.24f;
-        uiSfxSource.PlayOneShot(uiSfxClips[idx],options.volume*gain);
+        uiSfxSource.PlayOneShot(uiSfxClips[idx],gain);
     }
 
     void NotifyUiHover(string id,bool hover){
@@ -476,7 +476,6 @@ public sealed partial class PcGame {
     void DrawCampaignMenu(){
         PrepareCampaignArtwork();
         EnsureCampaignStyles();
-        if(Event.current.type==EventType.Repaint&&uiHoveredFrame<Time.frameCount-1)uiHoveredId="";
         Fill(new Rect(0,0,1280,720),new Color(.025f,.048f,.033f,.12f));
         DrawMenuEmbers();
         DrawAtlasHeader();

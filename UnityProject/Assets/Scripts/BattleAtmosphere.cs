@@ -227,10 +227,12 @@ namespace CastleFight {
             }
 
             internal void Dispose() {
-                particles.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
-                Object.Destroy(particles.gameObject);
-                Object.Destroy(material);
-                Object.Destroy(texture);
+                if(particles) {
+                    particles.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                    Object.Destroy(particles.gameObject);
+                }
+                if(material)Object.Destroy(material);
+                if(texture)Object.Destroy(texture);
             }
 
             static Texture2D WeatherTexture(bool snow) {

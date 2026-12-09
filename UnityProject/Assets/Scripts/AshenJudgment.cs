@@ -52,6 +52,11 @@ public sealed partial class HumanMatch {
 
     internal static JObject AshenBossCatalog(JObject original,bool expert){
         var catalog=(JObject)original.DeepClone();
+        var abilities=catalog["abilities"] as JObject;
+        if(abilities!=null){
+            if(abilities["BHAs"]==null)abilities["BHAs"]=new JObject{["id"]="BHAs",["name"]="Пепельный ожог",["kind"]="debuff",["dps"]=10,["damage_type"]="magic",["interval"]=1,["description"]="Теряет 10 HP от магии в секунду."};
+            if(abilities["BHAr"]==null)abilities["BHAr"]=new JObject{["id"]="BHAr",["name"]="Раскол чешуи",["kind"]="debuff",["armor"]=-3,["duration"]=4,["description"]="Броня снижена на 3 на 4 с."};
+        }
         var lines=(JArray)catalog["lines"];
         var hydraSrc=lines.OfType<JObject>().FirstOrDefault(r=>(string)r["building"]=="bH08");
         if(hydraSrc!=null){
@@ -65,8 +70,15 @@ public sealed partial class HumanMatch {
             s["hp"]=expert?28000:18000;s["armor"]=expert?15:12;s["armor_type"]="hero";
             s["unit_types"]="hero";s["speed"]=8.8f;s["hp_regen"]=0;s["spell_resist"]=expert?.35f:.25f;
             int dmg=expert?240:175;
-            s["damage"]=dmg;s["cooldown"]=1.35f;
-            foreach(var w in (JArray)s["weapons"]){w["damage"]=dmg;w["cooldown"]=1.35f;}
+            s["range"]=15;s["damage"]=dmg;s["cooldown"]=1.35f;
+            var bolt=new JObject{
+                ["damage"]=dmg,["cooldown"]=1.35f,["range"]=15,
+                ["damage_point"]=0.55f,["backswing"]=0.45f,["missile_arc"]=0.12f,
+                ["attack_type"]="magic",["weapon_type"]="missile",["missile_speed"]=36,["missile_homing"]=true,
+                ["missile"]=@"Abilities\Weapons\RedDragonBreath\RedDragonMissile.mdl",
+                ["can_ground"]=true,["can_air"]=true,["can_structure"]=true,["targets"]="air,debris,ground,item,structure,ward"
+            };
+            s["weapons"]=new JArray(bolt);
             lines.Add(boss);
         }
         if(expert){
@@ -94,7 +106,7 @@ public sealed partial class HumanMatch {
         float hpMult=ExpertTrial?1.50f:1.30f, dmgMult=ExpertTrial?1.30f:1.18f;
         unit.maxHp*=hpMult;unit.hp*=hpMult;
         unit.armor+=ExpertTrial?4:2;
-        if(Lines[unit.kind].weapons.Length>0)
+        if(Lines[unit.kind].weapons.Length==1)
             unit.attackOverride=Lines[unit.kind].weapons[0].damage*dmgMult;
     }
 
@@ -150,7 +162,7 @@ public sealed partial class HumanMatch {
             if(++ashenEnemyDeaths%every!=0)continue;
             PulseAt(dead.position,novaRad,new Color(1f,.42f,.10f),"Взрыв пепла",.75f,"blackhand:bash");
             foreach(var u in Units.Where(v=>SideOf(v.team)==0&&v.hp>0&&!Invulnerable(v)&&v.spellResist<1&&(v.position-dead.position).sqrMagnitude<=novaRad*novaRad).ToArray()){
-                DamageUnit(u,novaDmg,1,"magic",true,false,ashenBoss);
+                DamageUnit(u,novaDmg,1,"magic",true,false,null);
                 if(u.hp>0&&Abilities["BHAs"]!=null)HandEffect(u,1,"BHAs",3);
             }
         }
@@ -292,7 +304,7 @@ public sealed partial class HumanMatch {
                 ashenFires.Add(new AshenFire{point=r.point,left=5f,radius=5.8f,dps=ExpertTrial?60f:45f,tick=0});
             }
             foreach(var u in Units.Where(v=>SideOf(v.team)==0&&v.hp>0&&!Invulnerable(v)&&v.spellResist<1&&(v.position-r.point).sqrMagnitude<=r.radius*r.radius).ToArray()){
-                DamageUnit(u,r.damage,1,"magic",true,false,ashenBoss);
+                DamageUnit(u,r.damage,1,"magic",true,false,null);
                 if(u.hp<=0)continue;
                 if(r.seal==0){
                     if(Abilities["BHPs"]!=null)HandEffect(u,1,"BHPs",6);
@@ -318,7 +330,7 @@ public sealed partial class HumanMatch {
             if(f.tick>=1f){
                 f.tick-=1f;
                 foreach(var u in Units.Where(v=>SideOf(v.team)==0&&v.hp>0&&!Flying(v)&&!Invulnerable(v)&&v.spellResist<1&&(v.position-f.point).sqrMagnitude<=f.radius*f.radius).ToArray())
-                    DamageUnit(u,f.dps,1,"magic",true,false,ashenBoss);
+                    DamageUnit(u,f.dps,1,"magic",true,false,null);
             }
             if(f.left<=0)ashenFires.RemoveAt(i);
         }

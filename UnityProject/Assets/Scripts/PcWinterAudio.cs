@@ -64,19 +64,20 @@ public sealed partial class PcGame
         bossSoundtrack.spatialBlend = 0;
         bossSoundtrack.clip = clip;
         bossSoundtrack.loop = true;
-        bossSoundtrack.volume = 1;
+        bossSoundtrack.volume = options.musicVolume;
     }
 
     void StartBossSoundtrack()
     {
-        if (bossSoundtrack) bossSoundtrack.Play();
+        if (bossSoundtrack) { bossSoundtrack.volume = options.musicVolume; bossSoundtrack.Play(); }
     }
 
     void UpdateBossSoundtrack()
     {
-        if (!bossSoundtrack || moonScene || winterIntro || hordeIntro || protocolIntro || abyssIntro || ashenIntro || match == null || !bossSoundtrack.isPlaying) return;
-        float target=match.LastProtocol?ProtocolBattleMusicVolume:WinterBattleMusicVolume;
-        float rate = (1 - target) / WinterMusicFadeSeconds;
+        if (!bossSoundtrack || moonScene || winterIntro || hordeIntro || protocolIntro || abyssIntro || sealIntro || ashenIntro || match == null || !bossSoundtrack.isPlaying) return;
+        float baseTarget=match.LastProtocol?ProtocolBattleMusicVolume:WinterBattleMusicVolume;
+        float target=baseTarget*options.musicVolume;
+        float rate = (1 - baseTarget) / WinterMusicFadeSeconds;
         bossSoundtrack.volume = Mathf.MoveTowards(bossSoundtrack.volume, target,
             Time.unscaledDeltaTime * rate);
         if (match.WinterPhaseTwo || match.HordeSecondStage || match.AshenCastleLocked)
@@ -116,8 +117,8 @@ public sealed partial class PcGame
     {
         if (!winterWindAudio) return;
         if (!winterWindAudio.isPlaying) winterWindAudio.Play();
-        float target = winterIntro ? .43f + .45f * surge :
-            match.WinterPhaseTwo ? .32f + .45f * surge : .18f + .35f * surge;
+        float target = (winterIntro ? .43f + .45f * surge :
+            match.WinterPhaseTwo ? .32f + .45f * surge : .18f + .35f * surge) * options.musicVolume;
         winterWindAudio.volume = Mathf.MoveTowards(winterWindAudio.volume, target, Time.unscaledDeltaTime * .85f);
     }
 

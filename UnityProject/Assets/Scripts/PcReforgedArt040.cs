@@ -131,7 +131,10 @@ public sealed partial class PcGame {
             if(EnsureHdSheet040(key)){
                 var info=reforgedFx[key].info;
                 bool wisp=view.raw=="h051"||view.raw=="h06B";
-                if(wisp)foreach(var r in view.GetComponentsInChildren<Renderer>())if(r.enabled)r.enabled=false;
+                if(wisp&&!view.HdWispHidden){
+                    foreach(var r in view.GetComponentsInChildren<Renderer>())if(r.enabled)r.enabled=false;
+                    view.HdWispHidden=true;
+                }
                 float size=wisp?.78f:.9f;
                 float scale=Mathf.Clamp(view.ClassicHeight*30f*size/(2f*info.HalfSize),.12f,3f);
                 point+=Vector3.up*view.ClassicHeight*(wisp?.48f:.16f);

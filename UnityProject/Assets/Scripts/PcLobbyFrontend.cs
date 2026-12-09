@@ -19,17 +19,19 @@ public sealed partial class PcGame {
     bool NetworkRaceAvailable(int index)=>index>=0&&index<networkRaceNames.Length&&(networkServerRaces??networkRaceNames.Take(15).ToArray()).Contains(networkRaceNames[index]);
     int NetworkRaceCount=>(networkServerRaces??networkRaceNames.Take(15).ToArray()).Length;
     string profileName="",profilePassword="",rememberedAccountName="";JObject networkProfile;
+    bool directoryRefreshing;float directoryRefreshDeadline,directoryRefreshedUntil;
     readonly string[] networkRaceNames={"Human Alliance","Orcish Horde","Naga Faction","Nature Force","Chaos Legions","Northern Realms","Mech Coalition","Undead Forces","Corrupted Conglomerate","Elementals' Universe","Night Elfs","Elven Union","Ultimate Builder","Nerubian Swarm","Pandaren Order","Centaur Khanates","Pepe Brotherhood","Black Hand"};
     static readonly string[] networkRaceLabels=FactionDisplay.Races;
     void PollLobby() {
         if(profilePending&&profileDeadline>0&&Time.realtimeSinceStartup>profileDeadline){profilePending=false;directoryStatus="Сервис профилей не ответил. Повторите вход";}TickRecovery();UpdateSocial();if(network==null)return;
-        if(directoryLoading&&Time.realtimeSinceStartup>=directoryDeadline){network.Dispose();network=null;directoryLoading=false;directoryReady=false;directoryStatus="Сервер не ответил вовремя";return;}
+        if(directoryRefreshing&&Time.realtimeSinceStartup>=directoryRefreshDeadline){directoryRefreshing=false;directoryStatus="Список игр не обновился вовремя";}
+        if(directoryLoading&&Time.realtimeSinceStartup>=directoryDeadline){network.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;directoryStatus="Сервер не ответил вовремя";return;}
         var current=network;while(network==current&&current.TryRead(out JObject packet)) {
             switch((string)packet["type"]) {
                 case "_status":
                     string status=(string)packet["message"]??"";
                     if(status!="Подключено к серверу"){directoryStatus=status;directoryLoading=false;}break;
-                case "_disconnected":if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{directoryLoading=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
+                case "_disconnected":if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{network?.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
                 case "production_sync":
                     int count=(int?)packet["count"]??0;
                     if(onlineMatch)Notice(count>=2?"Следующий выпуск соберёт отряд из "+count+" зданий":"Нужно хотя бы два действующих здания выпуска");
@@ -40,8 +42,11 @@ public sealed partial class PcGame {
                     expertDuoSupported=HumanMatch.Strings(packet["expert_duo"]);
                     socialSupported=(int?)packet["social_supported"]==1;directoryRooms=packet["rooms"] as JArray??new JArray();directoryReady=true;directoryLoading=false;directoryCanCreate=(bool?)packet["can_create"]??false;
                     networkServerRaces=packet["races"] is JArray roster?roster.Select(row=>(string)row).Where(name=>!string.IsNullOrEmpty(name)).ToArray():null;
+                    bool wasRefreshing=directoryRefreshing;
+                    directoryRefreshing=false;
+                    if(wasRefreshing)directoryRefreshedUntil=Time.realtimeSinceStartup+1.6f;
                     TryAccountAuthentication();
-                    directoryStatus=profilePending?"Проверяем сохранённый вход…":"Подключено · открытых игр: "+directoryRooms.Count;break;
+                    directoryStatus=profilePending?"Проверяем сохранённый вход…":(wasRefreshing?"Список обновлён ("+DateTime.Now.ToString("HH:mm:ss")+")":"Подключено")+" · открытых игр: "+directoryRooms.Count;break;
                 case "joined":
                     ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";
                     networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";
@@ -131,16 +136,21 @@ public sealed partial class PcGame {
     }
     void StopDirectory() {
         CloseVersus();showNetworkRacePicker=false;networkLoadError="";failedNetworkLoad=null;networkSight.Clear();networkUnitCards.Clear();networkBuildingCards.Clear();RestoreOfflineNetworkSetup();
-        ResetRecovery();ResetSocial();var previous=network;network=null;connectedEndpoint="";directoryLoading=false;directoryReady=false;directoryCanCreate=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;showNetworkProfile=false;showStickerPicker=false;profilePassword="";directoryRooms=new JArray();roomMessages=new JArray();
+        ResetRecovery();ResetSocial();var previous=network;network=null;connectedEndpoint="";directoryLoading=false;directoryRefreshing=false;directoryRefreshedUntil=0;directoryReady=false;directoryCanCreate=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;showNetworkProfile=false;showStickerPicker=false;profilePassword="";directoryRooms=new JArray();roomMessages=new JArray();
         ResetBattleSocial();DisposeVoice();if(previous!=null)_=previous.LeaveAsync();
         expertDuoSupported=Array.Empty<string>();
         duoOwnerRaces=null;duoCatalogs=null;duoBoss=null;duoTransition=null;
     }
     void BeginDirectory() {
-        if(directoryLoading)return;
-        if(network!=null&&network.Connected&&connectedEndpoint==directoryEndpoint.Trim()){SendNetwork(PcNetworkClient.Handshake("browse","",networkName,networkRaceNames[networkRace]));return;}
+        if(directoryLoading||directoryRefreshing)return;
+        if(network!=null&&network.Connected&&connectedEndpoint==directoryEndpoint.Trim()){
+            directoryRefreshing=true;directoryRefreshDeadline=Time.realtimeSinceStartup+6f;directoryRefreshedUntil=0;
+            directoryStatus="Обновляем список игр…";
+            SendNetwork(PcNetworkClient.Handshake("browse","",networkName,networkRaceNames[networkRace]));
+            return;
+        }
         if(!Uri.TryCreate(directoryEndpoint.Trim(),UriKind.Absolute,out var uri)){directoryStatus="Введите адрес сервера wss:// или локальный ws://";return;}
-        networkProfile=null;ResetSocial();AccountHub.guestAttempted=false;network?.Dispose();network=new PcNetworkClient();connectedEndpoint=directoryEndpoint.Trim();directoryLoading=true;directoryDeadline=Time.realtimeSinceStartup+15;directoryReady=false;directoryStatus="Подключение к серверу…";directoryRooms=new JArray();
+        networkProfile=null;ResetSocial();AccountHub.guestAttempted=false;network?.Dispose();network=new PcNetworkClient();connectedEndpoint=directoryEndpoint.Trim();directoryLoading=true;directoryRefreshing=false;directoryRefreshedUntil=0;directoryDeadline=Time.realtimeSinceStartup+15;directoryReady=false;directoryStatus="Подключение к серверу…";directoryRooms=new JArray();
         _=network.ConnectAsync(uri);
     }
     void OpenNetwork(){
@@ -248,9 +258,15 @@ public sealed partial class PcGame {
         LobbyPanel(new Rect(876,130,362,528));
         Text(64,144,320,34,"Открытые игры",heading);
         if(directoryReady)DrawLobbyPill(new Rect(298,149,54,24),directoryRooms.Count.ToString(),new Color(.05f,.085f,.068f,.95f),AtlasEdge,AtlasGold,13);
-        GUI.enabled=!directoryLoading;
-        if(LobbyButton("network.refresh",new Rect(682,143,154,36),directoryReady?"Обновить":"Подключить"))BeginDirectory();
+        bool busyRefresh=directoryLoading||directoryRefreshing;
+        bool justRefreshed=!busyRefresh&&directoryReady&&Time.realtimeSinceStartup<directoryRefreshedUntil;
+        string refreshDots=new string('.',1+((int)(Time.realtimeSinceStartup*3f)%3));
+        string refreshLabel=directoryLoading?"Подкл"+refreshDots:directoryRefreshing?"Обновл"+refreshDots:justRefreshed?"Обновлено ✓":directoryReady?"Обновить":"Подключить";
+        var refreshRect=new Rect(682,143,154,36);
+        GUI.enabled=!busyRefresh;
+        if(LobbyButton("network.refresh",refreshRect,refreshLabel))BeginDirectory();
         GUI.enabled=true;
+        if(justRefreshed)Border(refreshRect,new Color(.34f,.88f,.48f,.85f),1);
         Accent(64,189,772);
         var colStyle=new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,normal={textColor=AtlasMuted}};
         Text(74,196,420,22,"КОМНАТА И СТАТУС",colStyle);
@@ -311,7 +327,7 @@ public sealed partial class PcGame {
         Border(sceneRect,AtlasEdge,1);
         if(LobbyButton("network.endpoint",new Rect(896,508,322,38),networkEndpointOpen?"Скрыть адрес сервера":"Адрес сервера"))networkEndpointOpen=!networkEndpointOpen;
         if(networkEndpointOpen){
-            directoryEndpoint=GUI.TextField(new Rect(896,554,322,42),directoryEndpoint,256,menuInput);
+            directoryEndpoint=AccountText("network.endpoint.input",new Rect(896,554,322,42),directoryEndpoint,256,false,"wss://...");
         }
     }
     void DrawRoom() {
@@ -373,7 +389,7 @@ public sealed partial class PcGame {
             chatY+=height+8;
         }
         GUI.EndScrollView();
-        networkChat=GUI.TextField(new Rect(648,464,404,40),networkChat,180,menuInput);
+        networkChat=AccountText("network.chat.input",new Rect(648,464,404,40),networkChat,180,false,"Сообщение в комнату");
         if(LobbyButton("network.chat",new Rect(1062,464,156,40),"Отправить")){string body=networkChat.Trim();if(body.Length>0){SendNetwork(new JObject { ["type"]="chat",["text"]=body });networkChat="";}}
 
         bool ready=networkSlot<players.Count&&(bool?)players[networkSlot]?["ready"]==true;

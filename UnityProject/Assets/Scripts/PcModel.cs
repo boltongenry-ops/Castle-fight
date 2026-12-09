@@ -5,6 +5,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
     internal bool DemonicTwinSkin {get;set;}
+    internal bool HdWispHidden;
     internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
@@ -72,6 +73,11 @@ public sealed class PcModel : MonoBehaviour {
     }
     Material soulHalo;
     static readonly Dictionary<Material,Material> fixedReforgedSurfaces=new Dictionary<Material,Material>();
+    public static void ClearFixedReforgedSurfaces(){
+        foreach(var mat in fixedReforgedSurfaces.Values)
+            if(mat){if(Application.isPlaying)Destroy(mat);else DestroyImmediate(mat);}
+        fixedReforgedSurfaces.Clear();
+    }
     static Material FixReforgedMaterial(Material src){
         if(!src||!src.mainTexture||!src.HasProperty("_DstBlend"))return src;
         if(fixedReforgedSurfaces.TryGetValue(src,out var cached)&&cached)return cached;
@@ -130,6 +136,7 @@ public sealed class PcModel : MonoBehaviour {
         soulHalo=new Material(materials[3]);
         soulHalo.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.One);
         soulHalo.SetInt("_ZWrite",0);
+        soulHalo.renderQueue=3000;
         materials[3]=soulHalo;
         skin.sharedMaterials=materials;
     }
@@ -235,13 +242,55 @@ public sealed class PcModel : MonoBehaviour {
         if(!reforged&&ClassicWispBody040.IsWisp(raw)&&TryGetComponent<ClassicWispBody040>(out var wisp))
             wisp.SetClip(clip.name,!terminal&&!once);
     }
-    static string[] Tokens(string value)=>(value??"").ToLowerInvariant().Split(new[]{' ', '-',','},StringSplitOptions.RemoveEmptyEntries);
+    static readonly char[] TokenSeparators={' ','-',','};
+    static string[] Tokens(string value)=>(value??"").ToLowerInvariant().Split(TokenSeparators,StringSplitOptions.RemoveEmptyEntries);
+    Dictionary<string,AnimationClip> chosenClips;
+    (AnimationClip clip,string[] parts)[] tokenizedClips;
+    string[] cachedProperties;
+    void EnsureTokenizedClips(){
+        if(tokenizedClips!=null)return;
+        cachedProperties=Tokens(animationProperties);
+        if(clips==null||clips.Length==0){tokenizedClips=Array.Empty<(AnimationClip,string[])>();return;}
+        bool filterPriest=raw is "h074" or "h03C" or "h03B";
+        var list=new List<(AnimationClip,string[])>(clips.Length);
+        for(int i=0;i<clips.Length;i++){
+            var c=clips[i];
+            if(!c)continue;
+            if(filterPriest&&(c.name=="Spell Prayer"||c.name=="Spell Raise"))continue;
+            list.Add((c,Tokens(c.name)));
+        }
+        tokenizedClips=list.ToArray();
+    }
     AnimationClip Choose(string requested) {
-        var required=Tokens(requested);var properties=Tokens(animationProperties);
-        var candidates=raw is "h074" or "h03C" or "h03B"?clips.Where(c=>c.name!="Spell Prayer"&&c.name!="Spell Raise"):clips;
-        return candidates.Select(c=>new {clip=c,parts=Tokens(c.name)}).Where(v=>required.All(v.parts.Contains))
-            .OrderByDescending(v=>properties.Count(v.parts.Contains)*100-v.parts.Count(p=>!int.TryParse(p,out _)&&!required.Contains(p)&&!properties.Contains(p))*10).Select(v=>v.clip).FirstOrDefault()
-            ??candidates.FirstOrDefault(c=>c.name.StartsWith(requested.Split(' ')[0],StringComparison.OrdinalIgnoreCase));
+        string key=requested??"";
+        chosenClips??=new Dictionary<string,AnimationClip>(StringComparer.Ordinal);
+        if(chosenClips.TryGetValue(key,out var cached))return cached;
+        EnsureTokenizedClips();
+        var required=Tokens(key);
+        AnimationClip best=null;int bestScore=int.MinValue;
+        for(int i=0;i<tokenizedClips.Length;i++){
+            var entry=tokenizedClips[i];var parts=entry.parts;
+            bool ok=true;
+            for(int r=0;r<required.Length;r++){if(Array.IndexOf(parts,required[r])<0){ok=false;break;}}
+            if(!ok)continue;
+            int propMatches=0;
+            for(int p=0;p<cachedProperties.Length;p++)if(Array.IndexOf(parts,cachedProperties[p])>=0)propMatches++;
+            int extra=0;
+            for(int j=0;j<parts.Length;j++){
+                var part=parts[j];
+                if(!int.TryParse(part,out _)&&Array.IndexOf(required,part)<0&&Array.IndexOf(cachedProperties,part)<0)extra++;
+            }
+            int score=propMatches*100-extra*10;
+            if(best==null||score>bestScore){best=entry.clip;bestScore=score;}
+        }
+        if(best==null){
+            int space=key.IndexOf(' ');
+            string prefix=space>=0?key.Substring(0,space):key;
+            for(int i=0;i<tokenizedClips.Length;i++)
+                if(tokenizedClips[i].clip.name.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){best=tokenizedClips[i].clip;break;}
+        }
+        chosenClips[key]=best;
+        return best;
     }
     public void SamplePose(){if(player)player.Sample();}
     public AnimationClip StandClip()=>Choose("Stand");
@@ -259,12 +308,14 @@ public sealed class PcModel : MonoBehaviour {
     public Bounds BodyBounds() {
         bool found=false;var result=new Bounds(transform.position,Vector3.zero);
         foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())if(skin.enabled) {
-            var baked=new Mesh();skin.BakeMesh(baked,godotHeight>0);var vertices=baked.vertices;var mats=skin.sharedMaterials;
-            for(int s=0;s<baked.subMeshCount;s++) {
-                if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&s<mats.Length&&mats[s].GetInt("_DstBlend")!=0)continue;if(godotHeight>0&&appearance&&!appearance.SurfaceVisible(s))continue;
-                foreach(int index in baked.GetTriangles(s)){var point=BoundsVertex(skin,vertices[index]);if(!found){result=new Bounds(point,Vector3.zero);found=true;}else result.Encapsulate(point);}
-            }
-            Destroy(baked);
+            var baked=new Mesh();
+            try {
+                skin.BakeMesh(baked,godotHeight>0);var vertices=baked.vertices;var mats=skin.sharedMaterials;
+                for(int s=0;s<baked.subMeshCount;s++) {
+                    if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&s<mats.Length&&mats[s]!=null&&mats[s].HasProperty("_DstBlend")&&mats[s].GetInt("_DstBlend")!=0)continue;if(godotHeight>0&&appearance&&!appearance.SurfaceVisible(s))continue;
+                    foreach(int index in baked.GetTriangles(s)){var point=BoundsVertex(skin,vertices[index]);if(!found){result=new Bounds(point,Vector3.zero);found=true;}else result.Encapsulate(point);}
+                }
+            } finally {if(Application.isPlaying)Destroy(baked);else DestroyImmediate(baked);}
         }
         if(found)return result;
         foreach(var renderer in GetComponentsInChildren<Renderer>())if(renderer.enabled){

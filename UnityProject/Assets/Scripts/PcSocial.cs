@@ -8,7 +8,10 @@ namespace CastleFight {
 public sealed partial class PcGame {
     string networkSessionToken="",networkSessionEndpoint="";float profileDeadline;bool socialTouchMoved;Vector2 socialTouchOrigin;int socialTab;bool socialSupported,socialPending;float socialDue,socialDeadline,socialNext;
     string socialSearch="",socialPeer="",socialDraft="",socialNickname="",socialViewed="",socialConfirm="",socialStickerPeer="";
-    JObject socialQueued;string socialRequest="";JObject socialState=new JObject(),socialPlayer;JArray socialFound=new JArray(),socialMessages=new JArray(),socialMatches=new JArray();
+    readonly Queue<JObject> socialQueue=new Queue<JObject>();
+    JObject socialQueued=>socialQueue.Count>0?socialQueue.Peek():null;
+    readonly List<JObject> sortedSocialFriends=new List<JObject>();
+    string socialRequest="";JObject socialState=new JObject(),socialPlayer;JArray socialFound=new JArray(),socialMessages=new JArray(),socialMatches=new JArray();
     Vector2 socialScroll,messageScroll,matchScroll;bool socialMore;long socialRead;Texture2D rankSheet,castleLogo;
     static readonly int[] RankThresholds={0,3,10,25,50,100};
     static readonly string[] RankNames={"Ополченец","Защитник","Страж","Воевода","Хранитель цитадели","Владыка замков"};
@@ -43,7 +46,9 @@ public sealed partial class PcGame {
     AudioSource notificationSource;
     AudioClip notificationChime;
     readonly AudioClip[] socialChimes=new AudioClip[4];
-    GUIStyle notificationName,notificationPreview,notificationKind;
+    GUIStyle notificationName,notificationPreview,notificationKind,notificationKindOnline;
+    GUIStyle socialFriendOnlineStyle,socialFriendOfflineStyle,dmAuthorStyle,dmStampStyle,chatBodyStyle;
+    GUIStyle socialMatchWinStyle,socialMatchLossStyle,socialMatchDateStyle,socialMatchRaceStyle,socialMatchRoundStyle;
 
     void ResetSocialNotifications(){
         socialNotifications.Clear();
@@ -180,8 +185,10 @@ public sealed partial class PcGame {
     bool SocialNotificationVisible=>activeNotification!=null&&HasNetworkProfile&&!showNetworkProfile&&
         !Avatars.open&&!showUpdatePanel&&!showVoicePanel&&!showNetworkRacePicker&&!showStickerPicker&&
         !versusActive&&!winterIntro&&!hordeIntro&&!protocolIntro&&!protocolMarchIntro&&!choirIntro&&!abyssIntro&&
+        !yurneroScene&&!moonScene&&!sealIntro&&!ashenIntro&&!winterFinale&&storeReveal==null&&
         quackScene==QuackScene.None&&!mythicGuestPrompt;
-    Rect SocialNotificationRect=>new Rect(895,
+    Rect SocialNotificationRect=>new Rect(
+        AccountOverlayOpen?Mathf.Max(16f,AccountOverlayRect.x-370f):895f,
         (page==Page.Match||page==Page.Teams||page==Page.Pause)?(scoreExpanded?153:69):page==Page.Spectator?87:58,
         358,notificationDecision?162:111);
     bool SocialNotificationAt(Vector2 position)=>SocialNotificationVisible&&SocialNotificationRect.Contains(position);
@@ -244,7 +251,7 @@ public sealed partial class PcGame {
         }
         notificationChime=socialChimes[idx];
         float gain=kind==SocialChimeKind.Invite?.68f:kind==SocialChimeKind.FriendOnline?.52f:.60f;
-        notificationSource.PlayOneShot(socialChimes[idx],options.volume*gain);
+        notificationSource.PlayOneShot(socialChimes[idx],gain);
     }
 
     void DrawSocialNotification(){
@@ -255,6 +262,7 @@ public sealed partial class PcGame {
             notificationPreview=new GUIStyle(label){alignment=TextAnchor.UpperLeft,padding=new RectOffset(),
                 fontSize=16,wordWrap=true,richText=false,clipping=TextClipping.Clip,normal={textColor=AtlasIvory}};
             notificationKind=new GUIStyle(atlasProfileName){fontSize=13,normal={textColor=AtlasGold}};
+            notificationKindOnline=new GUIStyle(notificationKind){normal={textColor=new Color(.42f,.92f,.56f)}};
         }
         var item=activeNotification;
         var box=SocialNotificationRect;
@@ -268,7 +276,7 @@ public sealed partial class PcGame {
         Border(avatarBox,accent,1);
         if(item.FriendOnline)Fill(new Rect(avatarBox.xMax-10,avatarBox.yMax-10,8,8),new Color(.28f,.92f,.45f));
         float left=box.x+77,width=box.width-98;
-        var kindStyle=item.FriendOnline?new GUIStyle(notificationKind){normal={textColor=new Color(.42f,.92f,.56f)}}:notificationKind;
+        var kindStyle=item.FriendOnline?notificationKindOnline:notificationKind;
         Text(left,box.y+9,width-32,19,item.FriendOnline?"Друг в сети":item.FriendRequest?"Заявка в друзья":item.Invitation?"Приглашение в матч":"Личное сообщение",kindStyle);
         string name=(string)item.Sender["name"]??"Игрок";
         Text(left,box.y+27,width-30,25,FitAtlasLabel(name,width-30,notificationName),notificationName);
@@ -378,12 +386,12 @@ public sealed partial class PcGame {
         return true;
     }
 
-    void ResetSocial(){recentConversations.Clear();initialHistoryPeer=historyRequestPeer=initialHistoryError="";socialQueued=null;socialPending=false;socialSupported=false;socialTab=0;socialPeer=socialViewed=socialDraft=socialStickerPeer=socialConfirm="";socialState=new JObject();socialFound=new JArray();socialMessages=new JArray();socialMatches=new JArray();socialPlayer=null;socialRead=0;ResetSocialNotifications();ResetAccountAvatarRequests();}
+    void ResetSocial(){recentConversations.Clear();initialHistoryPeer=historyRequestPeer=initialHistoryError="";socialQueue.Clear();sortedSocialFriends.Clear();socialPending=false;socialSupported=false;socialTab=0;socialPeer=socialViewed=socialDraft=socialStickerPeer=socialConfirm="";socialState=new JObject();socialFound=new JArray();socialMessages=new JArray();socialMatches=new JArray();socialPlayer=null;socialRead=0;ResetSocialNotifications();ResetAccountAvatarRequests();}
     float SocialPollInterval=>AccountOverlayOpen||page==Page.Network?3:5;
     void SocialRequest(string action,JObject fields=null){
         if(!HasNetworkProfile){showNetworkProfile=true;directoryStatus="Войдите в аккаунт, чтобы пользоваться друзьями и сообщениями";return;}
         if(!socialSupported){directoryStatus="Социальные функции недоступны на этом сервере";return;}
-        var packet=fields??new JObject();packet["type"]="profile_social";packet["action"]=action;if(socialPending||profilePending||Time.realtimeSinceStartup<socialNext){socialQueued=packet;return;}socialRequest=action;
+        var packet=fields??new JObject();packet["type"]="profile_social";packet["action"]=action;if(socialPending||profilePending||Time.realtimeSinceStartup<socialNext){if(socialQueue.Count<16)socialQueue.Enqueue(packet);return;}socialRequest=action;
         historyRequestPeer=action=="history"?(string)packet["peer"]??"":"";
         socialPending=true;socialDeadline=Time.realtimeSinceStartup+15;socialNext=Time.realtimeSinceStartup+.65f;SendNetwork(packet);
     }
@@ -395,7 +403,7 @@ public sealed partial class PcGame {
             }
             directoryStatus="Сервис профилей не ответил. Повторите запрос";
         }
-        if(socialQueued!=null&&!socialPending&&!profilePending&&Time.realtimeSinceStartup>=socialNext){var next=socialQueued;socialQueued=null;SocialRequest((string)next["action"],next);return;}
+        if(socialQueue.Count>0&&!socialPending&&!profilePending&&Time.realtimeSinceStartup>=socialNext){var next=socialQueue.Dequeue();SocialRequest((string)next["action"],next);return;}
         if(RequestInitialHistory())return;
         if(!directoryReady||!HasNetworkProfile||!socialSupported||socialPending||profilePending||Time.realtimeSinceStartup<socialDue||Time.realtimeSinceStartup<socialNext)return;
         if(RequestAccountAvatar()||showNetworkProfile||showStickerPicker)return;
@@ -435,6 +443,11 @@ public sealed partial class PcGame {
         }
         if(packet["friends"] is JArray){
             socialState=(JObject)packet.DeepClone();
+            sortedSocialFriends.Clear();
+            if(socialState["friends"] is JArray stateFriends)
+                sortedSocialFriends.AddRange(stateFriends.OfType<JObject>()
+                    .OrderByDescending(f=>(bool?)f["online"]==true)
+                    .ThenBy(f=>(string)f["name"]));
             ObserveFriendPresence(packet["friends"] as JArray);
             ObserveFriendRequests(packet["requests"] as JArray);
             ObserveSocialNotifications(packet["conversations"] as JArray);
@@ -518,20 +531,26 @@ public sealed partial class PcGame {
         Fill(new Rect(card.x+1,card.y+10,3,card.height-20),online?new Color(.34f,.88f,.48f):AtlasEdge);
         RankImage(new Rect(12,y+6,74,74),(int?)player["wins"]??0);
         if(LobbyButton("social.player."+suffix,new Rect(96,y+6,510,40),(string)player["name"]??"Игрок"))OpenPlayer(id);
-        Text(104,y+50,590,28,detail??(RankNames[RankIndex((int?)player["wins"]??0)]+" · "+PeerStatus(player)),new GUIStyle(small){normal={textColor=online?AtlasIvory:AtlasMuted}});
+        if(socialFriendOnlineStyle==null){
+            socialFriendOnlineStyle=new GUIStyle(small){normal={textColor=AtlasIvory}};
+            socialFriendOfflineStyle=new GUIStyle(small){normal={textColor=AtlasMuted}};
+        }
+        var rowDetailStyle=online?socialFriendOnlineStyle:socialFriendOfflineStyle;
+        rowDetailStyle.font=small.font;
+        Text(104,y+50,590,28,detail??(RankNames[RankIndex((int?)player["wins"]??0)]+" · "+PeerStatus(player)),rowDetailStyle);
         GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;
         if(!string.IsNullOrEmpty(action)&&LobbyButton("social.action."+suffix,new Rect(905,y+19,237,48),caption,true)){if(action=="message")OpenConversation(id);else SocialRequest(action,new JObject{["peer"]=id});}
         GUI.enabled=true;
     }
     void DrawFriends(){
-        socialSearch=GUI.TextField(new Rect(42,145,902,48),socialSearch,24,menuInput);GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;if(LobbyButton("social.search",new Rect(958,145,280,48),"Найти игрока"))SocialRequest("search",new JObject{["query"]=socialSearch});GUI.enabled=true;
+        socialSearch=AccountText("social.search.input",new Rect(42,145,902,48),socialSearch,24,false,"Поиск по нику");GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;if(LobbyButton("social.search",new Rect(958,145,280,48),"Найти игрока"))SocialRequest("search",new JObject{["query"]=socialSearch});GUI.enabled=true;
         Text(46,200,1150,28,"Поиск по нику: от 3 символов. Нажмите имя, чтобы открыть профиль.",small);
         var friends=socialState["friends"] as JArray??new JArray();var requests=socialState["requests"] as JArray??new JArray();int rows=friends.Count+requests.Count+socialFound.Count;
         socialScroll=GUI.BeginScrollView(new Rect(42,236,1196,436),socialScroll,new Rect(0,0,1160,Mathf.Max(420,rows*96+144)));
         float y=0;
         if(socialFound.Count>0){Text(8,y,1000,30,"РЕЗУЛЬТАТЫ ПОИСКА",small);y+=36;int i=0;foreach(JObject p in socialFound){bool isFriend=friends.Any(f=>(string)f["id"]==(string)p["id"]);bool outgoing=requests.Any(r=>(bool?)r["incoming"]!=true&&(string)r["player"]?["id"]==(string)p["id"]);DrawFriendRow(p,y,"found."+i++,isFriend?"message":outgoing?"cancel":"request",isFriend?"Написать":outgoing?"Отменить заявку":"Добавить");y+=94;}}
         if(requests.Count>0){Text(8,y,1000,30,"ЗАЯВКИ",small);y+=36;int i=0;foreach(JObject row in requests){bool incoming=(bool?)row["incoming"]==true;DrawFriendRow(row["player"] as JObject,y,"request."+i,incoming?"accept":"cancel",incoming?"Принять":"Отменить");if(incoming&&LobbyButton("social.decline."+i,new Rect(720,y+18,170,48),"Отклонить"))SocialRequest("decline",new JObject{["peer"]=row["player"]["id"]});y+=94;i++;}}
-        Text(8,y,1000,30,"ДРУЗЬЯ · "+friends.Count,small);y+=36;int index=0;foreach(JObject player in friends.OrderByDescending(f=>(bool?)f["online"]==true).ThenBy(f=>(string)f["name"])) {DrawFriendRow(player,y,"friend."+index++,"message","Написать");y+=94;}
+        Text(8,y,1000,30,"ДРУЗЬЯ · "+friends.Count,small);y+=36;int index=0;foreach(JObject player in sortedSocialFriends) {DrawFriendRow(player,y,"friend."+index++,"message","Написать");y+=94;}
         if(rows==0)Text(8,y+12,1050,90,"Найдите друга по нику и отправьте заявку. После принятия появится личная переписка.",label);GUI.EndScrollView();
     }
     void DrawDirectMessages(){
@@ -550,8 +569,13 @@ public sealed partial class PcGame {
         foreach(JObject message in socialMessages){
             bool own=(string)message["from"]==(string)networkProfile["id"];string kind=(string)message["kind"]??"text";float height=MessageHeight(message),width=MessageWidth(message),x=own?1118-width:12;
             ChatBubble(new Rect(x,top,width,height),own);string stamp=DateTimeOffset.FromUnixTimeMilliseconds((long?)message["at"]??0).LocalDateTime.ToString("dd.MM HH:mm");
-            Text(x+18,top+11,width-36,25,own?"Вы":name,new GUIStyle(small){fontSize=13,fontStyle=FontStyle.Bold,wordWrap=false});
-            Text(x+18,top+11,width-36,25,stamp,new GUIStyle(small){fontSize=13,wordWrap=false,alignment=TextAnchor.MiddleRight});
+            if(dmAuthorStyle==null){
+                dmAuthorStyle=new GUIStyle(small){fontSize=13,fontStyle=FontStyle.Bold,wordWrap=false};
+                dmStampStyle=new GUIStyle(small){fontSize=13,wordWrap=false,alignment=TextAnchor.MiddleRight};
+            }
+            dmAuthorStyle.font=dmStampStyle.font=small.font;
+            Text(x+18,top+11,width-36,25,own?"Вы":name,dmAuthorStyle);
+            Text(x+18,top+11,width-36,25,stamp,dmStampStyle);
             if(kind=="sticker"){LoadStickerCatalog();var sticker=stickerPacks.SelectMany(p=>p.items).FirstOrDefault(it=>it.id==(string)message["sticker"]);if(sticker!=null)StickerImage(new Rect(x+(width-196)*.5f,top+44,196,196),sticker);}
             else if(kind=="invite"){
                 bool declined=!own&&InvitationDeclined(message);
@@ -565,7 +589,7 @@ public sealed partial class PcGame {
             else Text(x+18,top+43,width-36,height-57,(string)message["text"]??"",ChatBodyStyle);
             top+=height+16;
         }if(socialMessages.Count==0)Text(20,40,1000,70,ConversationEmptyText("Начните разговор. Личные сообщения видны только вам и этому другу."),label);GUI.EndScrollView();
-        socialDraft=GUI.TextField(new Rect(42,595,796,54),socialDraft,500,menuInput);GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;
+        socialDraft=AccountText("dm.draft.input",new Rect(42,595,796,54),socialDraft,500,false,"Сообщение");GUI.enabled=!socialPending&&Time.realtimeSinceStartup>=socialNext;
         if(LobbyButton("dm.stickers",new Rect(850,595,172,54),"Стикеры")){socialStickerPeer=socialPeer;showStickerPicker=true;}
         if(LobbyButton("dm.send",new Rect(1034,595,204,54),"Отправить",true)&&!string.IsNullOrWhiteSpace(socialDraft))SendDirect("text",socialDraft);GUI.enabled=true;
         Text(46,655,1140,25,"До 500 символов · переписка сохраняется на сервере · стикеры из Godot",small);
@@ -580,10 +604,21 @@ public sealed partial class PcGame {
         }GUI.Label(rect,GUIContent.none,style);
     }
     string DirectPeerName=>(string)socialPlayer?["name"]??"Собеседник";
-    GUIStyle ChatBodyStyle=>new GUIStyle(label){fontSize=17,wordWrap=true,padding=new RectOffset(),clipping=TextClipping.Clip};
+    GUIStyle ChatBodyStyle{
+        get{
+            if(chatBodyStyle==null)chatBodyStyle=new GUIStyle(label){fontSize=17,wordWrap=true,padding=new RectOffset(),clipping=TextClipping.Clip};
+            chatBodyStyle.font=label.font;
+            return chatBodyStyle;
+        }
+    }
     float MessageWidth(JToken message){
         bool own=(string)message["from"]==(string)networkProfile?["id"];string kind=(string)message["kind"]??"text";
-        float metadata=new GUIStyle(small){fontSize=13}.CalcSize(new GUIContent((own?"Вы":DirectPeerName)+"   00.00 00:00")).x+48;
+        if(dmStampStyle==null){
+            dmAuthorStyle=new GUIStyle(small){fontSize=13,fontStyle=FontStyle.Bold,wordWrap=false};
+            dmStampStyle=new GUIStyle(small){fontSize=13,wordWrap=false,alignment=TextAnchor.MiddleRight};
+        }
+        dmStampStyle.font=small.font;
+        float metadata=dmStampStyle.CalcSize(new GUIContent((own?"Вы":DirectPeerName)+"   00.00 00:00")).x+48;
         float content=kind=="sticker"?244:kind=="invite"?440:ChatBodyStyle.CalcSize(new GUIContent((string)message["text"]??"")).x+36;
         return Mathf.Clamp(Mathf.Max(metadata,content),240,760);
     }
@@ -622,18 +657,27 @@ public sealed partial class PcGame {
             return;
         }
         float historyTop=own?444:385;
-        if(own){Text(45,374,200,32,"Ник в игре",label);socialNickname=GUI.TextField(new Rect(242,369,670,48),socialNickname,24,menuInput);GUI.enabled=!profilePending&&!socialPending&&Time.realtimeSinceStartup>=socialNext;if(LobbyButton("player.rename",new Rect(927,369,311,48),"Сохранить ник")){profilePending=true;socialNext=Time.realtimeSinceStartup+.65f;SendNetwork(new JObject{["type"]="profile_update",["nickname"]=socialNickname.Trim()});}GUI.enabled=true;}
+        if(own){Text(45,374,200,32,"Ник в игре",label);socialNickname=AccountText("player.nickname.input",new Rect(242,369,670,48),socialNickname,24,false,"Ник в игре");GUI.enabled=!profilePending&&!socialPending&&Time.realtimeSinceStartup>=socialNext;if(LobbyButton("player.rename",new Rect(927,369,311,48),"Сохранить ник")){CloseAccountKeyboard();profilePending=true;socialNext=Time.realtimeSinceStartup+.65f;SendNetwork(new JObject{["type"]="profile_update",["nickname"]=socialNickname.Trim()});}GUI.enabled=true;}
         Text(46,historyTop,1150,30,"ИСТОРИЯ СЕТЕВЫХ МАТЧЕЙ · последние 100 раундов",small);matchScroll=GUI.BeginScrollView(new Rect(42,historyTop+38,1196,660-historyTop-38),matchScroll,new Rect(0,0,1160,Mathf.Max(180,socialMatches.Count*122)));
+        if(socialMatchWinStyle==null){
+            socialMatchWinStyle=new GUIStyle(label){fontSize=17,fontStyle=FontStyle.Bold,wordWrap=false,normal={textColor=new Color(.46f,.83f,.60f)}};
+            socialMatchLossStyle=new GUIStyle(socialMatchWinStyle){normal={textColor=new Color(.91f,.48f,.42f)}};
+            socialMatchDateStyle=new GUIStyle(small){fontSize=13};
+            socialMatchRaceStyle=new GUIStyle(small){fontSize=15,wordWrap=true};
+            socialMatchRoundStyle=new GUIStyle(small){fontSize=15};
+        }
+        socialMatchWinStyle.font=socialMatchLossStyle.font=label.font;
+        socialMatchDateStyle.font=socialMatchRaceStyle.font=socialMatchRoundStyle.font=small.font;
         int i=0;foreach(JObject row in socialMatches){
             float y=i++*122;bool won=(bool?)row["won"]==true;var resultColor=won?new Color(.46f,.83f,.60f):new Color(.91f,.48f,.42f);
             Fill(new Rect(0,y,1155,112),new Color(.035f,.065f,.078f,.97f));Fill(new Rect(0,y+7,3,98),resultColor);
-            Text(18,y+12,170,34,won?"ПОБЕДА":"ПОРАЖЕНИЕ",new GUIStyle(label){fontSize=17,fontStyle=FontStyle.Bold,wordWrap=false,normal={textColor=resultColor}});
-            Text(18,y+53,170,49,DateTimeOffset.FromUnixTimeMilliseconds((long?)row["at"]??0).LocalDateTime.ToString("dd.MM.yyyy\nHH:mm"),new GUIStyle(small){fontSize=13});
+            Text(18,y+12,170,34,won?"ПОБЕДА":"ПОРАЖЕНИЕ",won?socialMatchWinStyle:socialMatchLossStyle);
+            Text(18,y+53,170,49,DateTimeOffset.FromUnixTimeMilliseconds((long?)row["at"]??0).LocalDateTime.ToString("dd.MM.yyyy\nHH:mm"),socialMatchDateStyle);
             string opponent="Соперник: "+((string)row["opponent"]??"Гость");
             if(!string.IsNullOrEmpty((string)row["opponent_id"])){if(LobbyButton("match.player."+row["id"],new Rect(204,y+12,710,42),opponent))OpenPlayer((string)row["opponent_id"]);}
             else Text(210,y+14,700,36,opponent,label);
-            Text(210,y+65,704,38,RaceNetworkLabel((string)row["race"])+"  /  "+RaceNetworkLabel((string)row["opponent_race"]),new GUIStyle(small){fontSize=15,wordWrap=true});
-            Text(944,y+16,190,30,"Раунд "+((int?)row["round"]??1),new GUIStyle(small){fontSize=15});float seconds=(float?)row["duration"]??0;if(seconds>0)Text(944,y+63,190,32,TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss"),small);
+            Text(210,y+65,704,38,RaceNetworkLabel((string)row["race"])+"  /  "+RaceNetworkLabel((string)row["opponent_race"]),socialMatchRaceStyle);
+            Text(944,y+16,190,30,"Раунд "+((int?)row["round"]??1),socialMatchRoundStyle);float seconds=(float?)row["duration"]??0;if(seconds>0)Text(944,y+63,190,32,TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss"),small);
         }
         if(i==0)Text(12,20,1090,95,"Новых матчей пока нет. Подробная история записывается с обновления социальных функций. Прежние победы сохранены в ранге.",label);GUI.EndScrollView();
     }

@@ -122,7 +122,7 @@ internal static class BlackHandArt {
                 else if(role is 3 or 4)model.transform.localScale=Vector3.one*(role==3?1.16f:1.22f);
                 else if(role is 5 or 6)model.transform.localScale=Vector3.one*(role==5?.78f:.82f);
                 else if(role is 7 or 8){
-                    model.transform.localScale=Vector3.one*(role==7?.52f:.64f);
+                    model.transform.localScale=Vector3.one*(role==7?.43f:.53f);
                     skin.updateWhenOffscreen=true;
                 }
                 else if(role is 9 or 10)model.transform.localScale=Vector3.one*(role==9?.84f:.88f);

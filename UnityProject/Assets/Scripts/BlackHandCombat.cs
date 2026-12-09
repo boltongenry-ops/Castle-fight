@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CastleFight {
 public sealed partial class HumanMatch {
-    sealed class Shrapnel { public Vector2 center; public string ammo; public int team,ticks; public Unit cursedVictim; public float age,radius,damage,finale,firstTick; public bool legion; }
+    sealed class Shrapnel { public Vector2 center; public string ammo; public int team,ticks; public Unit cursedVictim,source; public float age,radius,damage,finale,firstTick; public bool legion; }
     readonly List<Shrapnel> shrapnel = new List<Shrapnel>();
     readonly Dictionary<int,int> handHydraHits = new Dictionary<int,int>();
     static readonly Color iron = new Color(.56f,.48f,.62f);
@@ -245,7 +245,7 @@ public sealed partial class HumanMatch {
     void LegionSiegeStrike(Unit unit,Vector2 point) {
         string id=Lines[unit.kind].unit;
         if(!IsHandStone(id)||(bool?)Abilities["BH"+id.Substring(2)]?["legion_siege"]!=true)return;
-        StartHandSiegeZone(unit.team,id,point,FindUnit(unit.attackTarget));
+        StartHandSiegeZone(unit.team,id,point,FindUnit(unit.attackTarget),unit);
     }
     bool BlackHandImpact(Shot shot) {
         if(shot.kind!=2)return false;
@@ -253,17 +253,17 @@ public sealed partial class HumanMatch {
         bool directHit=TargetAlive(shot.target)&&(TargetPosition(shot.target,shot.team)-shot.end).sqrMagnitude<=4;
         if(directHit)
             ResolveAttack(shot.sourceId,shot.team,shot.target,shot.damage,shot.weapon,0,false,true);
-        StartHandSiegeZone(shot.team,ammo,shot.end,directHit?FindUnit(shot.target):null);
+        StartHandSiegeZone(shot.team,ammo,shot.end,directHit?FindUnit(shot.target):null,FindUnit(shot.sourceId));
         return true;
     }
-    void StartHandSiegeZone(int team,string ammo,Vector2 point,Unit victim) {
+    void StartHandSiegeZone(int team,string ammo,Vector2 point,Unit victim,Unit source) {
         float radius=Aspects[team]==1?7:6;
         var struck=ammo=="bU14"&&victim!=null&&!SameSide(victim.team,team)&&!Invulnerable(victim)?victim:null;
         if(struck!=null && struck.hp>0)HandEffect(struck,team,"BHCr",3,-.2f);
         var rules=Abilities["BH"+ammo.Substring(2)];
         bool legion=(bool?)rules["legion_siege"]==true;
         shrapnel.Add(new Shrapnel{
-            team=team,ammo=ammo,center=point,radius=radius,cursedVictim=struck,
+            team=team,ammo=ammo,center=point,radius=radius,cursedVictim=struck,source=source,
             legion=legion,
             damage=F(rules,"fragment_damage",ammo=="bU13"?24:ammo=="bU11"?10:12),
             finale=F(rules,"fragment_finale",ammo=="bU13"?18:0),
@@ -284,7 +284,7 @@ public sealed partial class HumanMatch {
                 if(struck!=null && !SameSide(struck.team,zone.team) && struck.hp>0 && !Flying(struck) && !Invulnerable(struck) && !targets.Contains(struck))
                     targets.Add(struck);
                 foreach(var v in targets){
-                    DamageUnit(v,zone.damage+(zone.ticks==3?zone.finale:0),zone.team,fire?"magic":poison?"pierce":curse?"chaos":"siege",true);
+                    DamageUnit(v,zone.damage+(zone.ticks==3?zone.finale:0),zone.team,fire?"magic":poison?"pierce":curse?"chaos":"siege",true,killer:zone.source);
                     if(v.hp<=0)continue;
                     if(poison&&Organic(v))HandEffect(v,zone.team,"BHPs",3);
                     if(curse){

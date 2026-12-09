@@ -177,6 +177,7 @@ public sealed class ReforgedModelPack {
                 NativeAppearance.RemoveOptionalProfiles(optionalProfiles);optionalProfiles=Array.Empty<string>();
                 bundles.Clear();icons.Clear();ClearPrefabs();Revision++;
             }
+            PcModel.ClearFixedReforgedSurfaces();
         }
     }
 

@@ -154,6 +154,8 @@ internal static class AuthoredRaceBalance {
         net["name"]="Усиленный гарпун";
         net["duration"]=4.5;
         net["hero_duration"]=2.25;
+        net["root"]=true;
+        net["ground"]=true;
         net["stack_group"]="CT12";
         abilities[seniorNet]=net;
 
@@ -191,6 +193,7 @@ internal static class AuthoredRaceBalance {
             if(raw=="cU14"){
                 foreach(var ability in stats["abilities"].ToArray())
                     if((string)ability=="CT03")ability.Replace(new JValue(seniorHarpoon));
+                if((string)stats["ability"]=="CT03")stats["ability"]=seniorHarpoon;
             }
             if(raw=="cU15")stats["hp"]=850;
             if(raw is "cU06" or "cU16"){

@@ -488,7 +488,7 @@ public sealed partial class HumanMatch {
         Pulverize(owner,target.position,w);NatureOnHit(owner,target);
         using(var snapshot035_4=SimulationBuffers035.Take(owner.abilities))foreach(var id in snapshot035_4) {
             var cfg=Abilities[id];string kind=(string)cfg?["kind"];
-            if(kind=="cleave"&&w.type=="normal"){PulseAt(target.position,1,Color.white,"",.45f,id=="CT25"?"steppe:cleave":id is "A0BY" or "A0BZ"?"nature:claw":id is "A04D" or "A063"?"north:claw":id is "A067" or "A0AD"?"corrupted:"+id+":special":"cleave");using(var snapshot035_5=SimulationBuffers035.Take(Units))foreach(var v in snapshot035_5)if(v!=target&&v.hp>0&&!SameSide(v.team,owner.team)&&!Flying(v)&&Vector2.Distance(v.position,target.position)<=F(cfg,"area"))DamageUnit(v,dealt*F(cfg,"power"),owner.team,w.attack,false);}
+            if(kind=="cleave"&&w.type=="normal"){PulseAt(target.position,1,Color.white,"",.45f,id=="CT25"?"steppe:cleave":id is "A0BY" or "A0BZ"?"nature:claw":id is "A04D" or "A063"?"north:claw":id is "A067" or "A0AD"?"corrupted:"+id+":special":"cleave");using(var snapshot035_5=SimulationBuffers035.Take(Units))foreach(var v in snapshot035_5)if(v!=target&&v.hp>0&&!SameSide(v.team,owner.team)&&!Flying(v)&&Vector2.Distance(v.position,target.position)<=F(cfg,"area"))DamageUnit(v,dealt*F(cfg,"power"),owner.team,w.attack,false,killer:owner);}
             if(kind=="orb"&&target.hp>0&&Roll()<F(cfg,"chance")){var effect=Abilities[(string)cfg["effect"]];if((string)effect?["kind"]=="mana_burn"){if(Valid(target,owner.team,effect,false)){float drain=Mathf.Min(target.mana,F(effect,"power"));target.mana-=drain;if(drain>0){DamageUnit(target,drain*F(effect,"ratio",1),owner.team,"magic",true,false,owner);FeedbackHits++;PulseAt(target.position,1,Color.cyan,"Выжигание маны",.63f,id=="A0C2"?"nature:feedback":null,target.id,owner);}}}else if(!ElementalOrb(owner,target,effect)&&!CorruptedOrb(owner,target,effect)&&!UndeadOrb(owner,target,effect)&&!NorthernOrbEffect(owner,target,effect))Chain(owner,target,effect);}
             if((kind=="poison"||kind=="corruption")&&target.hp>0&&Valid(target,owner.team,cfg,false)) {
                 ApplyEffect(target,id,owner.team,owner.id);
@@ -511,7 +511,7 @@ public sealed partial class HumanMatch {
                 if(victim.hp<=0||SameSide(victim.team,owner.team)||(Flying(victim)&&!flags.Contains("air"))||(!Flying(victim)&&!flags.Contains("ground"))||(flags.Contains("organic")&&!Organic(victim)))continue;
                 float distance=Vector2.Distance(victim.position,center);if(distance>Mathf.Max(full,half))continue;
                 // This is secondary physical weapon damage: armor applies, spell immunity does not block it.
-                DamageUnit(victim,F(cfg,"power")*(distance<=full?1:.5f),owner.team,weapon.attack,false);
+                DamageUnit(victim,F(cfg,"power")*(distance<=full?1:.5f),owner.team,weapon.attack,false,killer:owner);
             }
             PulverizeProcs++;PulseAt(center,Mathf.Max(full,half),new Color(1,.55f,.12f),"Сокрушение",.7f,id=="A02P"?"orc:stomp":id=="A01S"?"undead_stomp":id=="A0BH"?"nature:crush":id is "A059" or "A05A"?"north:crush":id is "A0CO" or "A0CP"?"elemental:earth:crush":null);
         }

@@ -169,7 +169,7 @@ public sealed partial class HumanMatch {
             if(Raise(source.team,source.position,F(cfg,"area"),(int?)cfg["count"]??1,((string)cfg["targets"]??"").Contains("organic"))==0)return false;PulseAt(source.position,2,Color.yellow,"",4.567f,"resurrect_caster",visualSource:source);
         } else if(kind=="warlock_blast") {
             if(source.warlockPhase>=0||!Valid(target,source.team,cfg,false)||Flying(target)||Vector2.Distance(source.position,target.position)>F(cfg,"range"))return false;
-            var center=target.position;using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(Valid(u,source.team,cfg,false)&&!Flying(u)&&Vector2.Distance(u.position,center)<=F(cfg,"area"))DamageUnit(u,F(cfg,"power"),source.team);
+            var center=target.position;using(var snapshot035_4=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_4)if(Valid(u,source.team,cfg,false)&&!Flying(u)&&Vector2.Distance(u.position,center)<=F(cfg,"area"))DamageUnit(u,F(cfg,"power"),source.team,killer:source);
             source.warlockPhase=0;source.warlockLeft=.3f;source.strikeLeft=-1;source.combatTarget=-1;source.auraMana=0;source.auraIds.Remove("A00F");WarlockBlasts++;PulseAt(center,F(cfg,"area"),new Color(.7f,.25f,1),"Магический взрыв",1.267f,Lines[source.kind].unit=="n005"?"human:blast":"wisp");
         } else if(kind=="human_prayer") {
             if(!Units.Any(v=>Valid(v,source.team,Abilities["A0I1"],true)&&v.hp<v.maxHp&&Vector2.Distance(source.position,v.position)<=F(cfg,"range")))return false;
@@ -245,7 +245,7 @@ public sealed partial class HumanMatch {
                 weapon=elven?new Weapon {missile="elven_beam:"+(i==0?"CLPB":"CLSB")}
                     :hammer?new Weapon {missile="human:hammer-chain"}:null
             });
-            DamageUnit(current,amount,source.team);Chains++;
+            DamageUnit(current,amount,source.team,killer:source);Chains++;
             from=current.position;fromHeight=endHeight;fromId=current.id;amount*=1-F(cfg,"falloff");
             current=Units.Where(v=>!used.Contains(v.id)&&Valid(v,source.team,cfg,false)&&Vector2.Distance(v.position,from)<=F(cfg,"area")).OrderBy(v=>(v.position-from).sqrMagnitude).FirstOrDefault();
         }

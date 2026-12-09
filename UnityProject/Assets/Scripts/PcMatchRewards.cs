@@ -12,6 +12,7 @@ public sealed partial class PcGame {
         matchRewardSettled=false;matchRewardAmount=-1;matchRewardMessage="";
     }
     void SettleMatchReward(string serverId=null){
+        if(Sandbox)return;
         if(match==null||!match.Finished||matchRewardSettled||SpectatorSceneReady)return;
         matchRewardSettled=true;
         matchRewardMode=onlineMatch?DuoBattle?"party":"pvp":activeChallenge!=null?"challenge":"bot";

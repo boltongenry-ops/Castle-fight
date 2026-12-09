@@ -154,9 +154,15 @@ public sealed partial class PcGame {
             GUI.Label(box,toastText,new GUIStyle(hudText){alignment=TextAnchor.MiddleCenter,fontSize=14,normal={textColor=new Color(1f,.92f,.7f,a)}});
         }
         if(queuedKind>=0){
-            var box=new Rect(440,toastLeft>0?120:84,400,26);
-            Fill(box,new Color(.05f,.1f,.2f,.85f));Border(box,new Color(.45f,.7f,1f));
-            GUI.Label(box,"Заказ: "+match.Lines[queuedKind].name+" · ждёт "+match.GoldPrice(0,queuedKind)+" зол. (Esc — отмена)",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+            var box=QueuedBannerRect;
+            bool hover=GUI.enabled&&box.Contains(HudPointer);
+            Fill(box,hover?new Color(.12f,.18f,.32f,.92f):new Color(.05f,.1f,.2f,.85f));
+            Border(box,hover?new Color(.8f,.92f,1f):new Color(.45f,.7f,1f));
+            string hint=Application.isMobilePlatform?"нажмите для отмены":"Esc / клик — отмена";
+            GUI.Label(new Rect(box.x+8,box.y,box.width-34,box.height),"Заказ: "+match.Lines[queuedKind].name+" · ждёт "+match.GoldPrice(0,queuedKind)+" зол. ("+hint+")",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter});
+            GUI.Label(new Rect(box.xMax-26,box.y,24,box.height),"×",new GUIStyle(hudText){alignment=TextAnchor.MiddleCenter,fontSize=16,normal={textColor=hover?Color.white:new Color(.75f,.88f,1f)}});
+            if(hover)hudTip="Нажмите, чтобы отменить отложенный заказ постройки";
+            if(Button("hud.cancel-queue",box,"",false,iconStyle)){queuedKind=-1;Notice("Заказ отменён");}
         }
         if(Sandbox)GUI.Label(new Rect(440,toastLeft>0||queuedKind>=0?150:84,400,20),"ПОЛИГОН · бесконечные ресурсы",new GUIStyle(hudSmall){alignment=TextAnchor.MiddleCenter,normal={textColor=new Color(.6f,1f,.7f)}});
     }

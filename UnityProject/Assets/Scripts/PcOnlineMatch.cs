@@ -13,6 +13,7 @@ public sealed partial class PcGame {
     JArray onlineTeamOverview;
     float? onlineIncomeIn;
     readonly Dictionary<int,GameObject> onlineProjectiles=new Dictionary<int,GameObject>();
+    readonly HashSet<int> liveOnlineProjectiles=new HashSet<int>();
     sealed class OnlineSticker {public StickerItem item;public string name;public float started;}
     readonly OnlineSticker[] onlineStickers=new OnlineSticker[2];
     readonly int[] onlineStickerSerials={-1,-1,-1};
@@ -23,9 +24,14 @@ public sealed partial class PcGame {
     const string BattleChatField="battle-chat-input";
     bool showBattleChat,focusBattleChat;
     string battleChat="",onlineEmoteId="";
+    int battleChatUnread;
+    GUIStyle battleMsgStyle,battleChatHeaderStyle,battleChatHistStyle,battleChatEmptyStyle,battleChatBadgeStyle;
+    GUIStyle battleCompactPrimaryStyle,battleCompactStyle,battleStickerCaptionStyle;
+    GUIStyle onlineStickerNameOwnStyle,onlineStickerNameEnemyStyle,onlineStickerShadowStyle,onlineStickerCaptionStyle,socialIconTipStyle;
 
     void ResetBattleSocial(){
-        battleChat="";battleMessages.Clear();showBattleChat=focusBattleChat=false;
+        battleChat="";battleMessages.Clear();battleChatUnread=0;showBattleChat=focusBattleChat=false;
+        CloseAccountKeyboard();
         showStickerPicker=false;stickerDrawerProgress=0;nextBattleSticker=0;
         onlineEmoteId="";
         Array.Clear(onlineStickers,0,onlineStickers.Length);
@@ -97,9 +103,9 @@ public sealed partial class PcGame {
     }
     void DrawOnlineProjectiles(JArray rows,float stamp=float.NaN,JArray effects=null) {
         if(float.IsNaN(stamp))stamp=Time.unscaledTime;ProjectileStamp(stamp);
-        var live=new HashSet<int>();if(rows!=null)foreach(var row in rows.OfType<JObject>()) {
+        liveOnlineProjectiles.Clear();if(rows!=null)foreach(var row in rows.OfType<JObject>()) {
             bool relativeHeight=(bool?)row["relative_height"]??false;
-            int id=(int?)row["id"]??0;var p=row["p"] as JArray;if(id<=0||p==null||p.Count<3)continue;live.Add(id);
+            int id=(int?)row["id"]??0;var p=row["p"] as JArray;if(id<=0||p==null||p.Count<3)continue;liveOnlineProjectiles.Add(id);
             HdModels.ShotPaths[id]=(string)row["path"];
             float yaw=(float?)row["yaw"]??0,pitch=(float?)row["pitch"]??0;var forward=new Vector3((NetworkViewSide==1?-1:1)*Mathf.Sin(yaw)*Mathf.Cos(pitch),-Mathf.Sin(pitch),-Mathf.Cos(yaw)*Mathf.Cos(pitch));var rotation=Quaternion.LookRotation(forward);
             if(!projectileTracks.TryGetValue(id,out var track)){
@@ -168,7 +174,7 @@ public sealed partial class PcGame {
             obj.SetActive(projectileRender>=track.born&&(!HasAuthoredHumanFx||!track.Authored));
             if(row["s"] is JArray scale&&scale.Count==3)obj.transform.localScale=new Vector3((float)scale[0],(float)scale[1],(float)scale[2]);
         }
-        foreach(var pair in projectileTracks)if(!live.Contains(pair.Key)&&float.IsPositiveInfinity(pair.Value.retire)){
+        foreach(var pair in projectileTracks)if(!liveOnlineProjectiles.Contains(pair.Key)&&float.IsPositiveInfinity(pair.Value.retire)){
             var track=pair.Value;track.retire=stamp;
             if(effects!=null)foreach(var effect in effects.OfType<JObject>())if((string)effect["kind"]=="missile_end"&&(int?)effect["id"]==pair.Key&&effect["p"] is JArray end&&end.Count==3){
                 track.retire=Mathf.Max(track.motion.LastTime,Mathf.Min(stamp,(float?)effect["time"]??stamp));
@@ -192,8 +198,8 @@ public sealed partial class PcGame {
         if(!onlineMatch||page!=Page.Match)return;
         showBattleChat=!showBattleChat;
         focusBattleChat=showBattleChat&&!Application.isMobilePlatform;
-        if(showBattleChat)battleChatScroll.y=100000;
-        else GUI.FocusControl(null);
+        if(showBattleChat){battleChatScroll.y=100000;battleChatUnread=0;}
+        else{CloseAccountKeyboard();GUI.FocusControl(null);}
         showStickerPicker=showVoicePanel=false;
     }
 
@@ -211,13 +217,14 @@ public sealed partial class PcGame {
         string name=own?"Вы":(string)message["name"]??"Игрок";
         if(battleMessages.Count>=40)battleMessages.RemoveAt(0);
         battleMessages.Add(new BattleMessage{text=name+": "+body,own=own,time=Time.unscaledTime});
+        if(!own&&!showBattleChat)battleChatUnread=Mathf.Min(99,battleChatUnread+1);
         battleChatScroll.y=100000;
     }
 
     void SendBattleChat(bool closeAfter=true){
         string body=battleChat.Trim();
         if(body.Length>0&&NetworkCommand(new JObject{["type"]="chat",["text"]=body}))battleChat="";
-        if(closeAfter){GUI.FocusControl(null);showBattleChat=false;focusBattleChat=false;}
+        if(closeAfter){CloseAccountKeyboard();GUI.FocusControl(null);showBattleChat=false;focusBattleChat=false;}
     }
 
     Rect BattleStickerArea(){
@@ -235,6 +242,13 @@ public sealed partial class PcGame {
         var stickersRect=new Rect(124,socialTop,48,48);
         var voiceRect=new Rect(180,socialTop,48,48);
         if(SocialIconButton("battle.chat.open",chatRect,0,showBattleChat,"Чат сражения · Enter / F12"))ToggleBattleChat();
+        if(battleChatUnread>0&&!showBattleChat){
+            var badge=new Rect(chatRect.xMax-18,chatRect.y-2,20,18);
+            Fill(badge,new Color(.86f,.24f,.20f,.96f));
+            Border(badge,new Color(1f,.86f,.52f,.9f),1);
+            if(battleChatBadgeStyle==null)battleChatBadgeStyle=new GUIStyle(small){fontSize=11,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,wordWrap=false,padding=new RectOffset(),normal={textColor=Color.white}};
+            GUI.Label(badge,battleChatUnread>9?"9+":battleChatUnread.ToString(),battleChatBadgeStyle);
+        }
         if(SocialIconButton("battle.sticker.open",stickersRect,1,showStickerPicker,"Стикеры · F8"))ToggleBattleStickers();
         if(SocialIconButton("battle.voice.open",voiceRect,2,showVoicePanel,"Голосовой чат · F7")){
             showVoicePanel=!showVoicePanel;showStickerPicker=showBattleChat=false;
@@ -248,7 +262,8 @@ public sealed partial class PcGame {
 
     void DrawBattleMessages(){
         if(showBattleChat||Event.current.type!=EventType.Repaint)return;
-        var style=new GUIStyle(label){fontSize=16,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset()};
+        if(battleMsgStyle==null)battleMsgStyle=new GUIStyle(label){fontSize=16,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset()};
+        var style=battleMsgStyle;
         float y=BattleChatEntry.y-7;
         int shown=0;
         for(int i=battleMessages.Count-1;i>=0&&shown<4;i--){
@@ -275,8 +290,10 @@ public sealed partial class PcGame {
         Fill(box,new Color(.045f,.068f,.056f,.94f));
         Border(box,AtlasEdge,1);
         Fill(new Rect(box.x,box.y,box.width,24),new Color(.032f,.052f,.043f,.98f));
-        Text(box.x+10,box.y+3,box.width-20,18,"История чата ("+battleMessages.Count+")",new GUIStyle(small){fontSize=12,normal={textColor=AtlasGold}});
-        var style=new GUIStyle(label){fontSize=15,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset()};
+        if(battleChatHeaderStyle==null)battleChatHeaderStyle=new GUIStyle(small){fontSize=12,normal={textColor=AtlasGold}};
+        Text(box.x+10,box.y+3,box.width-20,18,"История чата ("+battleMessages.Count+")",battleChatHeaderStyle);
+        if(battleChatHistStyle==null)battleChatHistStyle=new GUIStyle(label){fontSize=15,wordWrap=true,richText=false,alignment=TextAnchor.UpperLeft,padding=new RectOffset(),normal={textColor=AtlasIvory}};
+        var style=battleChatHistStyle;
         float innerWidth=box.width-34;
         float totalH=0;
         foreach(var msg in battleMessages)totalH+=Mathf.Max(26,style.CalcHeight(new GUIContent(msg.text),innerWidth-14)+10)+4;
@@ -284,7 +301,8 @@ public sealed partial class PcGame {
         ScrollTextByTouch(view,ref battleChatScroll,Mathf.Max(0,totalH-view.height));
         battleChatScroll=GUI.BeginScrollView(view,battleChatScroll,new Rect(0,0,innerWidth,Mathf.Max(view.height-4,totalH)));
         if(battleMessages.Count==0){
-            Text(8,10,innerWidth-16,24,"Сообщений пока нет. Введите текст и нажмите Enter.",new GUIStyle(small){fontSize=13,normal={textColor=AtlasMuted}});
+            if(battleChatEmptyStyle==null)battleChatEmptyStyle=new GUIStyle(small){fontSize=13,normal={textColor=AtlasMuted}};
+            Text(8,10,innerWidth-16,24,"Сообщений пока нет. Введите текст и нажмите Enter.",battleChatEmptyStyle);
         }else{
             float cy=2;
             foreach(var msg in battleMessages){
@@ -292,7 +310,6 @@ public sealed partial class PcGame {
                 var row=new Rect(2,cy,innerWidth-4,h);
                 Fill(row,msg.own?new Color(.08f,.11f,.085f,.9f):new Color(.05f,.078f,.088f,.9f));
                 Fill(new Rect(row.x,row.y,2,h),msg.own?AtlasGold:new Color(.51f,.72f,.88f));
-                style.normal.textColor=AtlasIvory;
                 GUI.Label(new Rect(row.x+10,row.y+4,row.width-14,h-6),msg.text,style);
                 cy+=h+4;
             }
@@ -312,23 +329,23 @@ public sealed partial class PcGame {
             return;
         }
         var field=new Rect(rect.x+7,rect.y+7,306,41);
-        GUI.SetNextControlName(BattleChatField);
-        battleChat=GUI.TextField(field,battleChat,180,menuInput);
+        battleChat=AccountText(BattleChatField,field,battleChat,180,false,"Сообщение в бой");
         if(focusBattleChat&&Event.current.type==EventType.Repaint){GUI.FocusControl(BattleChatField);focusBattleChat=false;}
-        if(battleChat.Length==0&&GUI.GetNameOfFocusedControl()!=BattleChatField)
+        if(!Application.isMobilePlatform&&battleChat.Length==0&&GUI.GetNameOfFocusedControl()!=BattleChatField)
             Text(field.x+12,field.y+9,field.width-24,25,"Сообщение в бой (Enter)",small);
         if(BattleCompactButton("battle.chat.send",new Rect(rect.x+319,rect.y+7,111,41),"Отправить",true))SendBattleChat(true);
         if(BattleCompactButton("battle.chat.close",new Rect(rect.x+435,rect.y+7,36,41),"×")){
-            GUI.FocusControl(null);showBattleChat=false;
+            CloseAccountKeyboard();GUI.FocusControl(null);showBattleChat=false;
         }
     }
 
     bool BattleCompactButton(string id,Rect rect,string caption,bool primary=false){
         bool clicked=LobbyButton(id,rect,"",primary);
-        GUI.Label(rect,caption,new GUIStyle(label){
-            alignment=TextAnchor.MiddleCenter,wordWrap=false,padding=new RectOffset(),fontSize=16,
-            normal={textColor=primary?new Color(.96f,.84f,.57f):new Color(.90f,.89f,.83f)}
-        });
+        if(battleCompactPrimaryStyle==null){
+            battleCompactPrimaryStyle=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,wordWrap=false,padding=new RectOffset(),fontSize=16,normal={textColor=new Color(.96f,.84f,.57f)}};
+            battleCompactStyle=new GUIStyle(battleCompactPrimaryStyle){normal={textColor=new Color(.90f,.89f,.83f)}};
+        }
+        GUI.Label(rect,caption,primary?battleCompactPrimaryStyle:battleCompactStyle);
         return clicked;
     }
 
@@ -357,7 +374,8 @@ public sealed partial class PcGame {
         if(BattleCompactButton("sticker.close",new Rect(320,7,38,36),"×"))showStickerPicker=false;
         pack=stickerPacks[stickerPack];
         float remaining=nextBattleSticker-Time.unscaledTime;
-        var captionStyle=new GUIStyle(hudSmall){fontSize=11,wordWrap=true,alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip};
+        if(battleStickerCaptionStyle==null)battleStickerCaptionStyle=new GUIStyle(hudSmall){fontSize=11,wordWrap=true,alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip};
+        var captionStyle=battleStickerCaptionStyle;
         for(int i=0;i<pack.items.Count;i++){
             var item=pack.items[i];
             var cell=new Rect(9+i%5*71,48+i/5*89,64,57);
@@ -383,10 +401,16 @@ public sealed partial class PcGame {
         var bubble=onlineStickers[side];if(bubble==null)return;float age=Time.unscaledTime-bubble.started;if(age>=3.6f){onlineStickers[side]=null;return;}
         float x=side==0?834:1054;float alpha=Mathf.Clamp01((3.6f-age)/.35f),t=Mathf.Clamp01(age/.45f),back=1+2.70158f*Mathf.Pow(t-1,3)+1.70158f*Mathf.Pow(t-1,2),scale=Mathf.LerpUnclamped(.55f,1,back);
         float wobbleT=Mathf.Clamp01(age/.65f),angle=Mathf.Sin(wobbleT*Mathf.PI*6)*.12f*(1-wobbleT)*Mathf.Rad2Deg;var oldColor=GUI.color;GUI.color=new Color(1,1,1,alpha);
-        var nameStyle=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,wordWrap=false,normal={textColor=side==0?new Color(.96f,.78f,.38f):new Color(.95f,.71f,.63f)}};
-        var shadow=new GUIStyle(nameStyle){normal={textColor=Color.black}};GUI.Label(new Rect(x+1,141,210,24),bubble.name,shadow);GUI.Label(new Rect(x,140,210,24),bubble.name,nameStyle);
+        if(onlineStickerNameOwnStyle==null){
+            onlineStickerNameOwnStyle=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,wordWrap=false,normal={textColor=new Color(.96f,.78f,.38f)}};
+            onlineStickerNameEnemyStyle=new GUIStyle(onlineStickerNameOwnStyle){normal={textColor=new Color(.95f,.71f,.63f)}};
+            onlineStickerShadowStyle=new GUIStyle(onlineStickerNameOwnStyle){normal={textColor=Color.black}};
+            onlineStickerCaptionStyle=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=Color.white}};
+        }
+        GUI.Label(new Rect(x+1,141,210,24),bubble.name,onlineStickerShadowStyle);GUI.Label(new Rect(x,140,210,24),bubble.name,side==0?onlineStickerNameOwnStyle:onlineStickerNameEnemyStyle);
         var oldMatrix=GUI.matrix;Vector2 centre=new Vector2(x+105,269);GUIUtility.RotateAroundPivot(angle,centre);float w=210*scale;StickerImage(new Rect(centre.x-w*.5f,centre.y-w*.5f,w,w),bubble.item);GUI.matrix=oldMatrix;
-        if(!bubble.item.atlas){var caption=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=Color.white}};GUI.Label(new Rect(x,379,210,25),bubble.item.label,caption);}GUI.color=oldColor;
+        if(!bubble.item.atlas)GUI.Label(new Rect(x,379,210,25),bubble.item.label,onlineStickerCaptionStyle);
+        GUI.color=oldColor;
     }
     void ReceiveEmote(JObject packet){
         if(!(packet["message"] is JObject message))return;
@@ -405,7 +429,7 @@ public sealed partial class PcGame {
         onlineStickers[sender==networkSlot?0:1]=new OnlineSticker{item=item,name=name,started=Time.unscaledTime};
         PreviewSticker(item);
     }
-    Texture2D chatToolbarIcon,micToolbarIcon;
+    Texture2D chatToolbarIcon,micToolbarIcon,stickerToolbarIcon;
     Texture2D ToolbarGlyph(bool mic){
         var t=new Texture2D(64,64,TextureFormat.RGBA32,false);var pixels=new Color[4096];
         for(int y=0;y<64;y++)for(int x=0;x<64;x++){
@@ -419,12 +443,15 @@ public sealed partial class PcGame {
     bool SocialIconButton(string id,Rect rect,int kind,bool selected,string tip){
         bool clicked=Button(id,rect,"",false,menuButton);bool hover=rect.Contains(Event.current.mousePosition);
         var frame=hover?buttonHighlight:buttonUp;if(frame)GUI.DrawTexture(rect,frame,ScaleMode.StretchToFill);
-        if(kind==0&&!chatToolbarIcon)chatToolbarIcon=ToolbarGlyph(false);if(kind==2&&!micToolbarIcon)micToolbarIcon=ToolbarGlyph(true);
-        var icon=kind==0?chatToolbarIcon:kind==2?micToolbarIcon:ContentResources.Load<Texture2D>("PcStickers/orc");
+        if(kind==0&&!chatToolbarIcon)chatToolbarIcon=ToolbarGlyph(false);if(kind==1&&!stickerToolbarIcon)stickerToolbarIcon=ContentResources.Load<Texture2D>("PcStickers/orc");if(kind==2&&!micToolbarIcon)micToolbarIcon=ToolbarGlyph(true);
+        var icon=kind==0?chatToolbarIcon:kind==2?micToolbarIcon:stickerToolbarIcon;
         if(icon)GUI.DrawTexture(new Rect(rect.x+7,rect.y+7,rect.width-14,rect.height-14),icon,ScaleMode.ScaleToFit);
         if(selected)Border(rect,new Color(.94f,.77f,.36f),2);
         if(kind==2&&voice!=null&&voice.Connected)Fill(new Rect(rect.xMax-11,rect.yMax-11,6,6),voice.MicrophoneEnabled?Color.green:new Color(.9f,.7f,.3f));
-        if(hover&&!Application.isMobilePlatform&&!showBattleChat&&!showStickerPicker&&!showVoicePanel){Fill(new Rect(68,105,340,42),new Color(.015f,.02f,.025f,.96f));Border(new Rect(68,105,340,42),new Color(.6f,.48f,.3f));Text(80,110,316,34,tip,new GUIStyle(label){fontSize=16,wordWrap=false});}
+        if(hover&&!Application.isMobilePlatform&&!showBattleChat&&!showStickerPicker&&!showVoicePanel){
+            if(socialIconTipStyle==null)socialIconTipStyle=new GUIStyle(label){fontSize=16,wordWrap=false};
+            Fill(new Rect(68,105,340,42),new Color(.015f,.02f,.025f,.96f));Border(new Rect(68,105,340,42),new Color(.6f,.48f,.3f));Text(80,110,316,34,tip,socialIconTipStyle);
+        }
         return clicked;
     }
 

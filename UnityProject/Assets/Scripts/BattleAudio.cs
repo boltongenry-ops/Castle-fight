@@ -10,7 +10,7 @@ public sealed class BattleAudio : MonoBehaviour {
     static readonly int[] steps={7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767};
     static readonly int[] offsets={-1,-1,-1,-1,2,4,6,8};
     readonly Dictionary<int,AudioClip> cache=new Dictionary<int,AudioClip>();
-    readonly Queue<int> order=new Queue<int>();
+    readonly Dictionary<int,int> usedAt=new Dictionary<int,int>();
     readonly Dictionary<string,float> next=new Dictionary<string,float>();
     readonly AudioSource[] voices=new AudioSource[10];
     readonly Dictionary<string,string> paths=new Dictionary<string,string>();
@@ -18,7 +18,7 @@ public sealed class BattleAudio : MonoBehaviour {
     Func<Vector2,bool> visible;
     JObject catalog;
     byte[] block;
-    int blockId=-1,serial;
+    int blockId=-1,serial,useStamp;
     int frame=-1,startedInFrame;
     HumanMatch battle;
     public static BattleAudio For(HumanMatch match)=>match!=null&&sessions.TryGetValue(match,out var value)?value:null;
@@ -29,7 +29,7 @@ public sealed class BattleAudio : MonoBehaviour {
     }
     void OnDestroy(){if(battle!=null)sessions.Remove(battle);foreach(var clip in cache.Values)if(clip)Destroy(clip);}
     AudioClip Sample(int id){
-        if(cache.TryGetValue(id,out var clip))return clip;
+        if(cache.TryGetValue(id,out var clip)){usedAt[id]=++useStamp;return clip;}
         var row=catalog["clips"][id];int offset=(int)row[0],length=(int)row[1],hz=(int)row[2],part=(int)row[3];
         if(blockId!=part){
             var asset=PepeContent.Load<TextAsset>("Pepe/BattleSamples"+part);
@@ -45,8 +45,25 @@ public sealed class BattleAudio : MonoBehaviour {
             index=Mathf.Clamp(index+offsets[nibble&7],0,88);samples[i]=predictor/32768f;
         }
         clip=AudioClip.Create("WC3 combat "+id,samples.Length,1,hz,false);clip.SetData(samples,0);
-        if(order.Count>=48){int old=order.Dequeue();Destroy(cache[old]);cache.Remove(old);}
-        cache.Add(id,clip);order.Enqueue(id);return clip;
+        if(cache.Count>=48){
+            int evictId=-1,oldest=int.MaxValue;
+            foreach(var pair in cache){
+                var candidate=pair.Value;
+                bool inUse=false;
+                for(int v=0;v<voices.Length;v++){
+                    var voice=voices[v];
+                    if(voice&&voice.isPlaying&&voice.clip==candidate){inUse=true;break;}
+                }
+                if(inUse)continue;
+                int stamp=usedAt.TryGetValue(pair.Key,out int s)?s:0;
+                if(stamp<oldest){oldest=stamp;evictId=pair.Key;}
+            }
+            if(evictId>=0){
+                if(cache.TryGetValue(evictId,out var old)&&old)Destroy(old);
+                cache.Remove(evictId);usedAt.Remove(evictId);
+            }
+        }
+        cache.Add(id,clip);usedAt[id]=++useStamp;return clip;
     }
     string Normalize(string path){
         if(string.IsNullOrEmpty(path))return "";
