@@ -144,6 +144,10 @@ public sealed partial class PcGame {
         if(Button("setup.enemy",new Rect(220,94,173,43),"Противник",choosingBotRace))choosingBotRace=true;
         GUI.enabled=enabled;
         if(choosingBotRace&&Button("setup.enemy.same",new Rect(402,94,203,43),"Та же раса",botRaceChoice<0))botRaceChoice=-1;
+        if(AtlasControl("setup.layout",new Rect(630,94,224,43),galleryList?"Показать героя":"Список рас")){
+            galleryList=!galleryList;galleryDrag=false;galleryOffset=0;
+        }
+        if(!galleryList){DrawRaceGallery();DrawRacePanel();return;}
         const float gridX=38,gridTop=150,gridWidth=816,gap=8,cardHeight=75;
         float cardWidth=(gridWidth-gap*2)/3f;
         var pointer=Event.current.mousePosition;
@@ -175,16 +179,23 @@ public sealed partial class PcGame {
         var panelRect=new Rect(876,106,368,562);
         AtlasSurface(panelRect);
         int previewRace=SetupPreviewRace;
-        var frame=new Rect(892,122,180,120);
-        Fill(frame,AtlasInk);
-        var portrait=RaceArtworkFor(previewRace);
-        if(!portrait)portrait=RaceEmblem(previewRace);
-        if(portrait)GUI.DrawTexture(frame,portrait,ScaleMode.ScaleToFit);
-        Border(frame,AtlasEdge);
-        Text(1084,118,144,65,RaceTitle(previewRace),raceSetupTitleStyle);
         int godot=RaceOfUnity(previewRace);
         string lore=previewRace==BlackHand.Race&&LocalLegion?BlackHand.LegionLore:godot>=0?AllRaceLore[godot]:"";
-        DrawRaceDescription(new Rect(1084,184,144,76),lore,small,ref raceLoreScroll);
+        if(galleryList){
+            var frame=new Rect(892,122,180,120);
+            Fill(frame,AtlasInk);
+            var portrait=RaceArtworkFor(previewRace);
+            if(!portrait)portrait=RaceEmblem(previewRace);
+            if(portrait)GUI.DrawTexture(frame,portrait,ScaleMode.ScaleToFit);
+            Border(frame,AtlasEdge);
+            Text(1084,118,144,65,RaceTitle(previewRace),raceSetupTitleStyle);
+            DrawRaceDescription(new Rect(1084,184,144,76),lore,small,ref raceLoreScroll);
+        }else{
+            var crest=RaceEmblem(previewRace);
+            if(crest)GUI.DrawTexture(new Rect(892,119,63,63),crest,ScaleMode.ScaleToFit);
+            if(godot>=0)GUI.Label(new Rect(968,118,260,64),AllRaceTags[godot],raceSetupTitleStyle);
+            DrawRaceDescription(new Rect(894,189,335,72),lore,small,ref raceLoreScroll);
+        }
         Accent(892,268,336);
         GUI.Label(new Rect(892,276,300,20),"ПАРАМЕТРЫ БИТВЫ",raceEyebrowStyle);
         string[] modes={"Выбор расы","Случайные расы","Зеркальная битва","Полигон (тест)"};

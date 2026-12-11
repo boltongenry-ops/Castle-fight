@@ -268,7 +268,7 @@ public sealed partial class PcGame {
             Debug.LogWarning("CF_SPECTATOR_FRAME "+error.GetBaseException().Message);
             LeaveSpectator("Не удалось прочитать данные просмотра.");return;
         }
-        if(spectatorFog==null)return;
+        if(spectatorFog==null||match.LegendActive)return;
         controls.GameplayViewport(true);
         if(!testing&&!AccountOverlayOpen){
             if(Input.GetKeyDown(KeyCode.F1))FocusBuilder();
@@ -289,7 +289,7 @@ public sealed partial class PcGame {
         if(current.Length!=SpectatorFogBytes||explored.Length!=SpectatorFogBytes)
             throw new FormatException("Invalid spectator fog dimensions");
         bool firstFrame=spectatorFog==null;
-        spectatorReplica.Apply(frame);
+        spectatorReplica.Apply(frame,recordMotion:true);
         spectatorAtmosphereSeed=(uint?)frame["weather_seed"];
         spectatorFog=current;spectatorExplored=explored;
         spectatorBoss=frame["boss"] as JObject;

@@ -242,7 +242,11 @@ public sealed partial class PcGame {
         StoneFrame(new Rect(948,31,327,scoreExpanded?112:29));
         string scoreTitle=DuoBattle?(match.OwnerCount-1)+" игрока · Босс ×"+(match.OwnerCount==3?"2,5":"4"):
             SpectatorSceneReady?RaceName+" · "+BotRaceName:RaceName+" · Раунд "+series.Round+"/"+series.Rounds+" · "+series.Wins[0]+":"+series.Wins[1];
-        GUI.Label(new Rect(966,37,270,18),scoreTitle,hudSmall);
+        if(scoreExpanded)GUI.Label(new Rect(966,37,270,18),scoreTitle,hudSmall);
+        else{
+            DrawCastleMeter(0,957);
+            DrawCastleMeter(1,1100);
+        }
         if(Button("hud.score-toggle",new Rect(1243,34,27,22),scoreExpanded?"−":"+",false,topButton))scoreExpanded=!scoreExpanded;
         if(scoreExpanded){
         GUI.Label(new Rect(966,60,65,18),"Сторона",hudSmall);
@@ -301,6 +305,33 @@ public sealed partial class PcGame {
         }
     }
     string GoldTooltip()=>"Золото: "+Mathf.FloorToInt(match.Gold[0])+"\nРезерв очереди: "+match.ReservedGold(0)+"\nДоступно: "+Mathf.FloorToInt(match.AvailableGold(0))+"\nДоход: "+match.Income(0).ToString("F2")+" / 10 с\nНачисление через: "+Mathf.CeilToInt(match.IncomeIn)+" с";
+    GUIStyle castleReadout;
+    internal static int CastleReadout(float hp)=>Mathf.CeilToInt(Mathf.Max(0,hp));
+    void DrawCastleMeter(int side,float x){
+        float hp=match.CastleHp[side];
+        float cap=match.ReplicaCastleMax[side];
+        if(cap<=0){
+            cap=match.CastleHealthLimit(side);
+            if(SpectatorSceneReady&&spectatorChallenge!=null)
+                cap=HumanMatch.F(spectatorChallenge,side==0?"player_castle_hp":"opponent_castle_hp",HumanMatch.F(spectatorChallenge,"castle_hp",cap));
+        }
+        cap=Mathf.Max(1,Mathf.Max(hp,cap));
+        float fraction=Mathf.Clamp01(hp/cap);
+        bool friend=side==0;
+        var ink=friend?new Color(.31f,.76f,1):new Color(1,.38f,.25f);
+        var box=new Rect(x,34,138,23);
+        Fill(box,new Color(.024f,.032f,.045f,.96f));
+        Fill(new Rect(x+1,35,136*fraction,21),friend?new Color(.065f,.22f,.36f):new Color(.37f,.09f,.055f));
+        Fill(new Rect(x+1,54,136*fraction,2),ink);
+        // Keep the battlements readable even without the faction textures.
+        Fill(new Rect(x+7,42,12,9),ink);
+        for(int i=0;i<3;i++)Fill(new Rect(x+7+i*4.5f,39,3,4),ink);
+        Fill(new Rect(x+11,46,4,5),Color.black);
+        if(castleReadout==null)castleReadout=new GUIStyle(hudText){fontSize=14,alignment=TextAnchor.MiddleCenter,wordWrap=false,normal={textColor=Color.white}};
+        var name=SpectatorSceneReady?(friend?"Запад":"Восток"):(friend?"Наш":"Враг");
+        GUI.Label(new Rect(x+21,33,115,22),name+"  "+CastleReadout(hp),castleReadout);
+        if(box.Contains(HudPointer)&&GUI.enabled)hudTip="Здоровье замка  "+CastleReadout(hp)+" / "+CastleReadout(cap);
+    }
     void DrawTeamRow(int team,float y,string name) {
         var stats=TeamOverview(team);
         GUI.Label(new Rect(966,y,60,19),name,new GUIStyle(hudSmall){normal={textColor=team==0?new Color(.4f,.7f,1):new Color(1,.38f,.3f)}});
@@ -311,7 +342,7 @@ public sealed partial class PcGame {
     }
 
     (string buildings,string army,string income,string castle) TeamOverview(int team){
-        string castle=Mathf.Max(0,match.CastleHp[team]).ToString("F0");
+        string castle=CastleReadout(match.CastleHp[team]).ToString();
         if(ReplicaCardTelemetry){
             int slot=SpectatorSceneReady?0:NetworkViewSide;
             if(onlineTeamOverview?.Count!=2||slot<0||slot>1)
@@ -370,12 +401,13 @@ public sealed partial class PcGame {
         var line=match.Lines[kind];
         var stats=helpBuildings?line.buildingStats:line.stats;
         var body=new System.Text.StringBuilder();
+        if(!helpBuildings)body.Append(MovementType(stats)).Append('\n');
         body.Append("Здоровье  ").Append(SkillNumber(HumanMatch.F(stats,"hp")));
         float mana=HumanMatch.F(stats,"max_mana");
         if(mana>0)body.Append("     Мана  ").Append(SkillNumber(mana));
         body.Append("\nБроня  ").Append(SkillNumber(HumanMatch.F(stats,"armor"))).Append(" · ").Append(ArmorLabel((string)stats["armor_type"]??(helpBuildings?"fortified":"normal")));
         foreach(var w in helpBuildings?line.buildingWeapons:line.weapons)
-            body.Append("\n").Append(AttackLabel(w.attack)).Append(" атака  ").Append(SkillNumber(w.damage)).Append(" · каждые ").Append(SkillNumber(w.cooldown)).Append(" с · дальность ").Append(Mathf.RoundToInt(w.range*30));
+            body.Append("\n").Append(AttackLabel(w.attack)).Append(" атака  ").Append(SkillNumber(w.damage)).Append(" · каждые ").Append(SkillNumber(w.cooldown)).Append(" с · дальность ").Append(Mathf.RoundToInt(w.range*30)).Append("\nЦели: ").Append(AttackTargets(w));
         if(helpBuildings)body.Append("\nСтоимость  ").Append(match.GoldPrice(0,kind)).Append(" золота · ").Append(line.woodCost).Append(" дерева");
         else body.Append("\nСкорость  ").Append(Mathf.RoundToInt(line.speed*30));
         var ids=helpBuildings?line.abilities:HumanMatch.Strings(stats["abilities"]);

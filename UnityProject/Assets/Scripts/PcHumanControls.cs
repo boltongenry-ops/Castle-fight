@@ -50,6 +50,7 @@ public sealed partial class PcGame {
                 if(Input.GetKeyDown(KeyCode.Y))SynchronizeSquad();
             }
         } else if(SelectedHut is HumanMatch.Hut h&&h.team==0) {
+            if(Input.GetKeyDown(KeyCode.F)&&CanRally(h))BeginRally();
             if(Input.GetKeyDown(KeyCode.P))ToggleProduction(h);
             if(Input.GetKeyDown(KeyCode.R)&&BuildingRepairVisible(h))RepairBuildingOrder(h);
             if(Input.GetKeyDown(KeyCode.U)&&match.Lines[h.kind].upgrades.Length>0){
@@ -74,6 +75,7 @@ public sealed partial class PcGame {
         Notice(spell=="blink"?"Скачок: укажите точку ЛКМ":"Спасительный удар: укажите область ЛКМ");
     }
     void ExecuteBuilderSpell(Vector2 p){
+        if(targetedSpell=="rally"){PlaceRally(p);return;}
         bool blink=targetedSpell=="blink";
         if(onlineMatch){
             try{
@@ -140,6 +142,59 @@ public sealed partial class PcGame {
         int count=match.SynchronizeProduction(0);
         Notice(count>0?"Следующий выпуск соберёт отряд из "+count+" зданий":
             count<0?"Отряд превышает лимит армии":"Нужно хотя бы два действующих здания выпуска");
+    }
+    bool CanRally(HumanMatch.Hut h)=>!SpectatorSceneReady&&h!=null&&h.team==0&&h.hp>0&&h.paid&&
+        match.Lines[h.kind].Producer&&(!onlineMatch||onlineReplica?.SupportsRally==true);
+    void BeginRally(){
+        selectedItem=chosen=-1;
+        moveOrder=false;
+        targetedSpell=targetedSpell=="rally"?null:"rally";
+        if(targetedSpell!=null)Notice("Укажите сторону выхода. Центр здания сбрасывает флаг.");
+    }
+    void PlaceRally(Vector2 point){
+        var hut=SelectedHut;
+        targetedSpell=null;
+        if(!CanRally(hut))return;
+        if(!match.InsideBase(0,point)){Notice("Выберите точку в своей базе");return;}
+        if(onlineMatch){NetworkCommand(PcServerReplica.Rally(hut.id,point));return;}
+        if(!match.SetRally(0,hut.id,point))Notice("Выберите свободную сторону здания");
+        else Notice(hut.rally.HasValue?"Флаг выхода установлен":"Автоматический выход");
+    }
+    Texture2D rallyArt;
+    Texture2D RallyArt(){
+        if(rallyArt)return rallyArt;
+        rallyArt=new Texture2D(64,64,TextureFormat.RGBA32,true){name="Rally standard",wrapMode=TextureWrapMode.Clamp};
+        var gold=new Color(1,.8f,.34f);
+        for(int x=0;x<64;x++)for(int y=0;y<64;y++){
+            var c=Color.clear;
+            float wave=Mathf.Sin((x-14)*.14f)*2;
+            float edge=Mathf.Min(y-29-wave,53+wave-y);
+            if(x>=15&&x<56-Mathf.Max(0,12-Mathf.Abs(y-41))&&edge>=0)
+                c=edge<2||Mathf.Abs(x-24)<1.5f?gold:new Color(.06f,.47f+wave*.07f,.88f);
+            if(x>=11&&x<=15&&y>4&&y<57)c=x==11||x==15?new Color(.47f,.25f,.07f):gold;
+            if((x-13)*(x-13)+(y-57)*(y-57)<=14)c=gold;
+            rallyArt.SetPixel(x,y,c);
+        }
+        rallyArt.Apply(true,true);return rallyArt;
+    }
+    void DrawRally(HumanMatch.Hut hut){
+        if(!CanRally(hut))return;
+        bool open=match.ProductionExit(hut,out var point);
+        if(open||hut.rally.HasValue){
+            var screen=Camera.main.WorldToScreenPoint(World(point)+Vector3.up*.15f);
+            if(screen.z>0){
+                var pos=new Vector2((screen.x-guiOrigin.x)/guiScale,(Screen.height-screen.y-guiOrigin.y)/guiScale);
+                if(!HudContains(pos)){
+                    var old=GUI.color;
+                    GUI.color=!open?new Color(1,.32f,.22f):hut.rally.HasValue?Color.white:new Color(1,1,1,.65f);
+                    GUI.DrawTexture(new Rect(pos.x-7,pos.y-30,34,34),RallyArt());
+                    GUI.color=old;
+                }
+            }
+        }
+        if(ArtButton("building.rally",Slot(2,2),RallyArt(),"F",
+            "Флаг выхода (F)\nУкажите свободную сторону постройки. ПКМ по земле ставит флаг сразу. Выберите центр здания для сброса.",
+            targetedSpell=="rally",ScaleMode.ScaleToFit))BeginRally();
     }
     void ToggleProduction(HumanMatch.Hut h){if(onlineMatch)NetworkCommand(PcServerReplica.BuildingAction("pause",h.id));else match.PauseHut(0,h.id,!h.paused);}
     void UpgradeSelected(int kind){var h=SelectedHut;if(h==null||kind<0||kind>=match.Lines.Length)return;if(onlineMatch){NetworkCommand(PcServerReplica.BuildingAction("upgrade",h.id,match.Lines[kind].building));return;}Notice(match.Upgrade(0,h.id,kind,out var error)?"Улучшено: "+match.Lines[kind].name:error);}
@@ -349,6 +404,7 @@ public sealed partial class PcGame {
                     UpgradeAllMatching(firstUp);
             }
         }
+        if(l.Producer)DrawRally(h);
         if(l.Producer&&ArtButton("building.pause",Slot(0,1),Extra(h.paused?"resume_all":"pause"),"P",h.paused?"Возобновить производство":"Приостановить производство",h.paused))ToggleProduction(h);
         if(BuildingRepairVisible(h)&&ArtButton("building.repair",Slot(1,2),Extra("repair"),"R",
             "Починить (R)\nСтроитель восстанавливает 15 здоровья в секунду · бесплатно",
@@ -359,6 +415,7 @@ public sealed partial class PcGame {
         var l=match.Lines[h.kind];
         if(!h.paid)return (match.Builders[h.team].jobs.Contains(h.id)?"Стройка: ":"Стройка прервана: ")+Mathf.CeilToInt(h.buildLeft)+" сек.";
         if(match.FrostDisabled(h)>0)return "Заморожено: "+Mathf.CeilToInt(match.FrostDisabled(h))+" с";if(match.HellDisabled(h)>0)return "Кулак ада: отключено "+Mathf.CeilToInt(match.HellDisabled(h))+" с";if(h.paused)return "Производство остановлено";
+        if(l.Producer&&h.spawnLeft<=0&&!match.ProductionExit(h,out _)&&(bool?)l.stats["flying"]!=true)return "Выход перекрыт · смените флаг";
         if(l.Producer)return h.spawnLeft<=0&&match.ArmyCount(h.team)>=HumanMatch.ArmyLimit?"Ждёт места в армии ("+match.ArmyCount(h.team)+"/"+HumanMatch.ArmyLimit+")":l.unitName+": "+Mathf.CeilToInt(h.spawnLeft)+" сек.";
         if(l.building=="hNB1"){
             int brood=match.NerubBroodCount(h.team);

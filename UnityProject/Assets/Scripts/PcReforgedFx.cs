@@ -88,7 +88,7 @@ public sealed partial class PcGame {
             if(!HasAuthoredHumanFx&&u.effects.Any(e=>e.left>0&&(e.id=="A03I"||e.id=="A03M"||e.id=="A0I2")))DrawRefFx("innerfire",EffectAnchor(u,view,4),t,scale);
             if(!HasAuthoredHumanFx&&u.effects.Any(e=>e.left>0&&e.id=="A02M"))DrawRefFx("bloodlust",EffectAnchor(u,view,0),t,scale);
             if(u.effects.Any(e=>e.left>0&&e.id=="A016"))DrawRefFx("devour",EffectAnchor(u,view,1),t,scale);
-            if(u.effects.Any(e=>e.left>0&&(e.id is "A00C" or "A09W"||!HasAuthoredHumanFx&&e.id is "A020" or "A038" or "A0AO" or "A0AP" or "A0AT" or "A0AV")))DrawRefFx("poison",pos,t,scale);
+            if(u.effects.Any(e=>e.left>0&&(!HasAuthoredHumanFx&&e.id is "A00C" or "A09W" or "A020" or "A038" or "A0AO" or "A0AP" or "A0AT" or "A0AV")))DrawRefFx("poison",pos,t,scale);
             if(!HasAuthoredHumanFx&&u.effects.Any(e=>e.left>0&&(e.id=="A0AW"||e.id=="A0AX")))DrawRefFx("heal",pos,Mathf.Repeat(t,1),scale);
             if(!HasAuthoredHumanFx&&u.effects.Any(e=>e.left>0&&e.id=="A030"))DrawRefFx("acid",EffectAnchor(u,view,3),t,scale);
             if(!HasAuthoredHumanFx&&u.effects.Any(e=>e.left>0&&e.id=="A02I")){DrawRefFx("frenzy_left",EffectAnchor(u,view,1),t,scale);DrawRefFx("frenzy_right",EffectAnchor(u,view,2),t,scale);}

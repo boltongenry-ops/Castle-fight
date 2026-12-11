@@ -27,7 +27,7 @@ public sealed partial class PcGame {
         float width=Mathf.Clamp(height*.36f,.75f,2.4f);
         var body=view.transform.position;
         float armorOpacity=0,iceGrowth=0,iceOpacity=0;
-        bool chill=false,rage=false,astral=false,renew=false,parasite=false,web=false,sleep=false,poison=false,corrosion=false;
+        bool chill=false,rage=false,astral=false,parasite=false,web=false,sleep=false,corrosion=false;
         foreach(var status in unit.effects) {
             if(status.left<=0)continue;
             chill|=status.id is "A03Y" or "A043" or "A05B" or "A081";
@@ -38,15 +38,13 @@ public sealed partial class PcGame {
             }
             rage|=status.id is "aspect_north_rage" or "A0B7" or "A0B8";
             astral|=HumanMatch.AstralStatus(status.config);
-            renew|=status.id is "A0AW" or "A0AX";
             parasite|=status.id=="A0AV";
-            poison|=HumanMatch.WoodlandPoison(status.id);
             corrosion|=status.id=="A0C9";
             web|=status.id is "A0AR" or "A0AS";
             sleep|=status.id=="Asla" && (unit.bearPhase==1||match.Lines[unit.kind].unit is "n029" or "n02B");
         }
         if(chill) {
-            fx.Ground(feet,width*1.35f,IceShade,.34f,7,time*.3f);
+            fx.Ground(feet,width*1.35f,IceGlass,.41f,13,time*.3f);
             for(int i=0;i<4;i++) {
                 float t=Mathf.Repeat(time*.67f+i*.25f,1);
                 var snow=body+Radial(i*2.4f+time*.53f)*width+Vector3.up*(.15f+height*(1-t)*.65f);
@@ -77,8 +75,8 @@ public sealed partial class PcGame {
                 float phase=Mathf.Repeat(time*.57f+i*.3333f+unit.id*.31f,1);
                 var direction=Radial(i*2.39996f+unit.id);
                 var wisps=body+direction*width*(.63f+phase*.50f)+Vector3.up*(.20f+height*.66f*phase);
-                fx.Glow(wisps,width*(.48f+phase*.36f),height*.16f,AstralLight,
-                    Mathf.Sin(phase*Mathf.PI)*.48f,14,phase);
+                fx.Stroke(wisps, wisps+Vector3.up*.64f+Vector3.Cross(Vector3.up,direction)*width*.61f,
+                    .14f,AstralLight,Mathf.Sin(phase*Mathf.PI)*.87f);
             }
         }
         if(unit.auraIds.Contains("A042")||unit.auraIds.Contains("A0B0")) {
@@ -92,8 +90,8 @@ public sealed partial class PcGame {
                 else ElfLeaf(fx,mote,Vector3.up+radial*.45f,.34f,MossLight,light);
             }
         }
-        if(poison||corrosion) {
-            var venom=corrosion?new Color(.84f,.92f,.27f):new Color(.74f,.99f,.29f);
+        if(corrosion) {
+            var venom=new Color(.84f,.92f,.27f);
             var stain=new Color(.30f,.39f,.08f);
             for(int i=0;i<3;i++) {
                 float drip=Mathf.Repeat(time*.93f+i*.3333f+unit.id*.31f,1);
@@ -102,15 +100,7 @@ public sealed partial class PcGame {
                 float a=Mathf.Sin(drip*Mathf.PI);
                 fx.Glow(drop,.17f,.25f,stain,a*.93f,6);
                 fx.Glow(drop+Vector3.up*.067f,.12f,.16f,venom,a*.94f,6);
-                if(i==0)fx.Glow(drop+Vector3.up*.33f,.34f,.45f,stain,a*.66f,14,drip);
-            }
-        }
-        if(renew) {
-            fx.Ground(feet,width*1.17f,MossLight,.57f,0);
-            for(int i=0;i<3;i++) {
-                float phase=Mathf.Repeat(time*.74f+i*.33f,1);
-                var leaf=body+Radial(i*2.0944f+phase)*width+Vector3.up*(.18f+phase*height);
-                ElfLeaf(fx,leaf,Vector3.up+Radial(i)*.45f,.38f,MossLight,Mathf.Sin(phase*Mathf.PI));
+                if(i==0)fx.Stroke(drop,drop+Vector3.up*.55f,.13f,venom,a);
             }
         }
         if(web)NatureSilk(fx,body+Vector3.up*height*.52f,width,height,.68f,time);
@@ -122,7 +112,7 @@ public sealed partial class PcGame {
             }
         }
         if(sleep) {
-            fx.Ground(feet,width*2.1f,MossLight,.34f,7,time*.25f);
+            fx.Ground(feet,width*2.1f,MossLight,.57f,0);
             for(int i=0;i<3;i++) {
                 float p=Mathf.Repeat(time*.61f+i*.3333f,1f);
                 var mote=body+fx.Right*(.66f*Mathf.Sin(p*2.9f))+Vector3.up*(height*.82f+p*height*.58f);
@@ -133,7 +123,7 @@ public sealed partial class PcGame {
     }
 
     void RenderNorthernNaturePulses(BattleVfxBatch fx,Camera camera) {
-        float time=match.Elapsed;
+        float time=EffectClock;
         foreach(var orb in match.NorthernOrbs) {
             var p=Vector2.Lerp(orb.previous,orb.position,Mathf.Clamp01(orb.accumulator/.04f));
             var position=World(p)+Vector3.up*HumanMatch.F(match.Abilities["A04I"],"orbFlyHeight",10);
@@ -183,14 +173,15 @@ public sealed partial class PcGame {
                 var outward=Radial(i*2.39996f+pulse.id*.20f);
                 var edge=Vector3.Cross(outward,Vector3.up);
                 var chunks=ground+outward*reach*(.52f+.09f*(i%4))+Vector3.up*(.15f+life*3.1f-3.1f*life*life);
-                fx.Glow(chunks,.82f+life*2,.55f+life*.8f,dust,Fade(life,.66f)*.75f,14,life);
+                if(ice)fx.Stroke(chunks-outward*.57f,chunks,.15f,IceGlass,Fade(life,.66f));
+                else fx.Quad(chunks,edge*.29f,outward*.43f,dust,Fade(life,.66f),6,0);
                 fx.FrostShard(chunks,Vector3.up,edge,.24f+(i%3)*.10f,.15f+(i%2)*.10f,
                     ice?IceShade:BarkShade,Fade(life,.55f)*.84f);
             }
             break;
         }
         case "north:shackle":
-            fx.Glow(chest,.68f,.63f,FrostWhite,fade*.71f,14,progress);
+            fx.Glow(chest,.68f,.63f,FrostWhite,fade*.87f,0);
             fx.Spray(chest,age,FrostWhite,8,Mathf.Min(radius*2,8),.64f);
             break;
         case "north:freeze":
@@ -205,7 +196,7 @@ public sealed partial class PcGame {
             fx.Spray(chest,age,Gold,9,3.8f,.59f);
             break;
         case "north:orb":
-            WinterOrb(fx,ground+Vector3.up*pulse.visualEndHeight,match.Elapsed+pulse.id*.10f);
+            WinterOrb(fx,ground+Vector3.up*pulse.visualEndHeight,EffectClock+pulse.id*.10f);
             break;
         case "north:blizzard":
             for(int i=0;i<3;i++)WindFront(fx,ground+Vector3.up*(i+1)*1.25f,radius*(.7f+.08f*i),IceGlass,
@@ -220,12 +211,12 @@ public sealed partial class PcGame {
             for(int i=0;i<5;i++) {
                 var drift=Radial(pulse.id+i*2.39996f);
                 var vapor=body+drift*(.49f+age*2.1f)+Vector3.up*(height*(.18f+.13f*(i%3)));
-                fx.Glow(vapor,.68f+age*.75f,height*.17f,AstralLight,fade*.62f,14,progress);
+                fx.Stroke(vapor-drift*.61f,vapor+Vector3.up*.56f,.16f,AstralLight,fade);
             }
-            fx.Ground(ground,1.48f+age*1.72f,new Color(.72f,.81f,.94f),fade*.32f,14,progress);
+            SkillCues.Twist(fx,ground,1.6f,height,progress,AstralLight,fade,2);
             break;
         case "nature:feedback":
-            fx.Glow(chest,.84f,.70f,BattleVfxBatch.Purple,fade,7,age);
+            fx.Glow(chest,.84f,.70f,BattleVfxBatch.Purple,fade,0);
             for(int i=0;i<3;i++) {
                 var socket=chest+Radial(i*2.0944f+age*3.1f)*(.95f-age*.55f);
                 fx.Lightning(chest,socket+Vector3.up*.45f,age+i,fade,4,.83f);
@@ -292,7 +283,7 @@ public sealed partial class PcGame {
         float extent=radius*(.37f+.63f*Mathf.SmoothStep(0,1,t*1.45f));
         float a=Fade(age,duration);
         fx.Ground(center,extent,FrostWhite,a*.88f,13,t);
-        // Uneven layers of drifting powder and dense ice stay close to the impact on the ground.
+        // Short refracted streaks at the base of each rising crystal.
         for(int i=0;i<12;i++) {
             var outward=Radial(seed*.31f+i*2.39996f);
             var side=Vector3.Cross(Vector3.up,outward);
@@ -302,8 +293,9 @@ public sealed partial class PcGame {
             if(present<0)continue;
             var basePoint=center+outward*reach+Vector3.up*.09f;
             float puff=Mathf.Clamp01(present*3);
-            fx.Glow(basePoint+Vector3.up*(.37f+puff*.58f),1.03f+puff*1.24f,.61f+puff*.48f,
-                i%4==0?IceGlass:FrostWhite,a*(.54f+.12f*(i%3)),14,puff);
+            var prism=basePoint+Vector3.up*(.37f+puff*1.12f);
+            fx.Glow(prism,.52f,.71f,i%4==0?IceGlass:FrostWhite,a*.84f);
+            fx.Stroke(basePoint,prism+outward*.58f,.137f,IceGlass,a);
             if(i%3==0)continue;
             float rise=Mathf.SmoothStep(0,1,present*6);
             var direction=(outward*(.27f+.17f*(i%4))+Vector3.up).normalized;
@@ -357,7 +349,7 @@ public sealed partial class PcGame {
             fx.FrostShard(basePoint+forward*width*.20f,(Vector3.up+outward*.29f).normalized,
                 forward,height*.31f,width*.19f,silver,a*.76f);
             var air=basePoint+Vector3.up*height*.15f;
-            fx.Glow(air,width*.63f,height*.17f,FrostWhite,a*.37f,14,Mathf.Repeat(time*.57f,1));
+            fx.Glow(air,width*.32f,height*.13f,FrostWhite,a*.64f);
             float throb=.67f+.23f*Mathf.Sin(time*2.1f+sign);
             fx.Glow(air+forward*width*.33f,.13f,.13f,FrostWhite,a*throb,6);
         }
@@ -388,7 +380,7 @@ public sealed partial class PcGame {
     }
 
     static void WinterOrb(BattleVfxBatch fx,Vector3 point,float time) {
-        fx.Glow(point,.78f,.78f,IceGlass,.71f,7,time*.6f);
+        fx.Glow(point,.78f,.78f,IceGlass,.84f,0);
         fx.Glow(point,.35f,.48f,FrostWhite,.91f,2,time);
         for(int i=0;i<5;i++) {
             var axis=Radial(time*3.8f+i*1.2566f);

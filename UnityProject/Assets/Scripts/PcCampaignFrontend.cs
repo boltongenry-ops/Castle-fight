@@ -75,12 +75,15 @@ public sealed partial class PcGame {
     readonly float[] cardHoverAnim=new float[3];
     Page lastFrontendPage=(Page)(-1);
     float pageTransitionAt=-10f;
+    bool frontendEntering,frontendReturning;
     Texture2D emberDot;
 
     void TrackFrontendTransition(){
         if(page==lastFrontendPage)return;
         bool wasMenu=lastFrontendPage is Page.Main or Page.Setup or Page.Network or Page.Settings or Page.Guide or Page.Progression or Page.Profile;
         bool nowMenu=page is Page.Main or Page.Setup or Page.Network or Page.Settings or Page.Guide or Page.Progression or Page.Profile;
+        frontendEntering=wasMenu&&nowMenu;
+        frontendReturning=page==Page.Main;
         lastFrontendPage=page;
         pageTransitionAt=Time.unscaledTime;
         if(wasMenu&&nowMenu)PlayUiSound(UiSfx.Page);
@@ -89,9 +92,26 @@ public sealed partial class PcGame {
     void DrawFrontendTransitionVeil(){
         if(Event.current.type!=EventType.Repaint)return;
         float dt=Time.unscaledTime-pageTransitionAt;
-        if(dt<0||dt>=.18f)return;
-        float alpha=(1f-Mathf.SmoothStep(0f,1f,dt/.18f))*.26f;
-        Fill(new Rect(0,0,1280,720),new Color(.015f,.028f,.020f,alpha));
+        if(!frontendEntering||dt<0||dt>=.34f)return;
+        float progress=Mathf.SmoothStep(0,1,dt/.34f);
+        float start=-guiOrigin.x/guiScale,width=Screen.width/guiScale;
+        float top=-guiOrigin.y/guiScale,height=Screen.height/guiScale;
+        // A broad travelling penumbra, drawn after the page without moving click targets.
+        const int steps=32;
+        float edge=(width+490)*progress-490;
+        float direction=frontendReturning?-1:1;
+        float x=frontendReturning?start+width-edge:start+edge;
+        float alpha=.79f*(1-progress);
+        var ink=new Color(.009f,.018f,.018f,alpha);
+        if(edge<width)Fill(new Rect(frontendReturning?start:x,top,width-edge,height),ink);
+        for(int i=0;i<steps;i++){
+            float s=(i+1f)/steps;
+            float w=490f/steps;
+            float left=x-direction*w*(frontendReturning?i:i+1);
+            Fill(new Rect(left,top,w+.2f,height),new Color(.009f,.018f,.018f,alpha*(1-s)));
+            if(s>.18f&&s<.84f)Fill(new Rect(left,top,w+.2f,height),
+                new Color(.97f,.76f,.38f,.085f*Mathf.Sin((s-.18f)*4.76f)*Mathf.Sin(progress*Mathf.PI)));
+        }
     }
 
     static AudioClip BuildUiSfx(UiSfx kind){
@@ -380,9 +400,12 @@ public sealed partial class PcGame {
         if(campaignCards){
             float tileWidth=campaignCards.width/3f;
             float fittedHeight=Mathf.Min(campaignCards.height,tileWidth*art.height/art.width);
-            float zoom=1f+h*.045f;
+            float zoom=1f+h*.084f;
             float cropW=(tileWidth-4)/zoom,cropH=fittedHeight/zoom;
             float cx=tileWidth*artIndex+tileWidth*.5f,cy=campaignCards.height*.5f;
+            Vector2 look=Event.current.mousePosition-rect.center;
+            cx+=Mathf.Clamp(look.x/rect.width,-.5f,.5f)*(tileWidth-cropW-4)*.85f*h;
+            cy+=Mathf.Clamp(look.y/rect.height,-.5f,.5f)*(campaignCards.height-cropH)*.6f*h;
             var crop=new Rect(cx-cropW*.5f,cy-cropH*.5f,cropW,cropH);
             if(campaignChrome)DrawAtlasCardPhoto(art,crop);
             else Source(campaignCards,crop,art);

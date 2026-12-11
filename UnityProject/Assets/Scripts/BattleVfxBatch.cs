@@ -70,6 +70,7 @@ internal sealed class BattleVfxBatch : MonoBehaviour {
     }
 
     internal void Begin(Camera camera) {
+        legends?.Clear();
         ContourDraws=0;
         if(contourCommands!=null) {
             contourCommands.Clear();
@@ -98,6 +99,26 @@ internal sealed class BattleVfxBatch : MonoBehaviour {
         material.SetTexture("_ClassicSpells",classic);
         material.SetTexture("_WildSpells",wild);
         material.SetTexture("_FrontierSpells",frontier);
+    }
+
+    // Legacy Animation samples between Update and LateUpdate. Delay only the
+    // battle mesh with visible legends so the glints match this frame's bones.
+    List<(PcModel body,string id,Vector3 feet,float height,float time,HumanMatch.Unit unit)> legends;
+    internal void QueueLegend(PcModel body,string id,Vector3 feet,float height,float time,HumanMatch.Unit unit){
+        if(!LegendMantle.Has(id))return;
+        legends??=new List<(PcModel,string,Vector3,float,float,HumanMatch.Unit)>(4);
+        legends.Add((body,id,feet,height,time,unit));
+    }
+    internal void FinishBattle(){
+        if(legends==null||legends.Count==0)End();
+    }
+    void LateUpdate(){
+        if(legends==null||legends.Count==0)return;
+        foreach(var entry in legends)
+            if(entry.body&&entry.body.gameObject.activeInHierarchy)
+                LegendMantle.Draw(entry.body,entry.id,this,entry.feet,entry.height,entry.time,entry.unit);
+        legends.Clear();
+        End();
     }
 
     internal void End() {

@@ -123,7 +123,16 @@ public sealed partial class HumanMatch {
         })??target;
     }
 
-    public void TickUnit(Unit u,float dt) {var before=u.position;TickUnitCore(u,dt);ObserveCentaurStride(u,before,dt);}
+    public void TickUnit(Unit u,float dt) {
+        if(!Opt(this).unitBatchActive)buildingRoutes.Sync(Huts);
+        var before=u.position;
+        TickUnitCore(u,dt);
+        if(u.position!=before&&!Flying(u)&&!buildingRoutes.Clear(before,u.position)){
+            u.position=before;
+            if(u.pose=="Walk")u.pose="Stand";
+        }
+        ObserveCentaurStride(u,before,dt);
+    }
     void TickUnitCore(Unit u,float dt) {
         var l=Lines[u.kind];
         if(u.pandaSplit||Hidden(u)||Lines[u.kind].category=="visual")return;
@@ -138,15 +147,17 @@ public sealed partial class HumanMatch {
             u.strikeLeft=-1;
             u.attackPoseLeft=0;
         }
-        if(u.strikeLeft>=0&&FindUnit(u.attackTarget) is Unit fleeing&&OnForcedRetreat(fleeing)&&
-            (fleeing.position-u.position).sqrMagnitude>Mathf.Pow((u.pendingWeapon?.range??0)+1,2)){
+        if(u.strikeLeft>=0&&FindUnit(u.attackTarget) is Unit fleeing&&
+            ((Ethereal(fleeing)&&u.pendingWeapon?.attack is not ("magic" or "spells"))||
+             (OnForcedRetreat(fleeing)&&(fleeing.position-u.position).sqrMagnitude>Mathf.Pow((u.pendingWeapon?.range??0)+1,2)))){
             u.strikeLeft=-1;u.cooldown=0;u.attackPoseLeft=0;
         }
         if(u.strikeLeft>=0){u.strikeLeft-=dt;if(u.strikeLeft<=0){Release(u);u.strikeLeft=-1;}u.pose=u.attackPoseLeft>0?"Attack":"Stand";return;}
         if(TryWinterQueenCast(u)||BlackHandCast(u)||PepeTryHeal(u)||TryAutocast(u))return;if(TickNightHunt(u,dt))return;
         if(Ethereal(u)||Disarmed(u)){
             if(Rooted(u)){u.pose="Stand";return;}
-            var disarmGoal=BuilderWaypoint(u.position,BattleCastlePosition(EnemySide(u.team)));
+            var disarmGoal=GroundWaypoint(u,BuilderWaypoint(u.position,BattleCastlePosition(EnemySide(u.team))));
+            if(disarmGoal==u.position){u.pose="Stand";return;}
             u.direction=(disarmGoal-u.position).normalized;
             u.position=Vector2.MoveTowards(u.position,disarmGoal,MoveSpeed(u)*dt);
             u.pose="Walk";
@@ -207,22 +218,27 @@ public sealed partial class HumanMatch {
             bool approachingCastle=ground&&(targetId==-1||stationTarget)&&waypoint==destination&&distance<=Mathf.Min(24,reach+12)
                 &&delta.x*(SideOf(u.team)==0?1:-1)>0;
             if(approachingCastle){
-                var slot=CastleApproach038(u,destination,reach);
+                var slot=GroundWaypoint(u,CastleApproach038(u,destination,reach));
                 var travel=slot-u.position;
                 u.position=Vector2.MoveTowards(u.position,slot,MoveSpeed(u)*dt);
                 if(travel.sqrMagnitude>.01f)u.direction=travel.normalized;
                 return;
             }
+            var direct=waypoint;
+            if(ground)waypoint=GroundWaypoint(u,direct);
+            if(waypoint==u.position){u.pose="Stand";return;}
             Vector2 advance=waypoint-u.position;
             Vector2 heading=advance.normalized;
             // Reach the gate itself before applying a new detour. Otherwise the last
             // two units of travel can become an oscillation beside an occupied gate.
-            bool enteringPassage=ground&&waypoint!=destination&&advance.sqrMagnitude<=4;
+            bool enteringPassage=ground&&(waypoint!=direct||waypoint!=destination&&advance.sqrMagnitude<=4);
             Vector2 direction=ground&&!enteringPassage?GroundSeparation(u,heading):heading;
             Vector2 start=u.position;
             float step=Mathf.Min(MoveSpeed(u)*dt,Mathf.Max(0,distance-reach+.1f));
             var next=enteringPassage?Vector2.MoveTowards(start,waypoint,step):
                 start+direction*Mathf.Min(advance.magnitude,step);
+            if(ground&&!enteringPassage&&!buildingRoutes.Clear(start,next))
+                next=Vector2.MoveTowards(start,waypoint,step);
             u.position=next;
             if((next-start).sqrMagnitude>.000001f)u.direction=(next-start).normalized;
         }
@@ -245,7 +261,12 @@ public sealed partial class HumanMatch {
         var victim=FindUnit(target);if(victim!=null)foreach(var id in u.abilities){var c=Abilities[id];var p=c?["profile"];if((string)c?["kind"]!="bash"||!(Flying(victim)?((string)p?["targets"]??"").Contains("air"):((string)p?["targets"]??"").Contains("ground")))continue;if(Roll()<F(p,"chance")){u.shotDamage+=F(p,"bonus");u.shotStun=F(p,Lines[victim.kind].armorType=="hero"?"hero_duration":"duration");}}if(elvenCritical&&TeamElven[u.team]&&Aspects[u.team]==1)u.shotDamage*=1.25f;CentaurOpening(u);
     }
     void Release(Unit u) {
-        if(Disarmed(u)||!TargetAlive(u.attackTarget))return;var w=u.pendingWeapon;if(w==null)return;CorruptedEnhance(u,ref w);
+        if(Disarmed(u)||!TargetAlive(u.attackTarget))return;
+        var w=u.pendingWeapon;
+        if(w==null)return;
+        // A grounded flyer may take off between the start and release of a melee swing.
+        if(w.type=="normal"&&!w.air&&AirTarget(u.attackTarget)){u.cooldown=0;u.combatTarget=-1;return;}
+        CorruptedEnhance(u,ref w);
         if(BlackHandRelease(u))return;
         bool pepeAim=PepeAimedShot(u,FindUnit(u.attackTarget));
         if(ChaosFighter(u))u.chaosAttackingUntil=Elapsed+1;Vector2 end=TargetPosition(u.attackTarget,u.team);bool storm=ElementalStormReleased(u,u.attackTarget);bool heat=MechHeatReleased(u,u.attackTarget);float miss=WeaponMissChance(u,w);if(miss>0&&Roll()<miss){if(storm){if(w.type=="normal"||w.type=="instant")ElementalStormBurst(u.team,end,u.attackTarget,u);else{var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="elemental_miss";failed.elementalStorm=true;failed.elementalStormSource=u;}}if(heat){if(w.type=="normal"||w.type=="instant")MechHeatBurst(u.team,end,u.attackTarget);else {var failed=AddShot(u.team,u.kind,u.id,u.attackTarget,u.position,end,0,w,0,3);failed.chaosSpell="mech_miss";failed.mechHeat=true;}}ChaosMisses++;PulseAt(u.position,1,Color.white,"Промах");return;}
@@ -441,7 +462,9 @@ public sealed partial class HumanMatch {
     void ResolveAttack(int ownerId,int team,int target,float amount,Weapon w,float stun,bool passives=true,bool handProjectile=false,bool pepeWing=false,bool pepeAim=false) {
         var victim=FindUnit(target);var owner=FindUnit(ownerId);
         if(victim!=null) {
-            if(SameSide(victim.team,team)||CorruptedAirborne(victim)||BerserkImmune(victim,w.attack))return;Ensure(victim);float evasion=Mathf.Max(NightEvasion(victim),PepeEvasion(victim));if(evasion>0&&Roll()<evasion){if(PepeEvasion(victim)>0)PulseAt(victim.position,1.6f,Color.white,"Уклонение",.55f,"pepe:PEva",victim.id);else {
+            if(SameSide(victim.team,team)||CorruptedAirborne(victim)||BerserkImmune(victim,w.attack)||
+                Invulnerable(victim)||(Ethereal(victim)&&w.attack is not ("magic" or "spells")))return;
+            Ensure(victim);float evasion=Mathf.Max(NightEvasion(victim),PepeEvasion(victim));if(evasion>0&&Roll()<evasion){if(PepeEvasion(victim)>0)PulseAt(victim.position,1.6f,Color.white,"Уклонение",.55f,"pepe:PEva",victim.id);else {
                 string art=TeamElven[victim.team]?"elven:evade":TeamNight[victim.team]?"night:evade":null;
                 PulseAt(victim.position,1,Color.white,"Уклонение",art==null?.8f:.53f,art??(victim.abilities.Contains("A0BW")?"nature:dodge":null),victim.id);
             }
@@ -466,7 +489,7 @@ public sealed partial class HumanMatch {
             }
             if(pepeCrown&&victim.hp>0)PulseAt(victim.position,1.2f,Color.yellow,"Коронный удар",.75f,"pepe-wc3:stun",victim.id);
             if(passives)PepeSpikes(victim,owner,dealt,w);
-            if(passives){CentaurAfterWeapon(owner,victim,dealt);var nativeTower=owner==null?Huts.FirstOrDefault(h=>h.id==ownerId&&h.hp>0):null;NerubAfterWeapon(owner,nativeTower,victim,dealt);PandaAfterWeapon(owner,nativeTower,victim);ElementalAfterWeapon(owner,dealt);}ElementalTowerHit(ownerId,team,victim,dealt);UndeadWeaponHit(owner,victim,dealt,w);MechTowerHit(ownerId,team,victim,dealt);NorthernAfterWeapon(ownerId,victim,w);if(owner!=null&&owner.hp>0&&passives){OnHit(owner,victim,dealt,w);if(w.type=="normal"&&victim.auraThorns>0)DamageUnit(owner,dealt*victim.auraThorns,victim.team,"magic",true,false,victim);if(w.type=="normal")foreach(var id in victim.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]=="spiked"&&F(cfg,"reflect")>0){DamageUnit(owner,dealt*F(cfg,"reflect")+F(cfg,"bonus"),victim.team,"magic",true,false,victim);SpikedHits++;}}}else if(victim.hp>0&&Huts.FirstOrDefault(h=>h.id==ownerId&&h.hp>0&&h.paid) is Hut tower&&Lines[tower.kind].abilities.Contains("A020")&&Valid(victim,team,Abilities["A020"],false)) {
+            if(passives){CentaurAfterWeapon(owner,victim,dealt);var nativeTower=owner==null?Huts.FirstOrDefault(h=>h.id==ownerId&&h.hp>0):null;NerubAfterWeapon(owner,nativeTower,victim,dealt);PandaAfterWeapon(owner,nativeTower,victim);if(dealt>0&&owner!=null&&owner.team==team)PandaSpiritHit(owner,victim);ElementalAfterWeapon(owner,dealt);}ElementalTowerHit(ownerId,team,victim,dealt);UndeadWeaponHit(owner,victim,dealt,w);MechTowerHit(ownerId,team,victim,dealt);NorthernAfterWeapon(ownerId,victim,w);if(owner!=null&&owner.hp>0&&passives){OnHit(owner,victim,dealt,w);if(w.type=="normal"&&victim.auraThorns>0)DamageUnit(owner,dealt*victim.auraThorns,victim.team,"magic",true,false,victim);if(w.type=="normal")foreach(var id in victim.abilities){var cfg=Abilities[id];if((string)cfg?["kind"]=="spiked"&&F(cfg,"reflect")>0){DamageUnit(owner,dealt*F(cfg,"reflect")+F(cfg,"bonus"),victim.team,"magic",true,false,victim);SpikedHits++;}}}else if(victim.hp>0&&Huts.FirstOrDefault(h=>h.id==ownerId&&h.hp>0&&h.paid) is Hut tower&&Lines[tower.kind].abilities.Contains("A020")&&Valid(victim,team,Abilities["A020"],false)) {
                 ApplyEffect(victim,"A020",team);
                 PulseAt(victim.position,1.15f,Color.green,"",.57f,"orc:poison",victim.id);
             }

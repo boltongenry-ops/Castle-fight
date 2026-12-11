@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace CastleFight {
-// Projects Godot's authoritative snapshots into the existing PC renderer. This class
+// Projects Unity's authoritative snapshots into the existing PC renderer. This class
 // does not advance the simulation or authorize starting a match by itself.
 public sealed class PcServerReplica {
     readonly HumanMatch world;
@@ -19,11 +19,52 @@ public sealed class PcServerReplica {
     }
     readonly Dictionary<int,ActorMotion> actorMotion=new Dictionary<int,ActorMotion>();
     readonly List<int> expiredMotion=new List<int>();
+    readonly Dictionary<int,HumanMatch.Unit> previous=new Dictionary<int,HumanMatch.Unit>();
+    readonly List<HumanMatch.Unit> nextUnits=new List<HumanMatch.Unit>();
+    readonly List<HumanMatch.Hut> nextHuts=new List<HumanMatch.Hut>();
     int motionFrame;
     int lastFocusSound;
+    // Keep visual events on the same presentation clock as the units and shots.
+    // Moving wave fronts have no birth time on the wire, only a succession of poses.
+    sealed class PulseTrack {
+        public HumanMatch.Pulse pulse;
+        public ProjectileMotion path;
+        public float born,retire;
+        public int frame;
+    }
+    readonly Dictionary<(int,string),PulseTrack> pulseTracks=new Dictionary<(int,string),PulseTrack>();
+    readonly List<(int,string)> expiredPulses=new List<(int,string)>();
+    float lastPulseStamp=float.NegativeInfinity;
+    void Sound(HumanMatch.Pulse pulse){
+        if(pulse.fx!=HumanMatch.PandaFocusFx||pulse.id<=lastFocusSound)return;
+        lastFocusSound=pulse.id;
+        if(pulse.age<.25f)BattleAudio.For(world)?.Spell(pulse.fx,pulse.position);
+    }
+    internal void PresentPulses(float time){
+        world.Pulses.Clear();
+        expiredPulses.Clear();
+        foreach(var pair in pulseTracks){
+            var track=pair.Value;
+            if(time>=track.retire){expiredPulses.Add(pair.Key);continue;}
+            if(time<track.born)continue;
+            var p=track.pulse;
+            if(track.path!=null){
+                var pos=track.path.Sample(time).position;
+                var originOffset=p.visualSourcePosition-p.position;
+                p.position=new Vector2(pos.x,pos.z);
+                p.visualSourcePosition=p.position+originOffset;
+                p.radius=pos.y;
+                p.age=0;
+            }else p.age=time-track.born;
+            world.Pulses.Add(p);
+            Sound(p);
+        }
+        foreach(var key in expiredPulses)pulseTracks.Remove(key);
+    }
     public int UnknownUnits { get; private set; }
     public int UnknownBuildings { get; private set; }
     public bool SupportsBuildingRepair { get; private set; }
+    public bool SupportsRally {get;private set;}
     public bool SupportsBuildingAutocast { get; private set; }
     public bool SupportsUnitRepair { get; private set; }
     public PcServerReplica(HumanMatch world,int slot,Func<int,string,int> unitKind,int[] owners=null) {
@@ -60,11 +101,19 @@ public sealed class PcServerReplica {
         if(!(snapshot?["units"] is JArray actors)||!(snapshot["huts"] is JArray structures)||!(snapshot["banks"] is JArray banks)||banks.Count!=2||!(snapshot["castles"] is JArray castles)||castles.Count!=2)
             throw new FormatException("Incomplete server snapshot");
         if(actors.Count>4096||structures.Count>2048)throw new FormatException("Server snapshot exceeds entity limits");
+        SupportsRally=(bool?)snapshot["building_rally"]==true;
         SupportsBuildingAutocast=(bool?)snapshot["building_autocast"]==true;
         float stamp=Number(snapshot["elapsed"]);
+        var cue=snapshot["legend"] as JObject;
+        int sender=(int?)cue?["owner"]??-1;
+        var lastCue=world.Reveal;
+        world.ReceiveLegend(cue,sender>=0&&sender<world.OwnerCount?Team(sender):-1);
+        // The entire world is immutable between two frames of one authority pause.
+        if(lastCue!=null&&world.Reveal==lastCue&&stamp==world.Elapsed&&(bool?)snapshot["over"]!=true)return;
         if(recordMotion)motionFrame++;
-        var nextUnits=new List<HumanMatch.Unit>();var nextHuts=new List<HumanMatch.Hut>();
-        var previous=world.Units.ToDictionary(x=>x.id);int unknownUnits=0,unknownBuildings=0;
+        nextUnits.Clear();nextHuts.Clear();previous.Clear();
+        foreach(var actor in world.Units)previous[actor.id]=actor;
+        int unknownUnits=0,unknownBuildings=0;
         foreach(JObject row in actors.OfType<JObject>()) {
             int team=(int?)row["t"]??-1;if(team<0||team>=world.OwnerCount)continue;int local=Team(team);if(local<0)continue;
             var point=Point(row["p"]);
@@ -84,11 +133,25 @@ public sealed class PcServerReplica {
             if(kind<0||kind>=world.Lines.Length){unknownUnits++;continue;}
             int id=(int?)row["id"]??0;if(id<=0)continue;
             if(recordMotion)RecordActor(id,point,stamp);
-            var unit=new HumanMatch.Unit { id=id,team=local,kind=kind,position=point,previous=previous.TryGetValue(id,out var old)?old.position:point,direction=direction,pose=pose,attackSerial=Serial(row),hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),maxMana=Part(row,"m",1),armor=Number(row["armor"]),stun=Number(row["stun"]) };
+            // Keep the collections on a stable actor. A polymorph or ownership change gets a clean instance.
+            previous.TryGetValue(id,out var old);
+            float oldHealth=old?.hp??0;
+            int oldSerial=old?.attackSerial??0;
+            var unit=old!=null&&old.kind==kind&&old.team==local&&world.NetworkReplica?old:
+                new HumanMatch.Unit{id=id,team=local,kind=kind};
+            unit.previous=old?.position??point;unit.position=point;unit.direction=direction;
+            unit.pose=pose;unit.attackSerial=Serial(row);unit.hp=Part(row,"hp",0);unit.maxHp=Part(row,"hp",1,1);
+            unit.mana=Part(row,"m",0);unit.maxMana=Part(row,"m",1);unit.armor=Number(row["armor"]);unit.stun=Number(row["stun"]);
+            unit.abilities.Clear();unit.auraIds.Clear();unit.abilityLevels.Clear();unit.effects.Clear();
+            unit.pandaDebts.Clear();unit.spellTimers.Clear();unit.pandaSplit=unit.nightInvisible=false;
+            unit.stasisLeft=unit.critChance=unit.spellResist=unit.evasion=0;unit.critMultiplier=1;
+            if(row["spell_ui"]?["cooldowns"] is JObject cooldowns)
+                foreach(var timer in cooldowns.Properties())if(Number(timer.Value)>0)unit.spellTimers[timer.Name]=Number(timer.Value);
             unit.nerubSwallowed=(bool?)row["swallowed"]==true;
             if(row["moon"] is JArray moon&&moon.Count>=3)
                 world.MoonGuards[unit.id]=new HumanMatch.MoonGuard{shield=(float)moon[0],
                     echoAt=stamp-(float)moon[1],echoSerial=(int)moon[2]};
+            else world.MoonGuards.Remove(id);
             if(row["abilities"] is JArray abilities)foreach(var ability in abilities)if(ability.Type==JTokenType.String)unit.abilities.Add((string)ability);
             if(row["auras"] is JArray auras)foreach(var aura in auras)if(aura.Type==JTokenType.String)unit.auraIds.Add((string)aura);
             if(row["state"] is JObject state){
@@ -112,8 +175,8 @@ public sealed class PcServerReplica {
             }
             if(old!=null){
                 var line=world.Lines[kind];
-                if(old.hp>0&&unit.hp<=0)BattleAudio.For(world)?.Death(line.unit,point);
-                else if(unit.attackSerial!=old.attackSerial&&pose.StartsWith("Attack",StringComparison.OrdinalIgnoreCase)
+                if(oldHealth>0&&unit.hp<=0)BattleAudio.For(world)?.Death(line.unit,point);
+                else if(unit.attackSerial!=oldSerial&&pose.StartsWith("Attack",StringComparison.OrdinalIgnoreCase)
                     &&line.weapons.Length>0&&line.weapons[0].type=="normal")BattleAudio.For(world)?.Contact(line.unit,null,false,point);
             }
             nextUnits.Add(unit);
@@ -123,7 +186,7 @@ public sealed class PcServerReplica {
             int kind=world.Kind((string)row["line_raw"]??"");
             if(kind<0){unknownBuildings++;continue;}int id=(int?)row["id"]??0;if(id<=0)continue;
             Vector2 p=Point(row["p"]);int x=Mathf.RoundToInt((p.x*30-(HumanMatch.SideOf(local)==0?-6080:2112))/128);float wy=p.y*30;int y=HumanMatch.BuildRow(wy,true);
-            nextHuts.Add(new HumanMatch.Hut { id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row),nerubCorrosionUntil=stamp+Number(row["corrosion"]) });
+            nextHuts.Add(new HumanMatch.Hut { rally=row["rally"] is JArray ? Point(row["rally"]) : (Vector2?)null,id=id,team=local,kind=kind,x=x,y=y,position=p,paid=(bool?)row["paid"]??true,started=(bool?)row["started"]??true,buildLeft=Number(row["build_left"]),spent=(int?)row["spent"]??0,baseCost=(int?)row["cost"]??0,hp=Part(row,"hp",0),maxHp=Part(row,"hp",1,1),mana=Part(row,"m",0),income=Number(row["income"]),spawnLeft=Number(row["timer"]),paused=(bool?)row["paused"]??false,attackPoseLeft=Pose(row)=="Attack"?1f:0f,attackSerial=Serial(row),nerubCorrosionUntil=stamp+Number(row["corrosion"]) });
         }
         if(world.MoonGuards.Count>0){
             var living=new HashSet<int>(nextUnits.Where(unit=>unit.hp>0).Select(unit=>unit.id));
@@ -132,6 +195,7 @@ public sealed class PcServerReplica {
         world.Units.Clear();world.Units.AddRange(nextUnits);world.Huts.Clear();world.Huts.AddRange(nextHuts);
         for(int serverTeam=0;serverTeam<2;serverTeam++) {
             int local=owners!=null?serverTeam:Team(serverTeam);var bank=banks[serverTeam];world.Gold[local]=Number(bank["gold"]);world.Wood[local]=(int?)bank["wood"]??0;world.LegendaryLimit[local]=(int?)bank["limit"]??1;world.CastleHp[local]=Number(castles[serverTeam]?["hp"],HumanMatch.CastleMax);
+            world.ReplicaCastleMax[local]=Number(castles[serverTeam]?["maxHp"],0);
             world.NetworkReservedGold[local]=(int?)bank["reserved_gold"]??0;world.NetworkReservedWood[local]=(int?)bank["reserved_wood"]??0;world.NetworkReservedSlots[local]=(int?)bank["reserved_slots"]??0;
             var bag=world.Inventories[local];bag.slots.Clear();if(bank["items"] is JArray items)foreach(JObject item in items.OfType<JObject>()){string id=(string)item["id"]??"";if(world.ItemCatalog[id]!=null)bag.slots.Add(new HumanMatch.ItemSlot {id=id,count=(int?)item["count"]??1,cooldown=Number(item["cooldown"])});}
             if(bank["stock"] is JObject stocks)foreach(var entry in stocks.Properties())if(bag.stocks.TryGetValue(entry.Name,out var stock)){stock.count=(int?)entry.Value["count"]??0;stock.next=Number(entry.Value["next"]);}
@@ -146,10 +210,21 @@ public sealed class PcServerReplica {
             foreach(int id in expiredMotion)actorMotion.Remove(id);
         }
         world.Elapsed=stamp;UnknownUnits=unknownUnits;UnknownBuildings=unknownBuildings;
-        if(snapshot["pulses"] is JArray pulses){
+        if(!recordMotion||stamp<lastPulseStamp-.001f||stamp-lastPulseStamp>1f){
+            pulseTracks.Clear();
             world.Pulses.Clear();
-            foreach(var row in pulses.OfType<JObject>()){
-                var color=row["color"];
+            if(stamp<lastPulseStamp-.001f)lastFocusSound=0;
+        }
+        lastPulseStamp=stamp;
+        if(snapshot["pulses"] is JArray pulses){
+            foreach(var entry in pulses){
+                if(!(entry is JObject row)||!(row["color"] is JArray color)||color.Count<4)continue;
+                var key=((int?)row["i"]??0,(string)row["fx"]);
+                if(recordMotion&&pulseTracks.TryGetValue(key,out var existing)&&existing.path==null){
+                    existing.frame=motionFrame;
+                    existing.retire=existing.born+existing.pulse.duration;
+                    continue;
+                }
                 var pulse=new HumanMatch.Pulse{
                     id=(int?)row["i"]??0,position=Point(row["p"]),radius=Number(row["r"]),
                     text=(string)row["txt"],fx=(string)row["fx"],age=Number(row["age"]),duration=Number(row["duration"]),
@@ -159,13 +234,21 @@ public sealed class PcServerReplica {
                     visualEndHeight=row["p"] is JArray end?Number(end[1]):0,
                     color=new Color(Number(color[0]),Number(color[1]),Number(color[2]),Number(color[3],1))
                 };
-                world.Pulses.Add(pulse);
-                if(pulse.fx==HumanMatch.PandaFocusFx&&pulse.id>lastFocusSound){
-                    lastFocusSound=pulse.id;
-                    if(pulse.age<.25f)BattleAudio.For(world)?.Spell(pulse.fx,pulse.position);
+                if(!recordMotion){world.Pulses.Add(pulse);Sound(pulse);continue;}
+                if(!pulseTracks.TryGetValue(key,out var track)){
+                    track=new PulseTrack{born=stamp-pulse.age};
+                    if(pulse.fx is "naga-wave-front" or "undead_wave" or "north:orb" or "corrupted:wave:flight" or "jade-keg-flight")
+                        track.path=new ProjectileMotion();
+                    pulseTracks.Add(key,track);
                 }
+                track.frame=motionFrame;
+                track.pulse=pulse;
+                track.retire=stamp+pulse.duration-pulse.age;
+                track.path?.Push(new Vector3(pulse.position.x,pulse.radius,pulse.position.y),Quaternion.identity,stamp);
             }
         }
+        if(recordMotion)foreach(var track in pulseTracks.Values)
+            if(track.frame!=motionFrame)track.retire=Mathf.Min(track.retire,stamp);
         if((bool?)snapshot["over"]==true){int winner=(int?)snapshot["winner"]??-1;world.Winner=winner<0||owners!=null?winner:Team(winner);}
     }
     public static JObject Command(string kind,JObject data=null) {var command=data==null?new JObject():(JObject)data.DeepClone();command["kind"]=kind;return new JObject { ["type"]="command",["command"]=command };}
@@ -180,6 +263,8 @@ public sealed class PcServerReplica {
         if(string.IsNullOrEmpty(raw))throw new ArgumentException("A building rawcode is required",nameof(raw));
         return Command("build",new JObject { ["raw"]=raw,["point"]=CommandPoint(point),["queued"]=queued });
     }
+    public static JObject Rally(int id,Vector2 point)=>
+        Command("rally",new JObject{["id"]=id,["point"]=CommandPoint(point)});
     public static JObject BuildingAutocast(int id,string spell,bool enabled)=>
         Command("building_autocast",new JObject{["id"]=id,["spell"]=spell,["enabled"]=enabled});
     public static JObject BuildingAction(string kind,int id,string raw=null) {

@@ -76,6 +76,7 @@ internal static class AuthoredRaceBalance {
 
     static JObject ApplyBuildingReach(JObject catalog){
         var abilities=catalog["abilities"];
+        ApplyFlightRules(catalog);
         ApplyAuthoredMissileArt(catalog);
         void Describe(string id,string text){
             if(abilities?[id] is JObject skill){skill["global"]=true;skill["description"]=text;}
@@ -105,6 +106,94 @@ internal static class AuthoredRaceBalance {
             if(abilities["BHJu"] is JObject wound)wound["description"]=$"Получаемое лечение снижено на 50% на {F(judgment,"duration",6)} с.";
         }
         return catalog;
+    }
+    // These are replacements of unit types, even in trials that retain old prices.
+    // Normalize old bundled, Ultimate and dedicated JSON before reading any weapons.
+    static void ApplyFlightRules(JObject catalog){
+        var abilities=(JObject)catalog["abilities"];
+        bool centaur=false,pandaren=false;
+        foreach(var row in catalog["lines"]){
+            var stats=row["stats"];
+            string raw=(string)row["unit"];
+            if(stats==null)continue;
+            var weapon=(stats["weapons"] as JArray)?.FirstOrDefault() as JObject;
+            if(weapon!=null&&(raw is "n000" or "nP01" or "nP02")){
+                bool air=raw=="n000";
+                stats["can_air"]=weapon["can_air"]=air;
+                weapon["targets"]=air?"air,debris,ground,item,structure,tree,ward":"ground,structure";
+            }
+            if(raw is "cU03" or "cU13"){
+                centaur=true;
+                bool elite=raw=="cU13";
+                row["name"]=elite?"Пик багровых бурь":"Гнездо змеев ветра";
+                row["unitName"]=elite?"Багровый змей бурь":"Змей ветров";
+                stats["flying"]=true;
+                stats["fly_height"]=elite?7.6f:7.0f;
+                stats["hp"]=elite?780:440;
+                stats["armor"]=elite?4:2;
+                stats["armor_type"]="light";
+                stats["range"]=elite?16:15;
+                stats["damage"]=elite?74:42;
+                stats["cooldown"]=elite?1.45f:1.50f;
+                var w=stats["weapons"][0];
+                w["damage"]=elite?74:42;w["cooldown"]=elite?1.45f:1.50f;w["range"]=elite?16:15;
+                w["damage_point"]=0.45f;w["backswing"]=0.45f;w["missile_arc"]=0.12f;
+                w["attack_type"]="pierce";w["weapon_type"]="missile";w["missile_speed"]=38;w["missile_homing"]=true;
+                w["missile"]=elite?@"Abilities\Weapons\GryphonRiderMissile\GryphonRiderMissile.mdl":@"Abilities\Weapons\FrostWyrmMissile\FrostWyrmMissile.mdl";
+                w["can_ground"]=true;w["can_air"]=true;w["can_structure"]=true;
+                string skill=elite?"CT28":"CT27";
+                stats["abilities"]=new JArray(skill);
+                stats["ability"]=skill;
+            }
+            switch(raw){
+                case "nP0B":
+                case "nP0C":
+                    pandaren=true;
+                    bool storm=raw=="nP0C";
+                    row["unitName"]=storm?"Небесный змей бурь":"Змей ци";
+                    stats["flying"]=true;
+                    stats["fly_height"]=storm?7.4f:6.8f;
+                    stats["hp"]=storm?860:500;
+                    stats["armor"]=storm?4:2;
+                    stats["armor_type"]="light";
+                    stats["range"]=storm?16:15;
+                    stats["damage"]=storm?98:56;
+                    stats["cooldown"]=storm?1.70f:1.75f;
+                    if(weapon!=null){
+                        weapon["damage"]=storm?98:56;weapon["cooldown"]=storm?1.70f:1.75f;weapon["range"]=storm?16:15;
+                        weapon["damage_point"]=0.50f;weapon["backswing"]=0.50f;weapon["missile_arc"]=0.15f;
+                        weapon["attack_type"]="magic";weapon["weapon_type"]="missile";weapon["missile_speed"]=34;weapon["missile_homing"]=true;
+                        weapon["missile"]=@"Abilities\Weapons\FaerieDragonMissile\FaerieDragonMissile.mdl";
+                        weapon["can_ground"]=true;weapon["can_air"]=true;weapon["can_structure"]=true;
+                    }
+                    string wyrmSkill=storm?"APW2":"APW1";
+                    stats["abilities"]=new JArray(wyrmSkill);
+                    stats["ability"]=wyrmSkill;
+                    break;
+            }
+        }
+        if(centaur){
+            abilities["CT27"]=new JObject{
+                ["id"]="CT27",["name"]="Порыв бури",["kind"]="passive",
+                ["description"]="Каждая третья атака выпускает молнию ещё в одного врага в радиусе 260 на 45 магического урона и снижает броню основной цели на 2 на 4 с."
+            };
+            abilities["CT28"]=new JObject{
+                ["id"]="CT28",["name"]="Грозовой шквал",["kind"]="passive",
+                ["description"]="Каждая третья атака выпускает цепную молнию ещё в двух врагов в радиусе 300 на 75 магического урона, снижает броню основной цели на 4 и замедляет её на 20% на 5 с."
+            };
+            abilities["CT29"]=new JObject{["id"]="CT29",["name"]="Порыв бури",["kind"]="debuff",["armor"]=-2,["duration"]=4,["stack_group"]="CT29",["description"]="Броня снижена на 2."};
+            abilities["CT2A"]=new JObject{["id"]="CT2A",["name"]="Грозовой шквал",["kind"]="debuff",["armor"]=-4,["speed"]=-.20f,["duration"]=5,["stack_group"]="CT29",["description"]="Броня снижена на 4, скорость передвижения −20%."};
+        }
+        if(pandaren){
+            abilities["APW1"]=new JObject{
+                ["id"]="APW1",["name"]="Поток ци",["kind"]="passive",
+                ["description"]="Обычные атаки выжигают до 18 маны врага и наносят столько же доп. магического урона. Раз в 8 с восстанавливает 30 маны ближайшему союзному заклинателю в радиусе 450."
+            };
+            abilities["APW2"]=new JObject{
+                ["id"]="APW2",["name"]="Небесный вихрь ци",["kind"]="passive",
+                ["description"]="Обычные атаки выжигают до 32 маны врага с доп. магическим уроном. Раз в 7 с восстанавливает 50 маны до двум союзным заклинателям в радиусе 500 и ускоряет их атаки на 20% на 4 с."
+            };
+        }
     }
     static void ApplyAuthoredMissileArt(JObject catalog){
         foreach(var row in catalog["lines"]){
@@ -168,28 +257,6 @@ internal static class AuthoredRaceBalance {
                 stats["hp"]=1180;
                 stats["damage"]=stats["weapons"][0]["damage"]=66;
             }
-            if(raw is "cU03" or "cU13"){
-                bool elite=raw=="cU13";
-                row["name"]=elite?"Пик багровых бурь":"Гнездо змеев ветра";
-                row["unitName"]=elite?"Багровый змей бурь":"Змей ветров";
-                stats["flying"]=true;
-                stats["fly_height"]=elite?7.6f:7.0f;
-                stats["hp"]=elite?780:440;
-                stats["armor"]=elite?4:2;
-                stats["armor_type"]="light";
-                stats["range"]=elite?16:15;
-                stats["damage"]=elite?74:42;
-                stats["cooldown"]=elite?1.45f:1.50f;
-                var w=stats["weapons"][0];
-                w["damage"]=elite?74:42;w["cooldown"]=elite?1.45f:1.50f;w["range"]=elite?16:15;
-                w["damage_point"]=0.45f;w["backswing"]=0.45f;w["missile_arc"]=0.12f;
-                w["attack_type"]="pierce";w["weapon_type"]="missile";w["missile_speed"]=38;w["missile_homing"]=true;
-                w["missile"]=elite?@"Abilities\Weapons\GryphonRiderMissile\GryphonRiderMissile.mdl":@"Abilities\Weapons\FrostWyrmMissile\FrostWyrmMissile.mdl";
-                w["can_ground"]=true;w["can_air"]=true;w["can_structure"]=true;
-                string skill=elite?"CT28":"CT27";
-                stats["abilities"]=new JArray(skill);
-                stats["ability"]=skill;
-            }
             if(raw=="cU14"){
                 foreach(var ability in stats["abilities"].ToArray())
                     if((string)ability=="CT03")ability.Replace(new JValue(seniorHarpoon));
@@ -212,16 +279,6 @@ internal static class AuthoredRaceBalance {
             }
         }
 
-        abilities["CT27"]=new JObject{
-            ["id"]="CT27",["name"]="Порыв бури",["kind"]="passive",
-            ["description"]="Каждая третья атака выпускает молнию ещё в одного врага в радиусе 260 на 45 магического урона и снижает броню основной цели на 2 на 4 с."
-        };
-        abilities["CT28"]=new JObject{
-            ["id"]="CT28",["name"]="Грозовой шквал",["kind"]="passive",
-            ["description"]="Каждая третья атака выпускает цепную молнию ещё в двух врагов в радиусе 300 на 75 магического урона, снижает броню основной цели на 4 и замедляет её на 20% на 5 с."
-        };
-        abilities["CT29"]=new JObject{["id"]="CT29",["name"]="Порыв бури",["kind"]="debuff",["armor"]=-2,["duration"]=4,["stack_group"]="CT29",["description"]="Броня снижена на 2."};
-        abilities["CT2A"]=new JObject{["id"]="CT2A",["name"]="Грозовой шквал",["kind"]="debuff",["armor"]=-4,["speed"]=-.20f,["duration"]=5,["stack_group"]="CT29",["description"]="Броня снижена на 4, скорость передвижения −20%."};
         abilities["CT24"]["senior_range"]=18;
         abilities["CT24"]["description"]="За 30 маны лечит до четырёх самых раненых союзников на 35 HP в радиусе 450. Хранительница ритма лечит на 70 HP в радиусе 540. Перезарядка 8 с.";
         abilities["CT15"]["description"]="За 45 маны создаёт пески в радиусе 180 под видимым наземным врагом на расстоянии до 900. Поле держится 6 с и снижает скорость движения на 25%, атаки — на 10%. Легендарный тотем снижает скорость движения на 40% и наносит 24 магического урона/с до восьми врагам. Поля не складываются. Перезарядка 12 с.";
@@ -333,45 +390,12 @@ internal static class AuthoredRaceBalance {
                 case "nP07": stats["hp"]=360;break;
                 case "nP09": stats["hp"]=640;stats["damage"]=50;if(weapon!=null)weapon["damage"]=50;break;
                 case "nP0A": stats["hp"]=1100;stats["armor"]=8;stats["damage"]=94;if(weapon!=null)weapon["damage"]=94;break;
-                case "nP0B":
-                case "nP0C":
-                    bool storm=raw=="nP0C";
-                    row["unitName"]=storm?"Небесный змей бурь":"Змей ци";
-                    stats["flying"]=true;
-                    stats["fly_height"]=storm?7.4f:6.8f;
-                    stats["hp"]=storm?860:500;
-                    stats["armor"]=storm?4:2;
-                    stats["armor_type"]="light";
-                    stats["range"]=storm?16:15;
-                    stats["damage"]=storm?98:56;
-                    stats["cooldown"]=storm?1.70f:1.75f;
-                    if(weapon!=null){
-                        weapon["damage"]=storm?98:56;weapon["cooldown"]=storm?1.70f:1.75f;weapon["range"]=storm?16:15;
-                        weapon["damage_point"]=0.50f;weapon["backswing"]=0.50f;weapon["missile_arc"]=0.15f;
-                        weapon["attack_type"]="magic";weapon["weapon_type"]="missile";weapon["missile_speed"]=34;weapon["missile_homing"]=true;
-                        weapon["missile"]=@"Abilities\Weapons\FaerieDragonMissile\FaerieDragonMissile.mdl";
-                        weapon["can_ground"]=true;weapon["can_air"]=true;weapon["can_structure"]=true;
-                    }
-                    string wyrmSkill=storm?"APW2":"APW1";
-                    stats["abilities"]=new JArray(wyrmSkill);
-                    stats["ability"]=wyrmSkill;
-                    break;
                 case "nP0D": stats["damage"]=118;if(weapon!=null)weapon["damage"]=118;break;
             }
             if(nerub)switch(raw){
                 case "nN07": stats["hp"]=330;break;
                 case "nN09": stats["hp"]=350;break;
             }
-        }
-        if(pandaren){
-            abilities["APW1"]=new JObject{
-                ["id"]="APW1",["name"]="Поток ци",["kind"]="passive",
-                ["description"]="Обычные атаки выжигают до 18 маны врага и наносят столько же доп. магического урона. Раз в 8 с восстанавливает 30 маны ближайшему союзному заклинателю в радиусе 450."
-            };
-            abilities["APW2"]=new JObject{
-                ["id"]="APW2",["name"]="Небесный вихрь ци",["kind"]="passive",
-                ["description"]="Обычные атаки выжигают до 32 маны врага с доп. магическим уроном. Раз в 7 с восстанавливает 50 маны до двум союзным заклинателям в радиусе 500 и ускоряет их атаки на 20% на 4 с."
-            };
         }
     }
 

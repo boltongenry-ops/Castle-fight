@@ -251,8 +251,8 @@ public sealed partial class PcGame {
             theme.DrawFrame(new Rect(549,1,181,53));
         }
         var font=theme.Top(button);
-        GUI.Label(new Rect(555,4,49,20),match.CastleHp[0].ToString("F0"),new GUIStyle(font){normal={textColor=new Color(.61f,.79f,1)}});
-        GUI.Label(new Rect(672,4,50,20),match.CastleHp[1].ToString("F0"),new GUIStyle(font){normal={textColor=new Color(1,.64f,.51f)}});
+        GUI.Label(new Rect(555,4,49,20),CastleReadout(match.CastleHp[0]).ToString(),new GUIStyle(font){normal={textColor=new Color(.61f,.79f,1)}});
+        GUI.Label(new Rect(672,4,50,20),CastleReadout(match.CastleHp[1]).ToString(),new GUIStyle(font){normal={textColor=new Color(1,.64f,.51f)}});
         GUI.Label(new Rect(606,4,63,20),"Раунд "+series.Round,font);
         var timer=new Rect(556,24,atmosphere.Active?76:167,23);
         GUI.Label(timer,TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),font);

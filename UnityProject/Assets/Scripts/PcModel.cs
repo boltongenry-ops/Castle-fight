@@ -6,6 +6,7 @@ namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
     internal bool DemonicTwinSkin {get;set;}
     internal bool HdWispHidden;
+    internal LegendMantle mantle;
     internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
     Animation player;NativeAppearance appearance;string pose;int previousAttack=-1;
@@ -141,6 +142,11 @@ public sealed class PcModel : MonoBehaviour {
         skin.sharedMaterials=materials;
     }
     void OnDestroy(){if(soulHalo)Destroy(soulHalo);}
+#if UNITY_EDITOR
+    internal void InitializeLegendPreview(){
+        if(!Application.isPlaying&&!player)Awake();
+    }
+#endif
     void Awake() {
         if(raw==HumanMatch.NerubSiegeUnit&&animatedRoot)
             AcidMuzzle=animatedRoot.transform.Find("Siege Crawler rig/Hull/AcidMuzzle");
@@ -193,6 +199,7 @@ public sealed class PcModel : MonoBehaviour {
         Play("Stand");
     }
     void OnDisable(){
+        mantle?.Reset();
         restorePose=true;
         SampleRosterSpell(null,0);
     }
@@ -293,6 +300,29 @@ public sealed class PcModel : MonoBehaviour {
         return best;
     }
     public void SamplePose(){if(player)player.Sample();}
+    // Showcase copies run from the authoritative scene clock, including on reconnect.
+    internal void SampleLegendPose(float age,bool building){
+        if(!player)return;
+        var idle=Choose("Stand");
+        if(!idle)return;
+        var accent=building?null:Choose("Spell")??Choose("Attack");
+        float progress=Mathf.Clamp01((age-.52f)/1.88f);
+        float weight=accent?Mathf.SmoothStep(0,1,Mathf.Min(progress,1-progress)*6):0;
+        var baseState=player[idle.name];
+        baseState.wrapMode=WrapMode.Loop;
+        baseState.enabled=true;baseState.speed=0;baseState.weight=1-weight;
+        baseState.time=Mathf.Repeat(age*.83f,Mathf.Max(.01f,idle.length));
+        if(accent){
+            var action=player[accent.name];
+            action.wrapMode=WrapMode.ClampForever;
+            action.enabled=weight>0;action.speed=0;action.weight=weight;
+            action.time=progress*accent.length;
+        }
+        player.cullingType=AnimationCullingType.AlwaysAnimate;
+        player.Sample();
+        var current=weight>.5f?accent:idle;
+        if(appearance&&pose!=current.name){pose=current.name;appearance.SetClip(current.name);}
+    }
     public AnimationClip StandClip()=>Choose("Stand");
     public float ClassicHeight=>reforged&&godotHeight>0?godotHeight:appearance?appearance.AuthoredHeight*animatedRoot.transform.localScale.x:0;
     public bool HeadBounds(out Bounds result) {

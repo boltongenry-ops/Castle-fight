@@ -108,8 +108,17 @@ public sealed partial class HumanMatch {
         if(curse==null){curse=new HellCurse {target=target.id};HellCurses.Add(curse);}curse.team=shot.team;curse.sourceId=shot.sourceId;curse.left=duration;curse.dps=shot.chaosDps;target.strikeLeft=-1;target.pendingWeapon=null;
         DamageHut(target,shot.damage,"chaos",shot.team,true,sourceId:shot.sourceId);PulseAt(target.position,3,new Color(1,.2f,.05f),"Кулак ада · "+duration+" сек.",.9f,"chaos:fist-impact");
     }
+    bool CanCurse(Unit source,Unit target,JToken cfg)=>
+        Valid(target,source.team,cfg,false)&&Vector2.Distance(source.position,target.position)<=F(cfg,"range")&&
+        !target.effects.Any(e=>e.id=="A01G"&&e.left>0);
+    bool CursePending(Unit source,Unit target){
+        foreach(var ally in Units)
+            if(ally!=source&&ally.hp>0&&ally.pendingSpell=="A01G"&&ally.castLeft>=0&&
+               ally.spellTarget==target.id&&SameSide(ally.team,source.team))return true;
+        return false;
+    }
     bool CastChaosCurse(Unit source,Unit target) {
-        var cfg=Abilities["A01G"];if(!Valid(target,source.team,cfg,false)||Vector2.Distance(source.position,target.position)>F(cfg,"range"))return false;
+        if(!CanCurse(source,target,Abilities["A01G"]))return false;
         if(!target.spellTimers.TryGetValue("spell_shield",out float wait)||wait<=0)foreach(string id in target.abilities)if((string)Abilities[id]?["kind"]=="shield"){target.spellTimers["spell_shield"]=F(Abilities[id],"cd");PulseAt(target.position,1.5f,Color.cyan,"Магический щит",.8f,"shield",target.id);return true;}
         ApplyEffect(target,"A01G",source.team);PulseAt(target.position,1.5f,new Color(.6f,.1f,.8f),"Проклятие",.8f,"chaos:hex",target.id);return true;
     }

@@ -23,12 +23,12 @@ public sealed partial class PcGame {
         for(int roll=0;roll<10;roll++) {
             ChaosClear();target=NatureUnit(1,"h000",Vector2.zero);target.mana=100;target.spellResist=0;float hp=target.hp,max=target.maxHp,gold=match.Gold[0];int kills=match.Kills;
             if(roll==1||roll==2)target.hp=target.maxHp=100000;
-            match.ChaosGiftOutcome(target,0,roll);
+            var normalSpeed=match.MoveSpeed(target);match.ChaosGiftOutcome(target,0,roll);
             if(roll==0)Check(target.hp==0&&match.Gold[0]==gold&&!match.Corpses.Any(c=>c.unit==target),"Gift roll 0 kills without bounty or corpse");
             else if(roll==1||roll==2){float expected=(roll==1?50000:500)*match.Multiplier("normal",match.Lines[target.kind].armorType)*HumanMatch.ArmorFactor(target.armor);Check(Mathf.Abs(100000-target.hp-expected)<.02f,"Gift roll "+roll+" uses ordinary damage and armor");}
             else if(roll==3){Check(target.maxHp==max+400&&target.hp==target.maxHp&&target.abilities.Contains("A06U"),"Gift roll 3 permanently grants 400 HP, 25 damage and full healing");match.ChaosGiftOutcome(target,0,3);Check(target.maxHp==max+400,"Permanent Chaos Gift empowerment does not stack");}
             else if(roll==4){Check(match.Disarmed(target)&&match.Silenced(target)&&!match.Disabled(target)&&match.WeaponFor(target)==null,"Gift Hex blocks weapons and spells while allowing movement");}
-            else if(roll==5){Check(match.Ethereal(target)&&Mathf.Abs(match.Stat(target,"speed")+.8f)<.001f,"Gift Banish retains ethereal state and eighty percent slow");}
+            else if(roll==5){Check(match.Ethereal(target)&&Mathf.Abs(match.MoveSpeed(target)-normalSpeed*.2f)<.001f,"Gift Banish retains ethereal state and eighty percent slow");}
             else if(roll==6)Check(target.stun==6&&target.hp<hp,"Gift Storm Bolt deals damage and stuns for six seconds");
             else if(roll==7)Check(target.hp==0&&match.Kills==kills&&!match.Corpses.Any(c=>c.unit==target)&&match.Units.Any(u=>u.hp>0&&u.team==0&&match.Lines[u.kind].unit=="n01S"),"Gift transformation creates allied Mutation without death rewards or death summons");
             else Check(target.hp==hp&&target.effects.Count==0,"Gift roll "+roll+" deliberately has no effect");
@@ -57,7 +57,8 @@ public sealed partial class PcGame {
         ChaosClear();caster=ChaosHut(0,"h01E",Vector2.zero);ChaosHut(1,"h01M",Vector2.right*6);Check(!match.CastChaosBuilding(caster,"A01E")&&caster.mana==43,"Hell Fist cannot select legendary buildings or the castle and does not waste mana");
         ChaosClear();var curser=NatureUnit(0,"h01C",new Vector2(-146,32));target=NatureUnit(1,"h000",new Vector2(-140,32));target.hp=target.maxHp=100000;target.stun=100;
         Check(match.Cast(curser,"A01G",target.id)&&Mathf.Abs(match.MissChance(target)-.35f)<.001f&&target.effects.Any(e=>e.id=="A01G"&&e.left==45),"Altar fighter spends twenty mana to apply a visible forty-five-second curse with thirty-five percent misses");
-        target.effects.First(e=>e.id=="A01G").left=1;curser.mana=100;Check(match.Cast(curser,"A01G",target.id)&&target.effects.First(e=>e.id=="A01G").left==45&&curser.mana==80,"Curse refreshes an existing debuff and pays its mana again");
+        curser.mana=100;curser.spellTimers["A01G"]=0;
+        Check(!match.Cast(curser,"A01G",target.id)&&target.effects.First(e=>e.id=="A01G").left==45&&curser.mana==100,"Active curse blocks repeats without spending mana");
         target.stun=0;target.cooldown=0;curser.stun=100;curser.hp=curser.maxHp=100000;target.position=curser.position+Vector2.right;target.attackOverride=1;int missed=match.ChaosMisses;for(int i=0;i<180;i++){target.cooldown=0;Tick(.1f);}Check(match.ChaosMisses>missed,"Cursed ordinary attacks actually miss during combat");
         RenderMatch();builderSelected=false;selectedHut=-1;selectedUnit=target.id;controls.FocusWorld(World(curser.position),22);yield return Shot(folder,"04-chaos-curse");Check(units[curser.id].raw=="n008"&&!units[curser.id].reforged,"Altar fighter renders its original classic model");
         ChaosClear();var mutation=NatureUnit(0,"n01S",new Vector2(-146,32));RenderMatch();selectedUnit=mutation.id;yield return Shot(folder,"05-chaos-mutation");Check(units[mutation.id].raw=="n01S"&&!units[mutation.id].reforged,"Mutation has its own classic model rather than a substituted fighter");

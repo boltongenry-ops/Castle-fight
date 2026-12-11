@@ -34,6 +34,7 @@ public sealed partial class PcGame {
         internal Vector3 hammerOffset;
         internal int lastSerial;
         internal float windupAt=-1;
+        internal VitalArt.Fluid blood,poison;
     }
 
     const string HumanLightningPath="human:hammer-chain";
@@ -135,14 +136,17 @@ public sealed partial class PcGame {
         foreach(var model in state.sockets.Keys)if(!model)state.expired.Add(model);
         foreach(var model in state.expired)state.sockets.Remove(model);
         fx.Begin(camera);
-        float time=match.Elapsed+(1-alpha)*.05f;
+        float time=match.NetworkReplica?EffectClock:match.Elapsed-(1-alpha)*.05f;
         foreach(var u in match.Units) {
             if(u.hp<=0||!units.TryGetValue(u.id,out var view)||!ShowUnitArt036(u,view))continue;
             Vector3 body=view.transform.position;
             if(!HumanScreenVisible(camera,body))continue;
-            Vector3 feet=World(u.position);
+            Vector3 feet=World(PresentedNetworkActor(u.id,u.position));
             float height=Mathf.Clamp(view.godotHeight>0?view.godotHeight:2.35f,1.4f,5.6f);
             float phase=time+u.id*.17f;
+            var contact=body;
+            contact.y=feet.y;
+            fx.QueueLegend(view,match.Lines[u.kind].unit,contact,height,time,u);
             DrawAuthoredUndeadActor(fx,u,view,feet,height,phase);
             DrawAuthoredElfActor(fx,u,view,feet,height,phase);
             DrawNorthernNatureActor(fx,u,view,feet,height,time);
@@ -190,8 +194,18 @@ public sealed partial class PcGame {
                             +Vector3.up*.14f,phase+i,charge*.84f,4,.65f);
                 }
             }
+            string venom=null;
+            float poisonLeft=0,bleedLeft=0,renewLeft=0;
+            bool deep=false;
             foreach(var e in u.effects) {
                 if(e.left<=0)continue;
+                if(VitalArt.Venom(e.id)){
+                    if(e.left>poisonLeft){venom=e.id;poisonLeft=e.left;}
+                }else if(VitalArt.Wound(e.id)){
+                    bleedLeft=Mathf.Max(bleedLeft,e.left);
+                    deep|=e.id is "BHW2" or "expert_bleed";
+                }else if(VitalArt.Renewal(e.id)||(string)e.config?["kind"]=="regen")
+                    renewLeft=Mathf.Max(renewLeft,e.left);
                 if(e.id is "A03I" or "A03M") {
                     float intensity=Mathf.Min(1f,e.left*1.7f);
                     var chest=HumanSocket(view).chest;
@@ -203,6 +217,11 @@ public sealed partial class PcGame {
                     }
                 } else if(e.id=="A0I2") fx.Seal(feet,.94f,Ivory,-phase,Mathf.Min(.6f,e.left),4);
             }
+            if(poisonLeft>0)VitalArt.Emit(fx,body,contact,height,phase,Mathf.Min(1,poisonLeft*4),u.id,venom,false,ref HumanSocket(view).poison);
+            if(bleedLeft>0)VitalArt.Emit(fx,body,contact,height,phase,Mathf.Min(1,bleedLeft*4),u.id,null,deep,ref HumanSocket(view).blood);
+            bool reef=u.auraIds.Contains("A007")||u.auraIds.Contains("A07V");
+            if(renewLeft>0||u.hp<u.maxHp&&(u.auraRegen>0||reef||u.auraIds.Contains("A0B0")||u.auraIds.Contains("A10D")))
+                VitalArt.Renew(fx,body,height,phase,renewLeft>0?Mathf.Min(1,renewLeft*4):.84f,u.auraIds.Contains("A10D"),reef);
         }
         foreach(var hut in match.Huts) {
             if(!hut.paid||hut.hp<=0||!match.TeamHuman[hut.team]||match.Aspects[hut.team]!=0||
@@ -246,10 +265,10 @@ public sealed partial class PcGame {
         RenderPrimarchEffects(fx,camera);
         RenderRandomiusMagic(fx,camera,alpha);
         RenderWeaverSilk(fx,camera);
-        fx.End();
+        fx.FinishBattle();
     }
 
-    static bool IsAuthoredHumanPulse(string key)=>key is "resurrect" or "resurrect_caster" or "heal_direct"
+    static bool IsAuthoredHumanPulse(string key)=>key is "resurrect" or "resurrect_caster" or "heal_direct" or "heal" or "defend" or "cleave"
         or "human:deflect" or "human:blast" or "human:prayer" or "human:fire" or "human:holy"
         or "human:muster" or "human:reinforce" or HumanLightningPath or HumanMatch.PandaFocusFx;
 
@@ -272,6 +291,15 @@ public sealed partial class PcGame {
             fx.Glow(to,.62f,.60f,Cyan,fade*1.3f);
             fx.Spray(to,age,Cyan,8,2f,life);
             break;
+        case "cleave":
+            var center=point+Vector3.up*.94f;
+            float sweep=Mathf.Clamp01(age/life);
+            float reach=Mathf.Clamp(p.radius*.66f,1.25f,3.9f);
+            ImpactArc(fx,center,fx.Right*reach,(Vector3.forward*.78f+Vector3.up*.28f)*reach,
+                -.4f+sweep*2,2.55f,.15f,Ember,Ivory,fade);
+            fx.Spray(center,age,Gold,7,3.9f,life);
+            break;
+        case "defend":
         case "human:deflect":
             if(target&&HumanShieldPoint(target,out var shield,out var normal)) {
                 Vector3 x=Vector3.Cross(Vector3.up,normal).normalized;
@@ -294,6 +322,12 @@ public sealed partial class PcGame {
             break;
         case "resurrect_caster":
             fx.Seal(point,1.46f,Gold,age,Fade(age,1.3f),6);
+            break;
+        case "heal":
+            var healAt=target?target.transform.position:point;
+            VitalArt.Renew(fx,healAt,2.95f,age,Mathf.Min(1,(life-age)*4));
+            fx.Ground(healAt,1.36f,Green,fade*.66f,1,age);
+            fx.Glow(healAt+Vector3.up*(.62f+age*2),.46f,.83f,Green,fade*.63f);
             break;
         case "heal_direct":
             var receive=target?HumanSocket(target).chest:null;
@@ -320,13 +354,8 @@ public sealed partial class PcGame {
             fx.Spray(point+Vector3.up*.32f,age,Purple,27,6.8f,.94f);
             break;
         case "human:fire":
-            fx.Ground(point,p.radius*1.1f,Ember,fade*.88f,0);
-            for(int i=0;i<9;i++) {
-                float a=i*2.39996f;
-                var f=point+Radial(a)*p.radius*(.23f+.14f*(i%4));
-                fx.Glow(f+Vector3.up*(.4f+age*.72f),.54f+age*.55f,.65f+age*.56f,Ember,
-                    fade*(.41f+.16f*Mathf.Sin(age*18f+i)),2,age+i*.39f);
-            }
+            SpellMotion.Burn(fx,point,Mathf.Clamp(p.radius,.84f,6),1.69f,age,1-age/Mathf.Max(.01f,life),
+                Application.isMobilePlatform?5:7,Ember);
             break;
         case "human:holy":
             fx.Ground(point,Mathf.Lerp(1f,p.radius*1.22f,Mathf.Clamp01(age/life)),Gold,fade,1,age);

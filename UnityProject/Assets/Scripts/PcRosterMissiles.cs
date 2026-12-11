@@ -318,6 +318,7 @@ public sealed partial class PcGame {
             JadeFireFlight(fx,head,tail,forward,side,time,art.JadeTowerAscended);
             return;
         }
+        TowerArt.Missile(fx,art.key,head,tail,forward,side,time);
         DrawProjectileTexture(fx,art,head,tail,forward,time,1);
         if(original) {
             DrawRosterEnhancement(fx,art,head,tail,forward,side,time);

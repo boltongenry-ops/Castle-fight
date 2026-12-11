@@ -56,7 +56,7 @@ internal static class RemainingRaceSpellArt {
         if(id.StartsWith("pepe:",StringComparison.Ordinal)||id.StartsWith("pepe-wc3:",StringComparison.Ordinal))
             return RaceSpellLook.Duckweed;
         if(id.StartsWith("jade:",StringComparison.Ordinal))return id switch {
-            "jade:panda_gust"=>RaceSpellLook.JadeRhythm,
+            "jade:panda_gust" or "jade:focus"=>RaceSpellLook.JadeRhythm,
             "jade:panda_stomp"=>RaceSpellLook.BrewSplash,
             _=>RaceSpellLook.BrewFire
         };
@@ -81,6 +81,8 @@ internal static class RemainingRaceSpellArt {
         "AUW1" or "AUW2" or "AUWB" or "AUMW" or "ANH1" or "ANH2" or "ANMK" or "ANCF" or "AUC2" or "AUBr" or "ANAR" or "ANSH" or "ANCH" or "NAmr"=>RaceSpellLook.Web,
         "APH2" or "APPI"=>RaceSpellLook.BrewFire,
         "APM1" or "APM2" or "APPo" or "APGd" or "APPD"=>RaceSpellLook.JadeHeal,
+        "APFI" or "APPI"=>RaceSpellLook.BrewFire,
+        "APGS"=>RaceSpellLook.Coil,
         "APGo" or "APL1" or "APPG" or "APPB" or "APPW" or "APW1" or "APW2"=>RaceSpellLook.JadeRhythm,
         "APH1" or "APPH" or "APSt" or "APKg" or "APS1" or "APS2"=>RaceSpellLook.BrewSplash,
         "CT11" or "CT16" or "CT17"=>RaceSpellLook.SandCyclone,

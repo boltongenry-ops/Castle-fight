@@ -51,7 +51,7 @@ public sealed partial class HumanMatch {
             var separation=u.position-other.position;float distance=separation.sqrMagnitude;
             // Max ahead=3.2 and lateral=2.2: every possible blocker is within four units.
             // Reject distant actors before status/JSON queries; this preserves the exact local rule.
-            if(distance>16||Flying(other)||Hidden(other))return;
+            if(distance>16||Flying(other)||Hidden(other)||Ethereal(other))return;
             if(distance>.001f&&distance<1.5f)result+=separation.normalized*(1-Mathf.Sqrt(distance)/1.225f)*.6f;
             if(!SameSide(other.team,u.team))return;
             Vector2 delta=other.position-u.position;float ahead=Vector2.Dot(delta,forward);

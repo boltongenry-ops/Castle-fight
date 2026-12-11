@@ -1,4 +1,4 @@
-#if UNITY_SERVER || CF_AUTHORITY_QA
+#if UNITY_SERVER || CF_AUTHORITY_QA || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,6 +46,7 @@ namespace CastleFight {
 
         public void Step(float seconds) {
             if(Paused||Finished)return;
+            if(match.LegendActive){match.AdvanceLegend(seconds);return;}
             if(ChoosingAspect) {
                 aspectTime=Mathf.Max(0,aspectTime-seconds);
                 if(aspectTime<=0)for(int team=0;team<2;team++)if(match.Aspects[team]<0)match.Aspects[team]=0;
@@ -106,7 +107,7 @@ namespace CastleFight {
         static int Int(JToken n,int fallback=-1)=>n?.Type==JTokenType.Integer?(int)n:fallback;
 
         public JObject Command(int team,JObject command){
-            if(team<0||team>=PlayerCount||command==null||Paused||Finished)return Result(false,"Бой недоступен");
+            if(team<0||team>=PlayerCount||command==null||Paused||Finished||match.LegendActive)return Result(false,"Бой недоступен");
             if(cooperative)team=PartyOwner(team);
             int side=HumanMatch.SideOf(team);
             string kind=(string)command["kind"];
@@ -137,6 +138,9 @@ namespace CastleFight {
                 case "pause":
                     var hut=match.Huts.FirstOrDefault(h=>h.id==id&&h.team==team&&h.paid&&match.Lines[h.kind].Producer);
                     return Result(hut!=null&&match.PauseHut(team,id,!hut.paused));
+                case "rally":
+                    return Result(TryPoint(side,command["point"],out var exit)&&match.SetRally(team,id,exit),
+                        "Выберите свободную сторону своей постройки");
                 case "building_autocast":
                     if(command["spell"]?.Type!=JTokenType.String||command["enabled"]?.Type!=JTokenType.Boolean)break;
                     return Result(match.SetBuildingAutocast(team,id,(string)command["spell"],(bool)command["enabled"]));
@@ -167,7 +171,7 @@ namespace CastleFight {
 
         static JObject Result(bool ok,string error=null)=>ok?new JObject{["ok"]=true}:new JObject{["ok"]=false,["message"]=string.IsNullOrEmpty(error)?"Команда недоступна":error};
         public int PlayerCount=>cooperative?match.OwnerCount-1:2;
-#if CF_AUTHORITY_QA
+#if CF_AUTHORITY_QA || UNITY_EDITOR
         internal HumanMatch TestMatch=>match;
 #endif
         public JObject Snapshot(int slot){

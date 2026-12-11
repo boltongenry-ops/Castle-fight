@@ -125,8 +125,12 @@ public sealed partial class PcGame {
             break;
         case "elven:A00Y:target":
         case "elven:A0A8:target":
+            ElfHealingBloom(fx,body,height,age,p.duration,false);
+            if(p.fx=="elven:A0A8:target")SkillCues.Twist(fx,body,1.51f,height,Mathf.Clamp01(age/p.duration),Sunlight,fade,2);
+            break;
         case "night:faerie_heal":
-            ElfHealingBloom(fx,body,height,age,p.duration,p.fx=="night:faerie_heal");
+            ElfHealingBloom(fx,body,height,age,p.duration,true);
+            VitalArt.Renew(fx,body,height,age,.78f*fade,false,true);
             break;
         case "elven:elven_resurrect:effect":
             ElfGraceRise(fx,body,age,p.duration);
@@ -148,6 +152,9 @@ public sealed partial class PcGame {
             ElfMoonSeal(fx,ground+Vector3.up*(3.25f+age*.74f),1.03f,age,fade);
             break;
         case "night:night_grant_caster:effect":
+            SkillCues.Twist(fx,body,1.95f,height,Mathf.Clamp01(age/p.duration),Moss,fade,3);
+            ElfMoonSeal(fx,head,.66f,age,fade);
+            break;
         case "night:night_grant_target:effect":
             ElfWilderness(fx,body,height,1.30f,age,fade);
             break;
@@ -156,7 +163,14 @@ public sealed partial class PcGame {
             if(age<.64f)fx.Spray(ground+Vector3.up*.11f,age,Moss,9,1.95f,.50f);
             break;
         case "elven:spell_shield":
+            SpellMotion.Rim(fx,body,1.52f,Sunlight,fade,.162f,Mathf.Clamp01(age/p.duration)*height);
+            ElfArc(fx,chest,age,Sunlight,1.87f,fade);
+            fx.Glow(chest,.73f,1.11f,IceWhite,fade);
+            break;
         case "elven:resistance":
+            fx.Spray(chest,age,Sunlight,9,3.17f,.52f);
+            ElfArc(fx,chest,age,Sunlight,1.36f,fade);
+            break;
         case "night:resistance":
             ElfArc(fx,chest-Vector3.up*.46f,age,Moonlight,1.63f,fade*.87f);
             ElfArc(fx,chest,age+.33f,IceWhite,1.52f,fade*.72f);
@@ -186,8 +200,13 @@ public sealed partial class PcGame {
             ElfManaSparks(fx,chest,age,p.duration,new Color(.99f,.29f,.22f),true);
             break;
         case "elven:mana_burn":
+            ElfManaSparks(fx,chest,age,p.duration,Sunlight,false);
+            break;
         case "night:mana_burn":
+            ElfManaSparks(fx,chest,age,p.duration,Moonlight,false);
+            break;
         case "night:tower_impact":
+            ElfMoonSeal(fx,head,.57f,age,fade);
             ElfManaSparks(fx,chest,age,p.duration,Moonlight,false);
             break;
         case "night:night_vengeance:trigger":

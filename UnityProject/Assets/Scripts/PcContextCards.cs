@@ -20,7 +20,7 @@ public sealed partial class PcGame {
         return text==null?null:nativeSkillArt=JObject.Parse(text);
     }
     UnityEngine.Texture2D AuthoredSkillIcon(string id){
-        string alias=id switch{"APh1" or "APPH"=>"APH1","APh2" or "APPI"=>"APH2","APPS"=>"APL1","APPD"=>"APSt","APPB"=>"APB1","APPW"=>"APW1","APPo"=>"APM2",_=>id};
+        string alias=id switch{"APSE"=>"APS1","APSF" or "APFI"=>"APH2","APSG" or "APGS"=>"APW2","APh1" or "APPH"=>"APH1","APh2" or "APPI"=>"APH2","APPS"=>"APL1","APPD"=>"APSt","APPB"=>"APB1","APPW"=>"APW1","APPo"=>"APM2",_=>id};
         int index=System.Array.IndexOf(centaurSkillArt,alias);string atlas="centaur";
         if(index<0){index=System.Array.IndexOf(pandaSkillArt,alias);atlas="pandaren";}
         if(index<0){

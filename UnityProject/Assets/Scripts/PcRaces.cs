@@ -9,9 +9,9 @@ public sealed partial class PcGame {
     PcRacePack pepePack {get=>PepeContent.For(this).race;set=>PepeContent.For(this).race=value;}
     readonly Dictionary<string,int>[] raceIndices=Enumerable.Range(0,MobileContent.RaceResources.Length).Select(_=>new Dictionary<string,int>()).ToArray();
     PcRacePack Pack(int race)=>race==1?orcPack:race==2?nagaPack:race==3?naturePack:race==4?chaosPack:race==5?northernPack:race==6?mechPack:race==7?undeadPack:race==8?corruptedPack:race==9?elementalPack:race==10?nightPack:race==11?elvenPack:race==12?ultimatePack:race==13?nerubianPack:race==14?pandarenPack:race==15?centaurPack:race==PepeContent.Race?pepePack:null;
-    bool LocalLegion=>BlackHandArt.LegionReady&&!onlineMatch&&!SpectatorSceneReady&&page!=Page.Spectator;
+    bool LocalLegion=>BlackHandArt.LegionReady;
     string RaceCatalog(int race){
-        if(race==BlackHand.Race)return BlackHand.Catalog(catalog.text,LocalLegion).ToString();
+        if(race==BlackHand.Race)return BlackHand.Catalog(catalog.text,legion:true).ToString();
         if(race==PepeContent.Race)return PepeContent.Load<TextAsset>("pc-pepe").text;
         if(race==0)return StructureCatalog(0,catalog.text);
         var pack=Pack(race);

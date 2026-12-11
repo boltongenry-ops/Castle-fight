@@ -63,6 +63,7 @@ namespace CastleFight {
             }
             var huts=new JArray(match.Huts.Where(h=>HumanMatch.SameSide(h.team,viewer)||visible(h.position)||rememberHut(h))
                 .Select(h=>new JObject{["id"]=h.id,["team"]=h.team,["line_raw"]=match.Lines[h.kind].building,["p"]=Point(h.position),
+                    ["rally"]=h.team==viewer&&h.rally.HasValue?Point(h.rally.Value):null,
                     ["paid"]=h.paid,["started"]=h.started,["build_left"]=h.buildLeft,["paused"]=h.paused,
                     ["hp"]=new JArray(h.hp,h.maxHp),["m"]=new JArray(h.mana),
                     ["cost"]=h.baseCost,["spent"]=h.spent,["income"]=h.income,["timer"]=h.spawnLeft,
@@ -70,9 +71,9 @@ namespace CastleFight {
                     ["armor"]=match.BuildingArmor(h),["a"]=new JArray(h.attackPoseLeft>0?"Attack":"Stand",0,0,h.attackSerial),
                     ["spell_ui"]=BuildingSpells(match,h)}));
             var snapshot=new JObject{
-                ["type"]="snapshot",["units"]=units,["huts"]=huts,["building_autocast"]=true,
+                ["type"]="snapshot",["units"]=units,["huts"]=huts,["building_autocast"]=true,["building_rally"]=true,
                 ["elapsed"]=match.Elapsed,["over"]=match.Finished,["winner"]=match.Winner,
-                ["castles"]=new JArray(match.CastleHp.Select(hp=>new JObject{["hp"]=hp})),
+                ["castles"]=new JArray(match.CastleHp.Select((hp,side)=>new JObject{["hp"]=hp,["maxHp"]=match.CastleHealthLimit(side)})),
                 ["team_overview"]=new JArray(Enumerable.Range(0,2).Select(team=>new JObject{
                     ["income"]=Enumerable.Range(0,match.OwnerCount).Where(owner=>HumanMatch.SideOf(owner)==team).Sum(owner=>match.Income(owner)),
                     ["buildings"]=match.Huts.Count(h=>HumanMatch.SideOf(h.team)==team&&h.paid&&h.hp>0),
@@ -90,7 +91,7 @@ namespace CastleFight {
             };
             var pulses=match.Pulses.Where(p=>(cooperative||p.fx?.StartsWith("nerub-",StringComparison.Ordinal)==true
                 ||p.fx?.StartsWith("human:",StringComparison.Ordinal)==true
-                ||p.fx?.StartsWith("orc:",StringComparison.Ordinal)==true||HumanMatch.AuthoredUndeadPulse(p.fx)||HumanMatch.AuthoredElfPulse(p.fx)||HumanMatch.NorthernNaturePulse(p.fx)||HumanMatch.ElementalCorruptedPulse(p.fx)||RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None||p.fx is HumanMatch.MechFlameLineFx or "heal_direct" or "resurrect" or "resurrect_caster")
+                ||p.fx?.StartsWith("orc:",StringComparison.Ordinal)==true||HumanMatch.AuthoredUndeadPulse(p.fx)||HumanMatch.AuthoredElfPulse(p.fx)||HumanMatch.NorthernNaturePulse(p.fx)||HumanMatch.ElementalCorruptedPulse(p.fx)||RemainingRaceSpellArt.Pulse(p.fx)!=RaceSpellLook.None||p.fx is HumanMatch.MechFlameLineFx or "defend" or "cleave" or "heal" or "heal_direct" or "resurrect" or "resurrect_caster")
                 &&visible(p.position)).Select(p=>new JObject{
                 ["i"]=p.id,["p"]=Point(p.position),["r"]=p.radius,["fx"]=p.fx,["txt"]=p.text,
                 ["age"]=p.age,["duration"]=p.duration,["unit"]=p.visualUnitId,
@@ -148,7 +149,11 @@ namespace CastleFight {
                 return new JObject{["i"]=w.visualId,["p"]=Point(point),["origin"]=showHeading?Point(previous):null,
                     ["source"]=showHeading?0:-1,["age"]=0,["duration"]=.25f,["fx"]="naga-wave-front",["color"]=new JArray(.42,1,1,1)};
             }).Where(w=>w!=null);
-            var battleEffects=thunder.Concat(elfBeams).Concat(elementalForks).Concat(undeadWaves).Concat(nagaWaves)
+            var kegs=match.PandaKegs.Where(k=>visible(k.point)).Select(k=>new JObject{
+                ["i"]=k.id,["p"]=Point(k.point),["origin"]=Point(k.point-k.heading),
+                ["fx"]="jade-keg-flight",["age"]=0,["duration"]=.25f,["color"]=new JArray(1,.8,.42,1)
+            });
+            var battleEffects=thunder.Concat(kegs).Concat(elfBeams).Concat(elementalForks).Concat(undeadWaves).Concat(nagaWaves)
                 .Concat(corruptedWaves).Concat(starfall).Concat(winterOrbs).Concat(pulses);
             // The challenge's telegraphs take priority over incidental spell art when limiting a snapshot.
             if(match.EluneActive)battleEffects=battleEffects.OrderByDescending(row=>
@@ -158,6 +163,7 @@ namespace CastleFight {
                 var actor=match.VisualUnit036(id);
                 return actor==null||!match.Hidden(actor)&&match.NightCanDetect(viewer,actor);
             }
+            if(match.LegendActive)snapshot["legend"]=match.LegendPacket();
             return snapshot;
         }
 

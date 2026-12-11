@@ -37,8 +37,12 @@ internal static class BlackHandBuildings {
         LoadIcons();
     }
 
+#if UNITY_EDITOR
+    internal static Task PreviewRaven(Transform parent)=>Import(18,BlackHandArt.ReadAsset("Buildings/bH18"),parent);
+    internal static Task PreviewCourt(Transform parent)=>Import(17,BlackHandArt.ReadAsset("Buildings/bH17"),parent);
+#endif
     static async Task Import(int row,byte[] data,Transform parent) {
-        var importer = new GltfImport();
+        var importer = Application.isPlaying?new GltfImport():new GltfImport(deferAgent:new UninterruptedDeferAgent());
         if(!await importer.LoadGltfBinary(data,importSettings:new ImportSettings {AnimationMethod=AnimationMethod.Legacy})) {
             importer.Dispose();
             throw new InvalidDataException("GLB");
@@ -58,7 +62,7 @@ internal static class BlackHandBuildings {
             stand?.SampleAnimation(source,0);
             mesh=Bake(source.transform,slots.Length);
             Anchor(mesh,row);
-        } finally { UnityEngine.Object.Destroy(source); }
+        } finally { if(Application.isPlaying)UnityEngine.Object.Destroy(source);else UnityEngine.Object.DestroyImmediate(source); }
 
         int last=row==11?14:row;
         for(int variant=row;variant<=last;variant++) {
@@ -114,7 +118,10 @@ internal static class BlackHandBuildings {
             mesh.CombineMeshes(parts.ToArray(),false,true);
             return mesh;
         } finally {
-            foreach(var mesh in temporary)UnityEngine.Object.Destroy(mesh);
+            foreach(var mesh in temporary){
+                if(Application.isPlaying)UnityEngine.Object.Destroy(mesh);
+                else UnityEngine.Object.DestroyImmediate(mesh);
+            }
         }
     }
 

@@ -24,7 +24,7 @@ public sealed partial class PcGame {
     GameObject ClassicWeaponMissile(HumanMatch.Shot shot)=>ClassicProjectile(ClassicWeaponKey(shot),shot.team);
 
     readonly Dictionary<(Material,int),Material> projectileSurfaces=new Dictionary<(Material,int),Material>();
-    readonly MaterialPropertyBlock projectileGlowBlock=new MaterialPropertyBlock();
+    MaterialPropertyBlock projectileGlowBlock;
 
     void PolishProjectile(GameObject instance,RangedArt art) {
         if(art==null)return;
@@ -64,6 +64,7 @@ public sealed partial class PcGame {
                 if(!source||!source.HasProperty("_TintColor"))continue;
                 var color=source.GetColor("_TintColor");
                 color.a*=strength;
+                projectileGlowBlock??=new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(projectileGlowBlock);
                 projectileGlowBlock.SetColor("_TintColor",color);
                 renderer.SetPropertyBlock(projectileGlowBlock);

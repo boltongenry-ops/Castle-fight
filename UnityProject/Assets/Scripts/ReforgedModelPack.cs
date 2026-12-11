@@ -136,6 +136,14 @@ public sealed class ReforgedModelPack {
         Status=removed?"Пакет удалён. Его можно скачать снова.":"Часть файлов не удалось удалить. Повторите попытку.";
     }
 
+    // Race selection should not pin every hero in the battle prefab cache.
+    internal AssetBundleRequest Preview(string raw){
+        if(!Active||string.IsNullOrEmpty(raw))return null;
+        var address=Address(raw,0);
+        var pack=bundles.FirstOrDefault(b=>b.Contains(address));
+        return pack?pack.LoadAssetAsync<GameObject>(address):null;
+    }
+
     public GameObject Model(string raw,int team){
         if(!Active||string.IsNullOrEmpty(raw))return null;
         var entries=models[team];

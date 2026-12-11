@@ -83,7 +83,7 @@ public sealed partial class PcGame {
             if(line.category=="summon"||line.category=="helper"||line.cost<=0)continue;
             if(guideTab==GuideTab.Units&&GuideUnitKinds(i).Length==0)continue;
             if(guideTab==GuideTab.Specials&&line.Producer&&line.slots==0)continue;
-            if((line.name+" "+line.unitName).IndexOf(guideQuery,StringComparison.OrdinalIgnoreCase)<0)continue;
+            if((line.name+" "+line.unitName+(line.Producer?" "+MovementType(line.stats):"")).IndexOf(guideQuery,StringComparison.OrdinalIgnoreCase)<0)continue;
             yield return i;
         }
     }
@@ -151,9 +151,17 @@ public sealed partial class PcGame {
         int level=(int?)guideAuthority.Lines[kind].stats["ability_ranks"]?[id]??1;
         return ranks[Mathf.Clamp(level-1,0,ranks.Count-1)];
     }
+    static string AttackTargets(HumanMatch.Weapon w){
+        if(w.ground&&w.air)return w.structure?"земля, воздух и здания":"земля и воздух";
+        if(w.ground)return w.structure?"земля и здания":"только земля";
+        if(w.air)return w.structure?"воздух и здания":"только воздух";
+        return w.structure?"только здания":"особые цели";
+    }
+    static string MovementType(JToken stats)=>(bool?)stats["flying"]==true?"Летающий боец":"Наземный боец";
     string GuideEntryText(){
         var line=guideAuthority.Lines[guideEntry];var actor=guideAuthority.Lines[GuideActorKind];var stats=guideUnit?actor.stats:line.buildingStats;var text=new StringBuilder();
         text.Append("Характеристики\n");
+        if(guideUnit)text.Append(MovementType(stats)).Append('\n');
         text.Append("Здоровье: ").Append(HumanMatch.F(stats,"hp").ToString("F0"));float mana=HumanMatch.F(stats,"max_mana");if(mana>0)text.Append("  ·  Мана: ").Append(mana.ToString("F0"));
         text.Append("\nБроня: ").Append(HumanMatch.F(stats,"armor").ToString("F0")).Append(" · ").Append(ArmorLabel((string)stats["armor_type"]??"fortified"));
         float speed=HumanMatch.F(stats,"speed");if(speed>0)text.Append("\nСкорость: ").Append((speed*30).ToString("F0"));
@@ -166,6 +174,7 @@ public sealed partial class PcGame {
             if(artillery)text.Append("Попадание снаряда: ").Append(SkillNumber(weapon.damage)).Append(" урона · тип: ").Append(AttackLabel(weapon.attack));
             else text.Append(AttackLabel(weapon.attack)).Append(" атака: ").Append(SkillNumber(weapon.damage));
             text.Append("\nИнтервал: ").Append(SkillNumber(weapon.cooldown)).Append(" с · ").Append(range);
+            text.Append("\nЦели: ").Append(AttackTargets(weapon));
             if(artillery&&weapon.full>0){
                 text.Append("\nУрон по области: 100% до ").Append(SkillNumber(weapon.full*30));
                 if(weapon.half>weapon.full)text.Append(" · ").Append(SkillNumber(weapon.halfFactor*100)).Append("% до ").Append(SkillNumber(weapon.half*30));
@@ -177,24 +186,14 @@ public sealed partial class PcGame {
         if(line.building==HumanMatch.TreasureBox)
             text.Append("\nСундук приносит 3,15 золота за 10 с. Первый увеличивает общий доход на 25%, два — на 46,25%, три — на 64,25%. Дальше прибавка за сундук уменьшается до 6,25 процентного пункта.");
         if(line.slots>0)text.Append("\nЗанимает легендарное место");if(line.woodReward>0)text.Append("\nПри покупке: +").Append(line.woodReward).Append(" дерева");
-        if(GuideUnitKinds(guideEntry).Length>0){var hut=new HumanMatch.Hut{kind=guideEntry,team=0,spent=GuideInvestment(guideEntry)};text.Append("\nВыпускает: ").Append(string.Join(" / ",GuideUnitKinds(guideEntry).Select(k=>guideAuthority.Lines[k].unitName))).Append("\nЦикл при полном вложении: ").Append(guideAuthority.Interval(hut).ToString("F1")).Append(" с");}
+        if(GuideUnitKinds(guideEntry).Length>0){var hut=new HumanMatch.Hut{kind=guideEntry,team=0,spent=GuideInvestment(guideEntry)};text.Append("\nВыпускает: ").Append(string.Join(" / ",GuideUnitKinds(guideEntry).Select(k=>guideAuthority.Lines[k].unitName+((bool?)guideAuthority.Lines[k].stats["flying"]==true?" (воздух)":"")))).Append("\nЦикл при полном вложении: ").Append(guideAuthority.Interval(hut).ToString("F1")).Append(" с");}
         if(!guideUnit&&line.building=="h09T")
             text.Append("\n\nПитание и очищение\nСоюзные здания и замок в радиусе 180 получают +2 брони. В этом радиусе башни наносят на 25% больше урона, а здания восстанавливают дополнительно 0,25 маны в секунду. Бойцы, выпущенные из запитанного здания, получают +100 здоровья, +2 брони и +20% урона. Раз в 4 секунды электростанция снимает заморозку и Кулак ада с построек в радиусе 252.");
         if(!guideUnit&&line.building=="h05Z")
             text.Append("\n\nВыбор улучшения\nКнига метеоров обстреливает летающих врагов. Книга стихийных дождей вызывает буран или грозу против наземных врагов.");
         var abilities=guideUnit?HumanMatch.Strings(stats["abilities"]):line.abilities;
         if(!guideUnit&&line.building=="h061")abilities=abilities.Append("A0DC").ToArray();
-        int beforeAbilities=text.Length;
         foreach(string id in abilities.Distinct()){var cfg=guideAuthority.Abilities[id];if(cfg==null||(bool?)cfg["hide_card"]==true||!ContextAbilityVisible(guideUnit?actor.unit:line.building,id,cfg)||(string)cfg["kind"]=="marker"&&(bool?)cfg["card_description"]!=true)continue;var shown=guideUnit?GuideSkillConfig(GuideActorKind,id,cfg):cfg;string desc=ContextSkillTip(guideUnit?actor.unit:line.building,id,shown).Trim();if(desc.Length>0)text.Append("\n\n").Append(desc);}
-        if(text.Length==beforeAbilities&&weapons.Length>0){
-            bool ground=weapons.Any(w=>w.ground),air=weapons.Any(w=>w.air),structures=weapons.Any(w=>w.structure);
-            string targets=ground&&air?"наземные и летающие бойцы":air?"летающие бойцы":ground?"наземные бойцы":"";
-            if(structures)targets=targets==""?"постройки":targets+", постройки";
-            if(targets!=""){
-                text.Append(guideUnit?"\n\nОбычная атака":"\n\nОборона");
-                text.Append("\nЦели: ").Append(targets).Append('.');
-            }
-        }
         return text.ToString();
     }
     void DrawGuide(){
@@ -326,7 +325,7 @@ public sealed partial class PcGame {
             var cardName=new GUIStyle(guideCardName);
             while(cardName.fontSize>12&&cardName.CalcHeight(new GUIContent(name),nameBox.width)>nameBox.height)cardName.fontSize--;
             Text(nameBox.x,nameBox.y,nameBox.width,nameBox.height,name,cardName);
-            string detail=units?GuideRaceName(guideRace):line.cost+" зол."+(line.woodCost>0?" · "+line.woodCost+" дер.":"");
+            string detail=units?MovementType(guideAuthority.Lines[actor].stats):line.cost+" зол."+(line.woodCost>0?" · "+line.woodCost+" дер.":"");
             Text(card.x+59,card.y+48,155,22,FitAtlasLabel(detail,150,guideCardInfo),guideCardInfo);
             if(Button("guide.entry."+line.building,card,"",false,GUIStyle.none)){CloseAccountKeyboard();GuideSelectEntry(kind);}
         }

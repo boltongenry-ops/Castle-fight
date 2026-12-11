@@ -204,16 +204,8 @@ public sealed partial class PcGame {
                 }
             }
             if(id=="aspect_orc_honor")fx.Seal(body,radius,Gold,phase,opacity*.66f,5);
-        } else if(id is "A020" or "A038" or "A030") {
-            bool acid=id=="A030";
-            int count=acid?4:2;
-            for(int i=0;i<count;i++) {
-                float lift=Mathf.Repeat(phase*.74f+i/(float)count,1);
-                var p=body+Radial(phase+i*2.39996f)*radius*.48f+Vector3.up*(height*(.38f+lift*.43f));
-                float size=acid?.51f:.19f;
-                fx.Glow(p,size,size*1.4f,acid?new Color(.44f,.56f,.085f):OrcAcid,
-                    opacity*Mathf.Sin(lift*Mathf.PI)*.82f,acid?3:0,phase+i);
-            }
+        } else if(id=="A030") {
+            VitalArt.Poisoned(fx,body,height,phase,opacity);
         }
     }
 
@@ -237,6 +229,30 @@ public sealed partial class PcGame {
         var origin=hasSource?caster.transform.position+Vector3.up*1.25f:point;
         float age=p.age,fade=Fade(age,p.duration);
         switch(p.fx) {
+        case "orc:steal":
+            if(hasSource){
+                float flight=Mathf.Clamp01(age/.44f);
+                var spark=Vector3.Lerp(point,origin,flight)+Vector3.up*Mathf.Sin(flight*Mathf.PI);
+                fx.Glow(spark,.59f,.69f,OrcViolet,fade);
+                fx.Lightning(point,spark,age,fade,7,1.15f);
+            }
+            SkillCues.Twist(fx,ground,1.33f,2.4f,1-Mathf.Clamp01(age/p.duration),OrcViolet,fade,2);
+            break;
+        case "orc:stasis":
+            DrawOrcStasis(fx,body,2.68f,1.38f,age,fade);
+            break;
+        case "orc:blessing":
+            SpellMotion.Surge(fx,body,1.46f,3.54f,age,fade,Gold);
+            fx.Column(body,2.87f,.49f,Ivory,fade);
+            break;
+        case "orc:honor":
+            if(hasSource)fx.Stroke(origin,Vector3.Lerp(origin,point,Mathf.Clamp01(age*3.1f)),.117f,OrcBlood,fade);
+            for(int i=-1;i<=1;i+=2){
+                var edge=point+fx.Right*(i*1.14f);
+                fx.Stroke(edge-Vector3.up*.83f,edge+Vector3.up*.91f+fx.Right*(i*.61f),.19f,OrcBlood,fade);
+                fx.Spray(edge,age,Gold,4,2.66f,.63f);
+            }
+            break;
         case "orc:stomp":
             fx.Ground(ground,Mathf.Lerp(.5f,p.radius,age/p.duration),OrcSand,fade,1,age);
             for(int i=0;i<9;i++) {
@@ -269,7 +285,7 @@ public sealed partial class PcGame {
             break;
         case "orc:poison":
             fx.Glow(point,.43f,.51f,OrcAcid,fade);
-            fx.Spray(point,age,OrcAcid,10,1.9f,.62f);
+            SpellMotion.Acid(fx,body,1.67f,Mathf.Clamp01(age/p.duration),fade,OrcAcid);
             break;
         case "orc:resist":
             var normal=hasSource?(origin-point).normalized:Vector3.Cross(fx.Right,fx.Up);

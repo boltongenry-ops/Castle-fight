@@ -102,30 +102,30 @@ public sealed partial class PcGame {
             } else if(aspect==1) {
                 var rim=waist+Radial(phase*.93f)*reach;
                 fx.Lightning(rim,waist+Radial(phase*.93f+.74f)*reach+Vector3.up*.25f,phase,.76f,5,.82f);
-                fx.Ground(feet,reach*1.39f,ArcViolet,.48f,7,phase);
+                fx.Ground(feet,reach*1.39f,ArcViolet,.62f,0);
             }
         }
         if(unit.auraIds.Contains("A04T")) {
             VeilFlecks(fx,waist,reach,phase,VoidIris,.68f);
-            fx.Ground(feet,reach*1.10f,VoidDark,.48f,7,phase);
+            fx.Ground(feet,reach*1.10f,VoidDark,.41f,6);
         }
         bool decay=unit.auraIds.Contains("A05F")||unit.auraIds.Contains("A05G");
         if(decay) {
             var stain=p+Vector3.up*.15f;
             fx.Ground(stain,reach*1.32f,BlightDark,.78f,15,phase);
-            fx.Glow(waist-Radial(phase)*reach*.72f,.60f,.57f,Blight,.52f,14,Mathf.Repeat(phase*.63f,1));
+            SpellMotion.Drop(fx,waist-Radial(phase)*reach*.82f,Vector3.down,Blight,.167f,.91f);
         }
         if(unit.auraIds.Contains("A02C")) {
             var socket=waist+Vector3.up*height*.33f;
-            fx.Glow(socket,.48f,.31f,VoidDark,.77f,14,Mathf.Repeat(phase*.35f,1));
+            fx.Glow(socket,.48f,.29f,VoidDark,.91f,6);
             fx.Glow(socket,.18f,.22f,VoidIris,.68f,6);
         }
         if(match.TeamCorrupted[unit.team]&&match.HasCorruptedAura(unit)) {
             if(aspect==0) {
-                fx.Ground(feet,reach*1.51f,BlightDark,.67f,14,Mathf.Repeat(phase*.39f,1));
+                fx.Ground(feet,reach*1.27f,BlightDark,.47f,6);
                 for(int i=0;i<2;i++) {
                     var fumes=p+Radial(i*2.4f+phase*.4f)*reach*.81f+Vector3.up*(.27f+.21f*Mathf.Sin(phase+i));
-                    fx.Glow(fumes,.57f,.44f,i==0?Blight:BlightDark,.52f,14,Mathf.Repeat(phase*.49f+i*.21f,1));
+                    fx.Stroke(fumes,fumes+Vector3.up*.71f+Radial(phase+i)*.37f,.158f,Blight,.88f);
                 }
             } else if(aspect==1)VeilFlecks(fx,p+Vector3.up*.32f,reach*.96f,-phase,VoidIris,.54f);
         }
@@ -150,7 +150,7 @@ public sealed partial class PcGame {
                     fx.Stroke(charge-spur*.28f,charge,.072f,IceGlass,Mathf.Sin(drift*Mathf.PI)*.87f);
                 }
             } else {
-                fx.Ground(point,2.4f,VoidDark,.55f,7,phase);
+                fx.Ground(point,2.4f,VoidDark,.55f,6);
                 VeilFlecks(fx,point+Vector3.up*.39f,2.2f,phase,VoidIris,.70f);
             }
         }
@@ -209,8 +209,11 @@ public sealed partial class PcGame {
         case "elemental:elemental_rain_A0E3:effect":
             ElementalWeather(fx,p,ground,radius);
             break;
-        case "elemental:elemental_resonance:trigger":
         case "elemental:elemental_link_heal:effect":
+            VitalArt.Renew(fx,body,height,age,fade,false,true);
+            fx.Spray(chest,age,AirSilver,6,2.4f,.71f);
+            break;
+        case "elemental:elemental_resonance:trigger":
             fx.Ground(body,radius*1.38f,AirSilver,fade*.71f,13,age);
             for(int i=0;i<4;i++) {
                 var outwards=Radial(i*1.5708f+age*1.3f);
@@ -233,11 +236,11 @@ public sealed partial class PcGame {
             break;
         case "elemental:A0CU:target":
             WindVeil(fx,body+Vector3.up*.19f,1.15f+age*2.2f,.19f,age*2f,AirSilver,fade);
-            fx.Glow(chest,.83f,height*.58f,IceGlass,fade*.53f,14,age);
+            fx.Glow(chest,.83f,height*.58f,IceGlass,fade*.73f,0);
             break;
         case "elemental:elemental_enchant_target:effect":
         case "elemental:elemental_enchant_caster:effect":
-            fx.Glow(chest,.78f,height*.63f,AirGold,fade*.67f,14,age);
+            fx.Glow(chest,.78f,height*.63f,AirGold,fade*.87f,0);
             fx.Rising(body,age*1.35f,AirSilver,9,1.4f,height*1.25f,fade);
             break;
         case "elemental:elemental_wind_blast:effect":
@@ -261,7 +264,7 @@ public sealed partial class PcGame {
             SwarmWake(fx,ground+Vector3.up*.85f,direction.normalized,time+p.id*.16f);
             break;
         case "corrupted:rot:effect":
-            fx.Glow(chest,.47f+age,.39f+age*.28f,BlightDark,fade*.94f,14,age);
+            VitalArt.Poisoned(fx,body,height,age,fade);
             fx.Glow(chest+fx.Right*.40f,.19f,.20f,Blight,fade*.87f,6);
             break;
         case "corrupted:parasite:trigger":
@@ -275,7 +278,8 @@ public sealed partial class PcGame {
             fx.Ground(ground,radius*Mathf.Clamp01(.29f+age*2.3f),BlightDark,fade*.83f,15,age);
             for(int i=0;i<7;i++) {
                 var ash=ground+Radial(p.id*.41f+i*2.39996f)*radius*(.31f+age*.47f)+Vector3.up*(.43f+age);
-                fx.Glow(ash,.61f+age,.45f+age*.48f,i%2==0?BlightDark:VoidDark,fade*.83f,14,age);
+                fx.Quad(ash,fx.Right*.23f,(ash-ground).normalized*.45f,i%2==0?BlightDark:VoidDark,fade,6,0);
+                fx.Stroke(ash,ash-(ash-ground)*.36f,.15f,Blight,fade);
             }
             fx.Spray(ground,age,Blight,9,9,.71f);
             break;
@@ -283,7 +287,7 @@ public sealed partial class PcGame {
             LavaSurge(fx,ground,radius,age,p.duration,p.id);
             break;
         case "corrupted:A057:target":
-            fx.Glow(chest,.77f+age*.44f,.98f,VoidDark,fade*.93f,14,age);
+            fx.Glow(chest,.77f+age*.44f,.98f,VoidDark,fade*.78f,6);
             fx.Glow(chest,.45f,.46f,VoidIris,fade*.82f,2,age);
             for(int i=0;i<4;i++) {
                 var claw=Radial(i*1.5708f+.25f);
@@ -293,7 +297,7 @@ public sealed partial class PcGame {
             break;
         case "corrupted:A04O:target":
             RootClutch(fx,body,1.26f,age,p.duration,3,p.id);
-            fx.Glow(chest,.55f,.81f,VoidIris,fade*.82f,14,age);
+            fx.Glow(chest,.55f,.81f,VoidIris,fade*.82f,0);
             break;
         case "corrupted:A04Q:caster":case "corrupted:A055:caster":case "corrupted:A0AB:caster":
         case "corrupted:A067:special":case "corrupted:A0AD:special":
@@ -328,7 +332,7 @@ public sealed partial class PcGame {
             var next=center+direction*radius*(.87f+.22f*swell)+Vector3.up*swell*tilt;
             var flow=next-previous;
             fx.Quad((previous+next)*.5f,flow*.88f,Vector3.up*(.15f+.32f*swell),
-                tint,opacity*swell*.64f,14,Mathf.Repeat(time*.73f+t,1));
+                tint,opacity*swell*.56f,0,0);
             if(i>=3&&i<=7)fx.Stroke(previous,next,.069f+.072f*swell,tint,opacity*swell*.68f);
             if(i%3==0)fx.Glow(next,.17f,.12f,tint,opacity*swell*.62f);
             previous=next;
@@ -338,7 +342,7 @@ public sealed partial class PcGame {
         for(int i=0;i<3;i++) {
             float drift=Mathf.Repeat(time*.54f+i*.3333f,1);
             var v=Radial(i*2.39996f+drift)*radius*(.8f+.34f*drift);
-            fx.Glow(p+v+Vector3.up*drift*.68f,.29f+.14f*drift,.22f,tint,Mathf.Sin(drift*Mathf.PI)*alpha,14,drift);
+            fx.Glow(p+v+Vector3.up*drift*.68f,.29f+.14f*drift,.22f,tint,Mathf.Sin(drift*Mathf.PI)*alpha,0);
         }
     }
     static void RootClutch(BattleVfxBatch fx,Vector3 point,float radius,float age,float duration,int strands,int seed) {
@@ -364,7 +368,7 @@ public sealed partial class PcGame {
             var creature=point-forward*(Mathf.Abs(offset)*.72f+.11f*i)
                 +side*(offset+.17f*Mathf.Sin(time*5+i))+Vector3.up*(.26f+i%2*.25f);
             fx.Quad(creature,fx.Right*.56f,fx.Up*.43f,i%2==0?VoidIris:VoidDark,.79f,8,time+i*.14f);
-            fx.Glow(creature-forward*.42f,.49f,.33f,VoidDark,.46f,14,Mathf.Repeat(time*.57f+i*.12f,1));
+            fx.Stroke(creature-forward*.7f,creature,.073f,VoidIris,.68f);
         }
     }
     static void LavaSurge(BattleVfxBatch fx,Vector3 p,float radius,float age,float duration,int seed) {

@@ -100,7 +100,7 @@ public sealed partial class PcGame {
             fx.Stroke(point+Vector3.up*.33f,point-Vector3.up*.11f,.097f,VioletMist,opacity);
             fx.Glow(point,.21f,.31f,violet,opacity*.72f);
         }
-        fx.Ground(body,width*1.03f,VioletMist,.34f,7,time*.6f);
+        fx.Ground(body,width*1.03f,VioletMist,.34f,0);
     }
 
     static void ElfMoonSeal(BattleVfxBatch fx,Vector3 position,float size,float age,float fade) {
@@ -118,7 +118,8 @@ public sealed partial class PcGame {
             var path=Radial(time*.9f+i*1.5708f);
             var trail=body+path*width*(.60f+i*.20f)+Vector3.up*(.21f+height*.19f+i*.13f);
             var outline=new Vector3(path.z,.28f,-path.x).normalized;
-            fx.Quad(trail,outline*width*.81f,Vector3.up*height*.42f,VioletMist,fade*.64f,7,time+i*.3f);
+            fx.Quad(trail,outline*width*.69f,Vector3.up*height*.077f,VioletMist,fade*.81f,5,0);
+            fx.Stroke(trail,trail+outline*width*.63f,.083f,Moonlight,fade*.79f);
         }
     }
 
@@ -128,7 +129,8 @@ public sealed partial class PcGame {
         for(int i=0;i<5;i++) {
             float a=i*1.2566f+age*8f;
             var spot=place+Radial(a)*scale+Vector3.up*(.64f+scale*.46f);
-            fx.Glow(spot,.58f+scale*.42f,.77f+scale*.57f,new Color(.52f,.38f,.76f),fade*.83f,7,age+i);
+            fx.Glow(spot,.37f,.54f,VioletMist,fade);
+            fx.Stroke(spot,spot-Radial(a+1.57f)*scale*.72f,.151f,Moonlight,fade);
         }
         fx.Glow(place+Vector3.up*.83f,scale*.79f,scale*.93f,new Color(.74f,.60f,1f),Fade(age,.31f)*1.37f);
     }

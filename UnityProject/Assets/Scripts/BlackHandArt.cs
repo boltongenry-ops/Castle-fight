@@ -54,6 +54,10 @@ internal static class BlackHandArt {
             if(task.IsFaulted)Debug.LogWarning("Black Legion "+names[row]+": "+task.Exception.GetBaseException().Message);
         }
         foreach(string name in legionNames.Where(name=>name!=null&&name!="Golem").Distinct()){
+            if(name=="Captain"&&previewCaptain!=null){
+                while(!previewCaptain.IsCompleted)yield return null;
+                if(previewCaptain.IsCompletedSuccessfully&&legionFighters[2,0])continue;
+            }
             byte[] data=ReadAsset("Legion/"+name);
             if(data==null)continue;
             var task=ImportLegion(name,data,Enumerable.Range(0,legionNames.Length).Where(i=>legionNames[i]==name).ToArray(),legionShader);
@@ -71,7 +75,20 @@ internal static class BlackHandArt {
         Ready=true;
     }
 
-    static async Task ImportLegion(string name,byte[] data,int[] roles,Shader shader) {
+    static Task previewCaptain;
+    internal static Task PrepareCaptain(Shader shader){
+        if(!shader||legionFighters[2,0])return Task.CompletedTask;
+        if(previewCaptain!=null)return previewCaptain;
+        byte[] data=ReadAsset("Legion/Captain");
+        if(data==null)return Task.CompletedTask;
+        if(!builderLibrary){
+            builderLibrary=new GameObject("Black Hand menu templates");
+            builderLibrary.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(builderLibrary);
+        }
+        return previewCaptain=ImportLegion("Captain",data,new[]{1,2},shader,builderLibrary.transform);
+    }
+    static async Task ImportLegion(string name,byte[] data,int[] roles,Shader shader,Transform menuParent=null) {
         var json=JObject.Parse(System.Text.Encoding.UTF8.GetString(data,20,BitConverter.ToInt32(data,12)));
         var profile=json["extras"]["legionAppearance"];
         var elitePalette=json["extras"]["elitePalette"] as JObject;
@@ -111,7 +128,7 @@ internal static class BlackHandArt {
             var eliteMaterials=roles.Any(EliteRole)?MakeMaterials(true):null;
             foreach(int role in roles){
                 var root=new GameObject("Yalorol "+name+" "+role+" "+team);
-                root.transform.SetParent(library.transform,false);
+                root.transform.SetParent(menuParent?menuParent:library.transform,false);
                 var model=new GameObject("Model");model.transform.SetParent(root.transform,false);
                 if(!await importer.InstantiateMainSceneAsync(model.transform))throw new InvalidDataException("mesh");
                 var skin=model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single();

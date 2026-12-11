@@ -61,7 +61,7 @@ public sealed partial class PcGame {
         var camera=Camera.main;
         if(!visible||!camera||!HumanScreenVisible(camera,point,.30f))
             return HdLayers040(key)!=null||HdModels.HasArt("fx-geometry/"+key+"/"+team);
-        if(locomotion==null&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?match.Elapsed:elapsed,size,HdShotAngle040(point,forward),forward.sqrMagnitude>.001f,tint))return true;
+        if(locomotion==null&&DrawHdLayers040(HdLayers040(key),point,elapsed<0?EffectClock:elapsed,size,HdShotAngle040(point,forward),forward.sqrMagnitude>.001f,tint))return true;
         var prefab=HdGeometry040(key,team);
         if(!prefab)return false;
         string instance=key+"/"+team+"/"+id;
@@ -112,11 +112,11 @@ public sealed partial class PcGame {
             if(!builder||!builder.reforged||!builder.gameObject.activeInHierarchy||!FogVisible(match.Builders[team].position))continue;
             var pose=match.Builders[team].pose;
             bool working=!string.IsNullOrEmpty(pose)&&pose.IndexOf("Work",StringComparison.OrdinalIgnoreCase)>=0;
-            DrawHdActor040(builder,working,match.Elapsed+team*.17f);
+            DrawHdActor040(builder,working,EffectClock+team*.17f);
         }
         foreach(var unit in match.Units){
             if(unit.hp<=0||!units.TryGetValue(unit.id,out var view)||!view||!view.reforged||!ShowUnitArt036(unit,view))continue;
-            DrawHdActor040(view,false,match.Elapsed+(unit.id%11)*.09f);
+            DrawHdActor040(view,false,EffectClock+(unit.id%11)*.09f);
         }
     }
 
@@ -188,7 +188,7 @@ public sealed partial class PcGame {
         if(catalog==null||!camera)return;
         foreach(var pulse in match.Pulses){
             if(Art036.rendered.Contains(pulse.id)||!ShowPulse036(pulse)||pulse.age>=pulse.duration||
-                RandomiusReplacesBlink(pulse)||pulse.fx is "naga-wave-front" or "chaos:eruption:warn"||
+                RandomiusReplacesBlink(pulse)||pulse.fx is "jade-keg-flight" or "naga-wave-front" or "chaos:eruption:warn"||
                 pulse.fx==HumanMatch.MechFlameLineFx||pulse.fx?.StartsWith("elune:",StringComparison.Ordinal)==true||
                 pulse.fx?.StartsWith("legion:",StringComparison.Ordinal)==true||
                 pulse.fx?.StartsWith("seal:",StringComparison.Ordinal)==true)continue;
@@ -220,7 +220,7 @@ public sealed partial class PcGame {
 
     void RenderHdStatusArt040(){
         var camera=Camera.main;
-        if(!HdArt040||!camera)return;
+        if(!HdArt040||!camera||HumanFx.batch&&HumanFx.batch.HasRaceSpells)return;
         foreach(var unit in match.Units){
             if(unit.hp<=0||unit.effects.Count==0||!units.TryGetValue(unit.id,out var view)||!ShowUnitArt036(unit,view))continue;
             var feet=view.transform.position;
@@ -234,7 +234,7 @@ public sealed partial class PcGame {
                 if(style.sheet==null||look is RaceSpellLook.Web or RaceSpellLook.SandCyclone or RaceSpellLook.SandSlash)continue;
                 bool ground=look is RaceSpellLook.Corrosion or RaceSpellLook.SwampWard or RaceSpellLook.IronWard or RaceSpellLook.WarChant;
                 var center=ground?feet:EffectAnchor(unit,view,3);
-                if(DrawHdSheet040(style.sheet,center,match.Elapsed+unit.id*.07f,scale,tint:style.tint,opacity:.78f)&&++drawn>=limit)
+                if(DrawHdSheet040(style.sheet,center,EffectClock+unit.id*.07f,scale,tint:style.tint,opacity:.78f)&&++drawn>=limit)
                     break;
             }
         }

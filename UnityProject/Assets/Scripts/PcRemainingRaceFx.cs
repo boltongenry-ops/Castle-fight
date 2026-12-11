@@ -19,11 +19,12 @@ public sealed partial class PcGame {
         int count=0;
         if(unit.abilities.Contains("A09L")||unit.abilities.Contains("A10A"))Aura(RaceSpellLook.Welding,.98f);
         foreach(var effect in unit.effects) {
-            if(effect.left<=0)continue;
+            if(effect.left<=0||VitalArt.Venom(effect.id)||VitalArt.Wound(effect.id))continue;
             Aura(RemainingRaceSpellArt.Status(effect.id),Mathf.Clamp01(effect.left*3),effect.root,effect.id);
             if(count>=3)return;
         }
         foreach(var id in unit.auraIds) {
+            if(id is "A007" or "A07V" or "A10D")continue;
             Aura(RemainingRaceSpellArt.Status(id),unit.abilities.Contains(id)?.92f:.72f,status:id);
             if(count>=3)return;
         }
@@ -48,6 +49,10 @@ public sealed partial class PcGame {
             count++;
             float r=Mathf.Clamp(height*.64f,1.25f,2.9f);
             var p=model.transform.position;
+            if(status=="BHSl"){
+                TowerArt.Murder(fx,World(PresentedNetworkActor(unit.id,unit.position)),Mathf.Clamp(r,1.42f,2.08f),time+unit.id*.31f,intensity,false);
+                return;
+            }
             switch(look) {
             case RaceSpellLook.Welding:case RaceSpellLook.SwampWard:case RaceSpellLook.BuilderWard:case RaceSpellLook.IronWard:
                 var size=WardSize(model,r,height);
@@ -57,8 +62,7 @@ public sealed partial class PcGame {
                 Bleed(fx,p,r,height,time,intensity);
                 break;
             case RaceSpellLook.RavenMist:case RaceSpellLook.Hex:
-                Plumes(fx,look,p,r*1.16f,height*.73f,time,intensity,2);
-                GroundSpell(fx,look,p+Vector3.up*.12f,r*1.30f,time,intensity*.67f);
+                HexWisps(fx,p,r,height,time,intensity*.88f);
                 break;
             case RaceSpellLook.SandCyclone:
                 SteppeSand(fx,p,r*1.24f,height*.50f,time,intensity,status=="CT17",status=="CT11");
@@ -85,13 +89,14 @@ public sealed partial class PcGame {
             case RaceSpellLook.HellFire when status is "A012" or "ANpi":
                 InfernalAura(fx,p,r,time,intensity);
                 break;
-            case RaceSpellLook.HellFire:case RaceSpellLook.BrewFire:case RaceSpellLook.Exhaust:
-                Flames(fx,look,p,r,height*1.37f,time,intensity,look==RaceSpellLook.Exhaust?2:3);
-                Particles(fx,look,p,r,height*1.39f,time,intensity,5);
+            case RaceSpellLook.HellFire:case RaceSpellLook.BrewFire:
+                SpellMotion.Burn(fx,p,r,height*.75f,time,intensity,4,Ember);
+                break;
+            case RaceSpellLook.Exhaust:
+                SpellMotion.Vents(fx,p,r,time,intensity);
                 break;
             case RaceSpellLook.RedSmoke:case RaceSpellLook.BloodSeal:
-                Plumes(fx,look,p,r,height*1.14f,time,intensity,3);
-                Particles(fx,look,p,r,height*1.58f,time,intensity,6);
+                SpellMotion.Surge(fx,p,r,height,time,intensity,RustRed);
                 break;
             case RaceSpellLook.Coral:case RaceSpellLook.JadeHeal:case RaceSpellLook.HerbalMotes:case RaceSpellLook.Coil:case RaceSpellLook.Blink:case RaceSpellLook.JadeRhythm:
                 GroundSpell(fx,look,p+Vector3.up*.12f,r*1.1f,time,intensity*.74f);
@@ -105,7 +110,7 @@ public sealed partial class PcGame {
             case RaceSpellLook.SeaVenom:case RaceSpellLook.Venom:
                 GroundSpell(fx,look,p+Vector3.up*.12f,r*1.3f,time,intensity);
                 float rise=look==RaceSpellLook.SeaVenom?1.07f:.65f;
-                Plumes(fx,look,p,r*1.23f,height*rise,time,intensity,3);
+                fx.Rising(p,time,look==RaceSpellLook.SeaVenom?SeaFoam:SwampGreen,5,r*.84f,height*rise,intensity);
                 Particles(fx,look,p,r*1.18f,height*rise*1.18f,time,intensity,6);
                 break;
             default:
@@ -188,22 +193,18 @@ public sealed partial class PcGame {
             if(!HumanScreenVisible(camera,point,.24f))continue;
             string raw=match.Lines[hut.kind].building;
             float phase=time+hut.id*.16f;
-            if(raw=="h00G"&&!hut.paused&&match.BuildingDisabled(hut)<=0)
-                Veil(fx,RaceSpellLook.Coral,point+Vector3.up*1.54f,2.15f,3.8f,phase,.78f);
-            else if(raw is "h09T" or "h100") {
-                var pole=point+Vector3.up*(raw=="h09T"?3.7f:2.9f);
-                Veil(fx,RaceSpellLook.Coil,pole,1.28f,2.1f,phase,.91f);
-                GroundSpell(fx,RaceSpellLook.Welding,point+Vector3.up*.12f,2.60f,phase*.24f,.60f);
-            }
+            if(!hut.paused && raw is "bH18" or "h00G" or "h09T" or "h100" or "h03Q" or "h01O" or "h01F" or "hNC1"
+                or "h073" or "h014" or "h02A" or "h062" or "h06J" or "h05R")
+                if(match.BuildingDisabled(hut)<=0)TowerArt.Building(fx,raw,hut,point,phase);
             if(hut.nerubCorrosionUntil>time)
-                Veil(fx,RaceSpellLook.Corrosion,point+Vector3.up*1.32f,2.5f,3.07f,phase,.90f);
+                VitalArt.Poisoned(fx,point,4.87f,phase,.91f);
             if(match.HellDisabled(hut)>0)
-                Veil(fx,RaceSpellLook.Hex,point+Vector3.up*1.70f,2.80f,3.74f,phase,.93f);
+                SkillCues.Twist(fx,point,3.14f,4.84f,Mathf.Repeat(phase*.64f,1),Purple,.95f,4);
         }
         foreach(var keg in match.PandaKegs) {
             var point=World(keg.point);
             if(FogVisible(keg.point)&&HumanScreenVisible(camera,point))
-                Veil(fx,RaceSpellLook.BrewSplash,point+Vector3.up*.94f,1.21f,1.94f,time+keg.id,.82f);
+                fx.Rising(point,time+keg.id,Gold,5,.88f,1.74f,.91f);
         }
         for(int i=0;i<match.Builders.Length&&i<builders.Length;i++) {
             var builder=match.Builders[i];
@@ -230,6 +231,15 @@ public sealed partial class PcGame {
         float cloudHeight=1.48f+r*.48f;
         float clock=age+seed*.73f;
         bool mobile=Application.isMobilePlatform;
+        if(SkillCues.Play(fx,id,p,r,t,age,fade,seed))return;
+        if(id=="blackhand:raven"){
+            TowerArt.Unbind(fx,p,t,fade,seed);
+            return;
+        }
+        if(id is "jade:panda_stomp" or "jade:panda_gust" or "jade:panda_brew"){
+            SpiritImpact(fx,id,p,r,age,duration,seed);
+            return;
+        }
         if(id.StartsWith("legion:",StringComparison.Ordinal)){
             PaintLegionImpact(fx,look,p,r,t,clock,fade,seed,mobile);
             return;
@@ -243,26 +253,79 @@ public sealed partial class PcGame {
             return;
         }
         switch(look) {
+        case RaceSpellLook.Hex:
+            HexWisps(fx,p,r*(1.12f-.51f*t),2.85f,age*2,fade);
+            fx.Spray(p+Vector3.up*1.3f,age,Purple,7,2.4f,duration);
+            break;
         case RaceSpellLook.ReefWave:case RaceSpellLook.Tide:
             GroundSpell(fx,look,p+Vector3.up*.15f,r*(.57f+.49f*t),clock,fade);
             Plumes(fx,look,p,r,cloudHeight,clock,fade*.56f,mobile?2:3);
             Burst(fx,look,p,r,t,fade,mobile?8:13);
             break;
         case RaceSpellLook.HellCrack:
-            GroundSpell(fx,look,p+Vector3.up*.18f,r*(.7f+.31f*t),clock,fade);
-            Flames(fx,look,p,r*.75f,cloudHeight*.65f,clock,fade*.83f,mobile?3:5);
+            if(id=="chaos:stomp"){
+                SpellMotion.Shock(fx,p,r,t,fade,Ember,mobile?7:12);
+            }else{
+                SpellMotion.Rim(fx,p,r,Ember,fade,.14f);
+                for(int i=0;i<6;i++){
+                    var q=p+Radial(i*1.0472f)*r+Vector3.up*.12f;
+                    fx.Stroke(q,q- Radial(i*1.0472f)*r*t*.38f,.135f,Gold,fade);
+                }
+            }
             break;
-        case RaceSpellLook.HellFire:case RaceSpellLook.BrewFire:case RaceSpellLook.RedSmoke:case RaceSpellLook.BloodSeal:case RaceSpellLook.Exhaust:
-            GroundSpell(fx,look,p+Vector3.up*.15f,r*(.64f+.37f*t),clock,fade*.96f);
-            Flames(fx,look,p,r,cloudHeight*(look==RaceSpellLook.HellFire?1.50f:1.04f),clock,fade,mobile?3:5);
-            Burst(fx,look,p,r,t,fade,mobile?7:11);
-            if(id=="blackhand:judgment")
-                Veil(fx,RaceSpellLook.RedSmoke,p+Vector3.up*3.1f,r*.69f,2.8f,clock,fade);
+        case RaceSpellLook.BrewFire:case RaceSpellLook.HellFire:
+            SpellMotion.Burn(fx,p,r,cloudHeight*(look==RaceSpellLook.HellFire?1.13f:.77f),clock,fade,mobile?5:8,Ember);
+            fx.Spray(p+Vector3.up*.16f,age,Gold,mobile?6:11,4.6f,.68f);
             break;
-        case RaceSpellLook.Coil:case RaceSpellLook.Blink:
-            ArcFlash(fx,look,p,r*.86f,cloudHeight,clock,fade);
-            Veil(fx,look,p+Vector3.up*cloudHeight*.46f,r*.60f,cloudHeight*1.28f,clock,fade*.67f);
-            Burst(fx,look,p,r,t,fade,mobile?7:12);
+        case RaceSpellLook.Exhaust:
+            if(id=="mech:ignite")SpellMotion.Burn(fx,p,r*.74f,2.1f,clock,fade,4,Ember);
+            else SpellMotion.Vents(fx,p,r,clock,fade);
+            break;
+        case RaceSpellLook.RedSmoke:case RaceSpellLook.BloodSeal:
+            if(id=="blackhand:fire")SpellMotion.Burn(fx,p,r,cloudHeight,clock,fade,5,Ember);
+            else if(id is "blackhand:bell" or "chaos:roar"){
+                for(int i=0;i<3;i++){
+                    float a=t*1.52f-i*.26f;
+                    if(a>0&&a<1)SpellMotion.Rim(fx,p,r*a,RustRed,fade*(1-a)*1.5f,.19f,.15f+.48f*a);
+                }
+            }else SpellMotion.Surge(fx,p,r,cloudHeight,clock,fade,RustRed);
+            break;
+        case RaceSpellLook.Blink:{
+            bool arrive=id=="ultimate:blink-in";
+            float u=arrive?1-t:t;
+            float blinkRadius=r*(.12f+.73f*u);
+            SpellMotion.Rim(fx,p,blinkRadius,Cyan,fade,.13f,.12f+u*.36f);
+            for(int i=0;i<(mobile?7:11);i++){
+                var direction=Radial(i*2.39996f+u*.8f);
+                var a=p+direction*blinkRadius+Vector3.up*(.14f+u*(1+i%4));
+                fx.Stroke(a,a+Vector3.up*(.35f+.72f*u),.112f,Cyan,fade);
+                fx.Glow(a,.165f,.27f,Ivory,fade);
+            }
+            fx.Glow(p+Vector3.up*1.32f,.92f,2.1f,Cyan,fade*(1-u));break;
+        }
+        case RaceSpellLook.Coil:{
+            if(id=="mech:grenade")SpellMotion.Rim(fx,p,r*Mathf.Sqrt(t),Cyan,fade,.2f);
+            var node=p+Vector3.up*(2.68f+.41f*Mathf.Sin(t*13));
+            fx.Glow(node,.82f,.91f,Cyan,fade);
+            int arcs=mobile?3:5;
+            for(int i=0;i<arcs;i++){
+                var end=p+Radial(i*2.39996f+clock*.58f)*r*(.74f+.27f*t)+Vector3.up*.13f;
+                fx.Stroke(node,end,.37f,Cyan,.41f*fade);
+                fx.Lightning(node,end,clock+i,fade,7,1.81f);
+                fx.Glow(end,.25f,.31f,Ivory,fade);
+            }
+            break;
+        }
+        case RaceSpellLook.Corrosion when id=="nerub-devour":
+            for(int i=0;i<2;i++){
+                float gap=(1-t)*(i==0?1:-1);
+                var jaw=p+Vector3.up*(1.33f+gap*1.24f);
+                ImpactArc(fx,jaw,fx.Right*r*.69f,fx.Up*(i==0?.58f:-.58f),0,Mathf.PI,.105f,SwampGreen,Ivory,fade,8);
+            }
+            break;
+        case RaceSpellLook.Corrosion:case RaceSpellLook.SeaVenom:case RaceSpellLook.Venom:case RaceSpellLook.SwampSlime:
+            var acid=look==RaceSpellLook.SeaVenom?SeaFoam:look==RaceSpellLook.Corrosion?PlagueLight:SwampGreen;
+            SpellMotion.Acid(fx,p,r,t,fade,acid,look==RaceSpellLook.SeaVenom);
             break;
         case RaceSpellLook.SwampWard:case RaceSpellLook.IronWard:case RaceSpellLook.BuilderWard:
             Ward(fx,look,p,r*.80f,Mathf.Clamp(r*1.64f,1.8f,4.4f),clock,fade);
@@ -311,20 +374,18 @@ public sealed partial class PcGame {
         float spread=radius*(.21f+.71f*progress);
         switch(look){
             case RaceSpellLook.Venom:
-                Plumes(fx,look,position,spread,1.35f,clock,fade,mobile?4:7);
+                fx.Ground(position,spread*1.19f,SwampGreen,fade*.79f,1,progress);
+                Burst(fx,look,position,radius,progress,fade,mobile?6:9);
                 Particles(fx,look,position,spread,.82f,clock,fade,mobile?6:11);
                 break;
             case RaceSpellLook.HellFire:
-                Flames(fx,look,position,spread,3.8f*(1-progress*.45f),clock,fade,mobile?4:7);
+                SpellMotion.Burn(fx,position,spread,3.8f*(1-progress*.45f),clock,fade,mobile?4:7,Ember);
                 Burst(fx,look,position,radius,progress,fade,mobile?7:13);
                 fx.Glow(position+Vector3.up*.62f,spread*.55f,1.3f,Ember,fade*(1-progress)*.65f,0,0);
                 break;
             case RaceSpellLook.RavenMist:
-                for(int i=0;i<(mobile?4:7);i++){
-                    var direction=Radial(seed*.36f+i*2.39996f+progress*1.6f);
-                    var center=position+direction*spread*.68f+Vector3.up*(.8f+1.3f*progress);
-                    Veil(fx,look,center,1.26f+1.1f*progress,2.4f,clock+i*.21f,fade*.9f);
-                }
+                HexWisps(fx,position,spread,2.6f,progress*2,fade);
+                fx.Rising(position,progress,BlackViolet,mobile?6:10,spread,3.8f,fade);
                 break;
             default:
                 Plumes(fx,look,position,spread,1.14f,clock,fade,mobile?3:6);
@@ -334,46 +395,18 @@ public sealed partial class PcGame {
     }
 
     static void DrawMineExplosion(BattleVfxBatch fx,Vector3 p,float r,float age,float fade,int seed) {
-        const RaceSpellLook look=RaceSpellLook.MetalBurst;
-        float flash=Mathf.Clamp01(1-age/.19f);
-        float heat=Mathf.Clamp01(1-age/.50f);
-        var gold=new Color(1,.52f,.12f);
-        var ash=new Color(.27f,.23f,.20f);
-        if(flash>0) {
-            float width=r*(.29f+age*2.3f);
-            var flashCenter=p+Vector3.up*(.15f+width*.79f*fx.Up.y);
-            Sprite(fx,look,flashCenter,fx.Right*width,fx.Up*width*.79f,age,flash,Gold,SpellSurface.Glint);
-        }
-        if(heat>0) {
-            float swelling=r*(.25f+Mathf.Min(.28f,age*.98f));
-            var fireball=p+Vector3.up*(swelling*.83f+.25f+age*1.72f);
-            Sprite(fx,look,fireball,fx.Right*swelling,fx.Up*swelling*.88f,age*2,heat,
-                new Color(1,.27f,.045f),SpellSurface.Cloud);
-            Sprite(fx,look,fireball,fx.Right*swelling*.81f,fx.Up*swelling*.66f,age*2,heat*heat*.91f,
-                Gold,SpellSurface.Glint);
-        }
-        int lobes=Application.isMobilePlatform?3:5;
-        for(int i=0;i<lobes;i++) {
-            var outwards=Radial(seed*.12f+i*2.39996f);
-            float spread=.14f+r*Mathf.Min(.66f,age*.91f);
-            float width=r*(.22f+Mathf.Min(.33f,age*.36f))*(.77f+i%3*.17f);
-            float lift=.14f+width*fx.Up.y+age*(1.60f+i%3*.51f);
-            var point=p+outwards*spread+Vector3.up*lift;
-            Sprite(fx,look,point,fx.Right*width,fx.Up*width*.83f,age+i,fade*.94f,
-                Color.Lerp(ash,gold,heat*.78f),SpellSurface.Cloud);
-            if(heat>0)
-                Sprite(fx,look,point,fx.Right*width*.82f,fx.Up*width,age+i,heat*.89f,gold,SpellSurface.Flame);
-        }
-        GroundSpell(fx,look,p+Vector3.up*.13f,r*Mathf.Min(1.05f,.28f+age*2.5f),age,fade*.79f);
-        int pieces=Application.isMobilePlatform?8:15;
-        for(int i=0;i<pieces;i++) {
-            var velocity=Radial(seed*.3f+i*2.39996f)*(r*(1.15f+(i%5)*.24f))+Vector3.up*(3.25f+(i%6)*.62f);
-            var point=p+velocity*age+Vector3.up*(.33f-5.8f*age*age);
-            if(point.y<p.y+.13f)continue;
-            var tint=i%3==0?gold:new Color(.37f,.31f,.25f);
-            float size=.13f+.033f*(i%4);
-            Sprite(fx,look,point,fx.Right*size,fx.Up*size*.85f,age+i,fade,tint,SpellSurface.Droplet);
-            if(i%3==0&&heat>0)Thread(fx,look,point-velocity*.057f,point,.069f,age,heat,tint);
+        float burst=Mathf.Clamp01(age/.76f);
+        SpellMotion.Shock(fx,p,r,burst,fade,Gold,Application.isMobilePlatform?9:14);
+        float heat=1-Mathf.SmoothStep(0,1,age/.66f);
+        if(heat<=0)return;
+        float reach=r*(.35f+.66f*Mathf.Sqrt(burst));
+        SpellMotion.Burn(fx,p,reach,3.8f*heat,age,heat,Application.isMobilePlatform?4:6,Ember);
+        fx.Glow(p+Vector3.up*.39f,reach,reach*.7f,Ember,heat*1.4f);
+        for(int i=0;i<(Application.isMobilePlatform?6:9);i++){
+            var ray=Radial(seed*.31f+i*2.39996f);
+            var head=p+ray*reach+Vector3.up*(.32f+age*(3+i%5));
+            fx.Stroke(head-ray*reach*.66f,head,.22f,Ember,heat);
+            fx.Glow(head,.29f,.42f,Gold,heat);
         }
     }
 
@@ -472,19 +505,10 @@ public sealed partial class PcGame {
             float life=Mathf.Repeat(time*(look==RaceSpellLook.SandCyclone?.62f:.42f)+i*.618f,1);
             var heading=Radial(i*2.39996f+time*(look==RaceSpellLook.SandCyclone?1.5f:.29f));
             var point=p+heading*r*(.36f+life*.35f)+Vector3.up*(.24f+height*(.25f+life*.38f));
-            Veil(fx,look,point,r*(.51f+life*.30f),height*(.81f+life*.51f),time+i,alpha*(.35f+.57f*Mathf.Sin(life*Mathf.PI)));
-        }
-    }
-
-    static void Flames(BattleVfxBatch fx,RaceSpellLook look,Vector3 p,float r,float height,float time,float alpha,int count) {
-        bool smoke=look is RaceSpellLook.RedSmoke or RaceSpellLook.Exhaust;
-        for(int i=0;i<count;i++) {
-            float pulse=.80f+.20f*Mathf.Sin(time*8f+i*2.72f);
-            var offset=Radial(i*2.39996f)*r*(.14f+(i%3)*.32f);
-            float column=height*(.58f+(i%3)*.20f)*pulse;
-            var point=p+offset+Vector3.up*(column*.73f*fx.Up.y+.13f);
-            Sprite(fx,look,point,fx.Right*r*(.25f+(i%2)*.12f),fx.Up*column*.73f,time+i,alpha,
-                SpellTint(look),smoke?SpellSurface.Cloud:SpellSurface.Flame);
+            float opacity=alpha*Mathf.Sin(life*Mathf.PI);
+            if(SpellUsesDrops(look))
+                SpellMotion.Drop(fx,point,Vector3.up+heading*.63f,SpellTint(look),Mathf.Clamp(r*.11f,.12f,.29f),opacity);
+            else fx.Glow(point,.27f,.58f,SpellTint(look),opacity);
         }
     }
 
@@ -519,9 +543,6 @@ public sealed partial class PcGame {
                 drops?SpellSurface.Droplet:SpellSurface.Glint);
         }
     }
-
-    static void Veil(BattleVfxBatch fx,RaceSpellLook look,Vector3 p,float width,float height,float time,float alpha)=>
-        Sprite(fx,look,p,fx.Right*width,fx.Up*height*.5f,time,alpha,SpellTint(look),SpellSurface.Cloud);
 
     static void GroundSpell(BattleVfxBatch fx,RaceSpellLook look,Vector3 p,float r,float time,float alpha) =>
         Sprite(fx,look,p,Vector3.right*r,Vector3.forward*r,time,alpha,SpellTint(look),SpellSurface.Ground);
@@ -726,12 +747,13 @@ public sealed partial class PcGame {
             for(int i=0;i<puffs;i++) {
                 var outwards=Radial(i*2.39996f+time*.12f);
                 var puff=p+outwards*radial*.77f+Vector3.up*(.30f+r*.18f+t*.42f);
-                Sprite(fx,look,puff,fx.Right*r*.32f,fx.Up*r*.21f,time+i,fade*.83f,SteppeDust,SpellSurface.Cloud);
+                fx.Quad(puff,fx.Right*.167f,outwards*.34f,SteppeDust,fade*.88f,6,0);
+                fx.Stroke(puff-outwards*.67f,puff,.09f,SteppeGold,fade);
             }
             fx.Spray(p+Vector3.up*.30f,age,SteppeGold,Application.isMobilePlatform?5:9,r*1.25f,.54f);
             break;
         case "steppe:heal":
-            SteppeRally(fx,p,r,1.76f,time,fade);
+            VitalArt.Renew(fx,p,2.52f,age,fade);
             Sprite(fx,look,p+Vector3.up*(1.05f+.41f*t),fx.Right*.52f,fx.Up*.73f,time,fade,JadeMist,SpellSurface.Glint);
             break;
         case "steppe:guard":case "steppe:supplies":
@@ -749,7 +771,7 @@ public sealed partial class PcGame {
             int columns=Application.isMobilePlatform?4:8;
             for(int i=0;i<columns;i++) {
                 var point=p+Radial(i*2.39996f)*r*(.18f+(i%4)*.23f)+Vector3.up*(.38f+Mathf.Sin(Mathf.PI*t)*1.01f);
-                Sprite(fx,look,point,fx.Right*.33f,fx.Up*.89f,time+i,fade*.88f,SteppeDust,SpellSurface.Cloud);
+                fx.FrostShard(point,Vector3.up,fx.Right,.96f,.136f,SteppeGold,fade);
             }
             fx.Spray(p+Vector3.up*.5f,age,Gold,columns+2,r,.5f);
             break;

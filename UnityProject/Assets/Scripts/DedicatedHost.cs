@@ -1,4 +1,4 @@
-#if UNITY_SERVER || CF_AUTHORITY_QA
+#if UNITY_SERVER || CF_AUTHORITY_QA || UNITY_EDITOR
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -38,6 +38,11 @@ namespace CastleFight {
             new GameObject("Castle Fight Dedicated Host").AddComponent<DedicatedHost>();
         }
 
+        internal static void InstallLegion(Dictionary<string,JObject> data){
+            if(data.TryGetValue("Human Alliance",out var human))
+                data["Black Hand"]=BlackHand.Catalog(human.ToString(Formatting.None),legion:true);
+        }
+
         void Awake(){
             try {
                 int port=int.Parse(Environment.GetEnvironmentVariable("CF_AUTHORITY_PORT")??"49290");
@@ -48,6 +53,9 @@ namespace CastleFight {
                     var catalog=JObject.Parse(File.ReadAllText(path));
                     catalogs.Add((string)catalog["race"],catalog);
                 }
+                // The exported Black Hand JSON can predate the Legion. Use the same
+                // human template and stable bH/bU keys as the local and Party clients.
+                InstallLegion(catalogs);
                 if(catalogs.Count==0)throw new InvalidOperationException("Нет каталогов рас");
                 listener=new HttpListener();
                 listener.Prefixes.Add("http://127.0.0.1:"+port+"/");

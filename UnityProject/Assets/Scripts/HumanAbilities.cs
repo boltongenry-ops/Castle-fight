@@ -89,7 +89,9 @@ public sealed partial class HumanMatch {
             Unit target=null;
             if(NerubNets.Contains(id))target=CastNerubNet(u,cfg,true)?u:null;
             else if(FinalActive.Contains(kind))target=(kind.StartsWith("nerub_",StringComparison.Ordinal)?CastNerub(u.team,u.position,cfg,u,null,null,true):CastPanda(u.team,u.position,cfg,u,null,null,true))?u:null;
-            else if(id=="A01G")target=RadiusUnits035(u.position,F(cfg,"range")).Where(v=>Valid(v,u.team,cfg,false)&&Vector2.Distance(u.position,v.position)<=F(cfg,"range")).OrderBy(v=>(v.position-u.position).sqrMagnitude).FirstOrDefault();
+            else if(id=="A01G")target=RadiusUnits035(u.position,F(cfg,"range"))
+                .Where(v=>CanCurse(u,v,cfg)&&!CursePending(u,v))
+                .OrderBy(v=>(v.position-u.position).sqrMagnitude).FirstOrDefault();
             else if(kind=="elven_heal"||kind=="elven_solar")target=ElvenTargets(u.team,u.position,cfg).OrderBy(v=>kind=="elven_heal"?v.hp/v.maxHp:0).FirstOrDefault();
             else if(kind=="debuff"&&(string)cfg["code"]=="Afae")target=RadiusUnits035(u.position,F(cfg,"range")).Where(v=>Valid(v,u.team,cfg,false)&&!v.effects.Any(e=>e.id==id&&e.left>0)&&Vector2.Distance(u.position,v.position)<=F(cfg,"range")).OrderBy(v=>(v.position-u.position).sqrMagnitude).FirstOrDefault();
             else if(kind=="night_roots")target=NightTargets(u.team,u.position,cfg).FirstOrDefault();
@@ -288,7 +290,7 @@ public sealed partial class HumanMatch {
         for(int team=0;team<OwnerCount;team++)if(TeamHuman[team]&&Aspects[team]==1) {
             reinforcement[team]-=step;if(reinforcement[team]>0)continue;reinforcement[team]=30;
             var producers=Huts.Where(h=>h.team==team&&h.paid&&!h.paused&&h.hp>0&&Lines[h.kind].Producer&&Lines[h.kind].slots==0).ToArray();
-            if(producers.Length>0&&ArmyCount(team)<ArmyLimit){var h=producers[Mathf.Min(producers.Length-1,(int)(Roll()*producers.Length))];Spawn(team,h.kind,h.position,false);AspectExtras++;PulseAt(h.position,3,Color.yellow,"Подкрепление",1.4f,"human:reinforce");}
+            if(producers.Length>0&&ArmyCount(team)<ArmyLimit){var h=producers[Mathf.Min(producers.Length-1,(int)(Roll()*producers.Length))];if(!SpawnExit(h,out var exit))continue;Spawn(team,h.kind,exit,false,h);AspectExtras++;PulseAt(h.position,3,Color.yellow,"Подкрепление",1.4f,"human:reinforce");}
         }
         TickNerubQueen(step);TickNatureForest(step);TickChaosAspects(step);TickCorruptedRot(step);
     }

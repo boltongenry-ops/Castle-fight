@@ -87,11 +87,10 @@ public sealed partial class HumanMatch {
         return current;
     }
 
-    bool TryQuackInfiltration(Hut producer){
+    bool TryQuackInfiltration(Hut producer,Vector2 point){
         if(!QuackOpening||SideOf(producer.team)!=0||quackInfiltratorKind<0||
            ArmyCount(1)>=ArmyLimit||quackInfiltrationRandom.NextDouble()>=QuackInfiltrationChance)return false;
         QuackInfiltrations++;
-        var point=producer.position+Vector2.up*(producer.position.y>0?-2.4f:2.4f);
         var unit=Spawn(1,quackInfiltratorKind,point);
         unit.onRoad=true;
         var weapon=WeaponFor(unit,null,true);

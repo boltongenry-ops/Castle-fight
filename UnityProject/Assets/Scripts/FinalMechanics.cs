@@ -221,7 +221,7 @@ public sealed partial class HumanMatch {
         string effect=(string)cfg["kind"]=="panda_tower"?"jade:"+(string)cfg["id"]:"jade:"+(string)cfg["kind"];
         PulseAt(point,F(cfg,"area",200f/30),Color.yellow,"",1,effect);return count;}
     bool ImpactFinalShot(Shot shot){if(!(shot.chaosSpell??"").StartsWith("panda_brew:",StringComparison.Ordinal))return false;PandaBlast(shot.end,shot.team,Abilities[shot.chaosSpell.Substring(11)],FindUnit(shot.sourceId));return true;}
-    void PandaAfterWeapon(Unit source,Hut tower,Unit target){if(target==null||target.hp<=0||source!=null&&source.hp<=0||source==null&&(tower==null||tower.hp<=0))return;int side=source?.team??tower.team;if(target.team==side)return;string raw=source!=null?Lines[source.kind].unit:Lines[tower.kind].building;
+    void PandaAfterWeapon(Unit source,Hut tower,Unit target){if(target==null||target.hp<=0||source!=null&&source.hp<=0||source==null&&(tower==null||tower.hp<=0))return;int side=source?.team??tower.team;if(SameSide(target.team,side))return;string raw=source!=null?Lines[source.kind].unit:Lines[tower.kind].building;
         if(source!=null&&new[]{"nP01","nP02"}.Contains(raw)&&!Flying(target)){source.pandaHits=(source.pandaHits+1)%4;if(source.pandaHits==0){DamageUnit(target,raw=="nP01"?25:45,side,"normal",false,false,source);ApplyEffectData(source,new JObject{["id"]="APPB",["name"]="Кулачный азарт",["kind"]="buff",["duration"]=3,["haste"]=.15f},side);PulseAt(target.position,1.1f,Color.yellow,"",.35f,"jade:combo",target.id);PandaCombos++;}}
         else if(raw is "nP03" or "nP04" or "pT01" or "pT02"){
             int last=source?.pandaFocus??tower.pandaFocus,hits=source?.pandaFocusHits??tower.pandaFocusHits;
@@ -251,6 +251,63 @@ public sealed partial class HumanMatch {
         }
         if(raw.StartsWith("nP0",StringComparison.Ordinal)&&TeamPandaren[side]&&Aspects[side]==1&&target.effects.Any(e=>e.id=="APPH"&&e.left>0)&&Elapsed>=target.pandaRevelryAfter){target.pandaRevelryAfter=Elapsed+2;PandaBlast(target.position,side,new JObject{["id"]="APKg",["kind"]="panda_revelry",["targets"]="ground,enemy",["power"]=12,["count"]=3,["area"]=5},source);}
     }
+    static void ConfigurePandaSpirits(JObject catalog){
+        var abilities=(JObject)catalog["abilities"];
+        if(!(abilities["APL1"] is JObject split))return;
+        void Spirit(string raw,string skill,string name,float cooldown,string text){
+            var row=catalog["lines"].FirstOrDefault(line=>(string)line["unit"]==raw);
+            if(row==null)return;
+            var stats=row["stats"];
+            stats["abilities"]=new JArray(Strings(stats["abilities"]).Append(skill).Distinct());
+            stats["ability"]=skill;
+            abilities[skill]=new JObject{["id"]=skill,["name"]=name,["kind"]="passive",
+                ["cd"]=cooldown,["description"]=text,["card_description"]=true};
+        }
+        Spirit("nP0E","APSE","Разлом земли",5,
+            "При попадании наносит 55 магического урона наземным врагам в радиусе 180 от цели и оглушает на 1,5 с. Перезарядка 5 с.");
+        Spirit("nP0F","APSF","Искры очага",4,
+            "Поджигает наземных врагов в радиусе 180 от цели на 3 с. Огонь наносит 20 магического урона в секунду. Перезарядка 4 с.");
+        Spirit("nP0G","APSG","Шквальный разряд",5,
+            "Молния бьёт цель и ещё до двух врагов в радиусе 300, включая летунов. Наносит 70 магического урона и замедляет движение на 25% на 3 с. Перезарядка 5 с.");
+        abilities["APFI"]=new JObject{["id"]="APFI",["name"]="Искры очага",["kind"]="debuff",
+            ["duration"]=3,["damage_type"]="magic",["dps"]=20,["description"]="Горение наносит 20 магического урона в секунду."};
+        abilities["APGS"]=new JObject{["id"]="APGS",["name"]="Шквальный разряд",["kind"]="debuff",
+            ["duration"]=3,["slow"]=.25f,["description"]="Скорость движения снижена на 25%."};
+        string desc=(string)split["description"];
+        foreach(var (skill,element) in new[]{("APSE","Дух земли"),("APSF","Дух огня"),("APSG","Дух бури")})
+            if(abilities[skill]!=null)desc+="\n\n"+element+" · "+(string)abilities[skill]["name"]+". "+(string)abilities[skill]["description"];
+        split["description"]=desc;
+    }
+
+    void PandaSpiritHit(Unit spirit,Unit target){
+        string id=Lines[spirit.kind].unit switch {"nP0E"=>"APSE","nP0F"=>"APSF","nP0G"=>"APSG",_=>null};
+        if(id==null||spirit.hp<=0||!spirit.abilities.Contains(id)||Silenced(spirit)||Disabled(spirit)||
+            spirit.spellTimers.TryGetValue(id,out var left)&&left>0)return;
+        bool storm=id=="APSG",earth=id=="APSE";
+        float radius=storm?10:6;
+        var center=target.position;
+        var victims=Units.Where(v=>!SameSide(spirit.team,v.team)&&FinalFighter(v)&&v.spellResist<1&&
+            !CorruptedAirborne(v)&&(storm||!Flying(v))&&NightCanDetect(spirit.team,v)&&
+            (v.position-center).sqrMagnitude<=radius*radius)
+            .OrderBy(v=>v==target?-1:(v.position-center).sqrMagnitude).ThenBy(v=>v.id)
+            .Take(storm?3:int.MaxValue).ToArray();
+        if(victims.Length==0)return;
+        spirit.spellTimers[id]=F(Abilities[id],"cd");
+        foreach(var enemy in victims){
+            if(enemy.hp<=0)continue;
+            if(earth){
+                DamageUnit(enemy,55,spirit.team,"magic",true,false,spirit);
+                if(enemy.hp>0)enemy.stun=Mathf.Max(enemy.stun,1.5f);
+            }else if(storm){
+                DamageUnit(enemy,70,spirit.team,"magic",true,false,spirit);
+                if(enemy.hp>0)ApplyEffect(enemy,"APGS",spirit.team);
+                PulseAt(enemy.position,1.6f,Color.cyan,"",.55f,"jade:panda_gust",enemy.id);
+            }else ApplyEffect(enemy,"APFI",spirit.team);
+        }
+        if(!storm)PulseAt(center,radius,earth?Color.yellow:new Color(1,.34f,.06f),
+            (string)Abilities[id]["name"],.7f,earth?"jade:panda_stomp":"jade:panda_brew");
+    }
+
     void TickPandaWyrm(Unit unit){
         string raw=Lines[unit.kind].unit;
         if(raw is not ("nP0B" or "nP0C")||Silenced(unit)||Disabled(unit)||unit.stun>0)return;
