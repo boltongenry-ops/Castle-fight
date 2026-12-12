@@ -80,6 +80,7 @@ public sealed partial class PcGame {
             if(galleryWanted>=0||galleryStage!=null)CloseRaceGallery();
             return;
         }
+        if(galleryWanted<0&&BattleLab.Arg("--pc-test")=="hero-preview")PickGallery(0);
         int race=SetupPreviewRace;
         if(!RaceStaged(race))return;
         float now=Time.unscaledTime;
@@ -117,8 +118,13 @@ public sealed partial class PcGame {
                     if(galleryRequest!=null)prefab=galleryRequest.asset as GameObject;
                     galleryRequest=null;
                 }
-                if(!prefab)prefab=MenuBuilder(race);
+                // Never flash a Classic worker while a Reforged hero is loading.
+                if(!prefab&&!HdModels.Preferred)prefab=MenuBuilder(race);
                 if(prefab)galleryStage=new LegendStage(race,prefab,false,GalleryShader(),Application.isMobilePlatform?800:1120);
+                if(BattleLab.Arg("--pc-test")=="hero-preview"){
+                    var shown=galleryStage?.actor;
+                    Debug.Log("CF_GALLERY_PREVIEW race="+race+" actor="+(shown?shown.raw:"crest")+" hd="+(shown&&shown.reforged));
+                }
             }catch(Exception ex){Debug.LogWarning("CF_GALLERY "+race+" "+ex.GetBaseException().Message);}
             galleryLoaded=race;galleryStart=now;galleryAction=-10;galleryLastDraw=-1;
             if(galleryStage!=null&&Application.isMobilePlatform)galleryStage.camera.enabled=false;
@@ -142,7 +148,7 @@ public sealed partial class PcGame {
                 Mathf.SmoothStep(0,1,(Time.unscaledTime-galleryChanged)/.12f);
             if(shade>.001f)Fill(area,new Color(.017f,.028f,.037f,shade));
         }else{
-            var art=galleryLoaded==race?RaceArtworkFor(race):RaceEmblem(race);
+            var art=galleryLoaded==race&&!HdModels.Preferred?RaceArtworkFor(race):RaceEmblem(race);
             if(art)GUI.DrawTexture(new Rect(326,200,240,240),art,ScaleMode.ScaleToFit);
         }
         Border(area,AtlasEdge,1);

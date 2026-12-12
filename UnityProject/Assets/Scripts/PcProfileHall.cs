@@ -99,7 +99,7 @@ public sealed partial class PcGame {
                     if(hallLoad!=null)hero=hallLoad.asset as GameObject;
                     hallLoad=null;
                 }
-                if(!hero)hero=MenuBuilder(hallHero);
+                if(!hero&&!HdModels.Preferred)hero=MenuBuilder(hallHero);
                 if(!hero){hallSwitch=now+2;return;}
                 hallStage=new LegendStage(hallHero,hero,false,null,Application.isMobilePlatform?512:768,booth:3,portrait:true);
             }catch(Exception e){
@@ -136,6 +136,9 @@ public sealed partial class PcGame {
             }
             GUI.DrawTexture(new Rect(709,535,383,82),hallShadow);
             GUI.DrawTexture(new Rect(595,42,606,606),hallStage.frame);
+        }else if(HdModels.Preferred){
+            var crest=RaceEmblem(hallHero);
+            if(crest)GUI.DrawTexture(new Rect(794,237,208,208),crest,ScaleMode.ScaleToFit);
         }
         DrawMenuEmbers();
         Fill(new Rect(0,0,1280,80),new Color(.02f,.039f,.033f,.85f));
