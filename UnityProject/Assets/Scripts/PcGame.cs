@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.14";
+    string Version=>MobileContent.Active?Application.version:"0.53.15";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -223,12 +223,14 @@ public sealed partial class PcGame : MonoBehaviour {
     void RevertDisplay(){Apply(options,true);confirmDisplay=false;}
     void Notice(string text){notice=text;noticeLeft=4;}
     void NewMatch() {if(activeChallenge==null)SaveMatchRules();series=new PcSeries(roundsChoice);StartRound();}
-    void StartRound() {
-        BeginMatchReward();
+    void StartRound()=>CreateRound(false);
+    void CreateRound(bool sandbox) {
+        if(!sandbox){if(sandboxOpen)ReleaseSandbox();BeginMatchReward();}
         ClearMatch();
         // Godot match_state.choose_races: random mode redraws both sides every round.
-        if(matchMode==1&&!mobileRoundPrepared){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);}mobileRoundPrepared=false;
-        matchRace=raceChoice;matchBotRace=matchMode==2?raceChoice:botRaceChoice<0?matchRace:botRaceChoice;
+        if(!sandbox&&matchMode==1&&!mobileRoundPrepared){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);}mobileRoundPrepared=false;
+        matchRace=sandbox?sandRaces[0]:raceChoice;
+        matchBotRace=sandbox?sandRaces[1]:matchMode==2?raceChoice:botRaceChoice<0?matchRace:botRaceChoice;
         if(!MobileContent.Active){LoadDesktopRace(matchRace);LoadDesktopRace(matchBotRace);}
         PrepareRaceIndices();
         var first=duoCatalogs?[0]??JObject.Parse(RaceCatalog(matchRace));
@@ -238,7 +240,8 @@ public sealed partial class PcGame : MonoBehaviour {
         if(ActiveChallengeFamily==HumanMatch.EluneTrial)second=HumanMatch.EluneBossCatalog(second,ActiveExpertTrial);
         if(ActiveChallengeFamily==HumanMatch.AshenTrial)second=HumanMatch.AshenBossCatalog(second,ActiveExpertTrial);
         if(HasExpertFinale(ActiveChallengeId))second=HumanMatch.ExpertFinaleCatalog(second,ActiveChallengeFamily);
-        bool aspectRound=aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
+        bool aspectRound=!sandbox&&aspectsOn&&AspectCount(matchRace)==2&&AspectCount(matchBotRace)==2;
+        if(sandbox)first=SandboxCatalogs(first,second);
         match=new HumanMatch(first,startGold,difficulty,-1,-1,second,
             legacyEpochal:HumanMatch.KeepsLegacyEpochalBalance(ActiveChallengeId),alliedCatalogs:duoCatalogs?.Skip(2).ToArray());
         if(activeChallenge!=null)match.BeginChallengeRules(activeChallenge);
@@ -250,6 +253,7 @@ public sealed partial class PcGame : MonoBehaviour {
         constructionPage=0;queuedKind=-1;toastLeft=0;enemyBoostSeen.Clear();enemyCooldownSeen.Clear();builderSelected=true;selectedCastle=false;selectedItem=-1;selectedHut=selectedUnit=-1;targetedSpell=null;buildMenu=false;moveOrder=false;
         foreach(var c in castleObjects)c.SetActive(true);
         controls.FocusMatchStart(StartCamera(options).Distance);controls.buildGrid.SetActive(false);Notice("Рабочий выбран.");
+        if(sandbox){EnterSandbox();return;}
         if(match.EternalWinter)BeginWinterIntro();
         if(match.FuneralChoir)BeginChoirIntro();
         if(match.CursedHorde)BeginHordeIntro();
@@ -290,7 +294,7 @@ public sealed partial class PcGame : MonoBehaviour {
         localGrid=null;if(gridMesh)Destroy(gridMesh);if(gridMaterial)Destroy(gridMaterial);gridMesh=null;gridMaterial=null;gridCenter=new Vector2Int(-99,-99);
         controls.buildGrid.SetActive(false);foreach(var c in castleObjects)c.SetActive(true);
     }
-    void MainMenu(){bool hadContent=match!=null||page==Page.Guide;noticeLeft=0;CloseVersus();CloseGuide();EndChallenge();if(onlineMatch){onlineMatch=false;onlineStarted=false;onlineReplica=null;StopDirectory();}ClearMatch();ReleaseIdleRaceAssets(hadContent);series=null;page=Page.Main;controls.Focus("castle");}
+    void MainMenu(){ReleaseSandbox();bool hadContent=match!=null||page==Page.Guide;noticeLeft=0;CloseVersus();CloseGuide();EndChallenge();if(onlineMatch){onlineMatch=false;onlineStarted=false;onlineReplica=null;StopDirectory();}ClearMatch();ReleaseIdleRaceAssets(hadContent);series=null;page=Page.Main;controls.Focus("castle");}
     Vector3 World(Vector2 point)=>terrain.Position(point.x*30,point.y*30,true);
     void Select(int line){if(!builderSelected)return;selectedItem=-1;buildMenu=true;chosen=line;moveOrder=false;var reason=match.PurchaseError(0,line);Notice(reason.Length>0?reason:"Приказ рабочему: "+match.Lines[line].name+(Application.isMobilePlatform?". Коснитесь места постройки.":". ЛКМ — место · ПКМ — отмена."));}
     bool repeatBuild, skipNextIntro, showSpawnTimers;
@@ -398,7 +402,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(MobileContent.Active&&MobileContent.Current.Busy){controls.InputBlocked=true;if(network!=null)PollLobby();UpdateVoiceControls();return;}
         if(terrain==null)return;
         if(introPlaying){UpdateIntro();return;}
-        UpdateGuiMetrics();UpdateFrontend();UpdateRaceGallery();UpdateArena();UpdateVoiceControls();UpdateFog();UpdateGuide();if(Application.isMobilePlatform){UpdateTouchScroll();}
+        UpdateGuiMetrics();UpdateFrontend();UpdateRaceGallery();UpdateArena();UpdateProfileHall();UpdateVoiceControls();UpdateFog();UpdateGuide();if(Application.isMobilePlatform){UpdateTouchScroll();}
         noticeLeft-=Time.unscaledDeltaTime;
         UpdateChallengeBroadcast();
         UpdateSpectator();
@@ -423,7 +427,7 @@ public sealed partial class PcGame : MonoBehaviour {
         UpdateBossSoundtrack();
         controls.GameplayViewport(match!=null&&page!=Page.Viewer);
         if(helpMatch!=null&&!HelpOpen)CloseBattleHelp();
-        controls.InputBlocked=HelpOpen||NetworkBlocked||AccountOverlayOpen||aspectWaiting||showBattleChat||showVoicePanel||(page!=Page.Match&&page!=Page.Viewer);
+        controls.InputBlocked=SandboxBlocked||HelpOpen||NetworkBlocked||AccountOverlayOpen||aspectWaiting||showBattleChat||showVoicePanel||(page!=Page.Match&&page!=Page.Viewer);
         controls.ReserveBuildKeys=page==Page.Match;
         controls.EdgePan=!HelpOpen&&!NetworkBlocked&&!AccountOverlayOpen&&!Application.isMobilePlatform&&!testing&&page==Page.Match&&!aspectWaiting&&!selectionPending&&!showVoicePanel&&!showBattleChat;
         controls.buildGrid.SetActive(false);
@@ -454,15 +458,18 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(page==Page.Settings){page=settingsReturn;}
             else if(page==Page.Network&&showStickerPicker)showStickerPicker=false;
             else if((page==Page.Network||page==Page.Profile||page==Page.Progression&&expertDuoTab)&&showNetworkProfile)CloseNetworkAccount();
-            else if(page==Page.Network&&!string.IsNullOrEmpty(socialViewed))socialViewed="";
+            else if((page==Page.Network||page==Page.Profile)&&!string.IsNullOrEmpty(socialViewed))socialViewed="";
             else if(page==Page.Network&&socialTab==2&&!string.IsNullOrEmpty(socialPeer))socialPeer="";
             else if(page==Page.Network&&socialTab>0)OpenSocialTab(0);
+            else if(page==Page.Network&&networkSlot<0&&!networkChooser)ReturnToChooser();
             else if(page==Page.Network)ExitNetworkToMenu();
+            else if(page==Page.Profile)BackFromHall();
+            else if(page==Page.Viewer&&sandboxOpen)SandboxBack();
             else if(page==Page.Guide)GuideBack();
             else if(page==Page.Progression&&MythicRacePicker)mythicSelection=null;
             else if(page==Page.Setup||page==Page.Viewer||page==Page.Progression||page==Page.Profile)MainMenu();
         }
-        if(match!=null&&page!=Page.Result&&!aspectWaiting&&!NetworkBlocked&&!AccountOverlayOpen) {
+        if(match!=null&&page!=Page.Viewer&&page!=Page.Result&&!aspectWaiting&&!NetworkBlocked&&!AccountOverlayOpen) {
             if(Input.GetKeyDown(KeyCode.F10))page=page==Page.Pause?Page.Match:Page.Pause;
             if(Input.GetKeyDown(KeyCode.F9)&&page==Page.Match&&!showBattleChat&&!showStickerPicker&&!showVoicePanel){if(HelpOpen)CloseBattleHelp();else OpenBattleHelp();}
             if(Input.GetKeyDown(KeyCode.F11))page=page==Page.Teams?Page.Match:Page.Teams;
@@ -498,6 +505,7 @@ public sealed partial class PcGame : MonoBehaviour {
         } else {if(preview)preview.SetActive(false);if(localGrid)localGrid.SetActive(false);}
         UpdateQualityOfLife();
         if(Input.GetKeyDown(KeyCode.T)&&match!=null&&page==Page.Match&&!HelpOpen&&!AccountOverlayOpen&&!aspectWaiting&&!NetworkBlocked&&!showBattleChat&&!showVoicePanel&&chosen<0){showSpawnTimers=!showSpawnTimers;Notice(showSpawnTimers?"Таймеры выпуска включены (T)":"Таймеры выпуска выключены (T)");}
+        if(page==Page.Viewer&&sandboxOpen&&match!=null)UpdateSandbox();
         if(match!=null)RenderMatch();
     }
     bool LocalBuildCell(int x,int y)=>HumanMatch.LegalCell(onlineMatch?NetworkViewSide:0,onlineMatch&&NetworkViewSide==1?31-x:x,y);
@@ -556,8 +564,8 @@ public sealed partial class PcGame : MonoBehaviour {
             if (castleThemes.NeedsApply(castle, race, t))
                 castleThemes.Apply(castle, race, t, castleViews[t]);
         }
-        float alpha=(onlineMatch||SpectatorSceneReady)?Mathf.Clamp01((Time.unscaledTime-onlineSnapshotAt)/(SpectatorSceneReady?SpectatorFrameInterval:.1f)):page==Page.Match&&(!testing||!testHoldAuthority)?Mathf.Clamp01(accumulator/.05f):1;
-        for(int team=0;team<match.OwnerCount;team++) {
+        float alpha=(onlineMatch||SpectatorSceneReady)?Mathf.Clamp01((Time.unscaledTime-onlineSnapshotAt)/(SpectatorSceneReady?SpectatorFrameInterval:.1f)):(page==Page.Match||page==Page.Viewer&&sandboxOpen&&!SandboxHeld)&&(!testing||!testHoldAuthority)?Mathf.Clamp01(accumulator/.05f):1;
+        for(int team=0;team<match.OwnerCount&&!sandboxOpen;team++) {
             bool born=!builders[team];if(born){builders[team]=Instantiate(RaceBuilder(team),visuals.transform).GetComponent<PcModel>();DressBattleActor(builders[team],team,true);}
             var builder=match.Builders[team];var model=builders[team];model.transform.position=World(
                 PresentedNetworkActor(-1-team,Vector2.Lerp(builder.previous,builder.position,alpha)));
@@ -905,7 +913,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(hideInput||notificationInput)Event.current.type=EventType.Ignore;
         if(Avatars.open||AccountHub.overlay==AccountOverlay.Messages)GUI.enabled=false;
         if(page==Page.Main)DrawMain();else if(page==Page.Setup)DrawSetup();else if(page==Page.Settings)DrawSettings();else if(page==Page.Network)DrawNetwork();else if(page==Page.Profile)DrawAccountProfile();
-        else if(page==Page.Guide)DrawGuide();else if(page==Page.Progression)DrawProgression();else if(page==Page.Match){if(HelpOpen)DrawBattleHelp();else{DrawMatch();DrawChallengeHud();}}else if(page==Page.Viewer) {
+        else if(page==Page.Guide)DrawGuide();else if(page==Page.Progression)DrawProgression();else if(page==Page.Match){if(HelpOpen)DrawBattleHelp();else{DrawMatch();DrawChallengeHud();}}else if(page==Page.Viewer&&sandboxOpen)DrawSandbox();else if(page==Page.Viewer) {
             Box(new Rect(16,16,1248,64));if(Button("viewer.back",new Rect(29,26,192,44),"← Главное меню"))MainMenu();
             string[] ids={"west","river","east","top"},texts={"Моя база","Река","Восток","Вся карта"};
             for(int i=0;i<4;i++)if(Button("view."+ids[i],new Rect(242+i*164,26,150,44),texts[i]))controls.Focus(ids[i]);
@@ -1013,7 +1021,7 @@ public sealed partial class PcGame : MonoBehaviour {
             }
         }
     }
-    void OnDestroy(){DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}
@@ -1023,10 +1031,10 @@ public sealed partial class PcGame : MonoBehaviour {
         string folder=BattleLab.Arg("--pc-results",Path.Combine(Application.persistentDataPath,"pc-validation"));Directory.CreateDirectory(folder);
         yield return Shot(folder,"01-menu");
         Check(menuArtwork!=null,"PC menu artwork is loaded");
-        yield return Action("main.network");Check(page==Page.Network,"network directory opens");yield return Shot(folder,"01b-network");
+        yield return Action("main.network");Check(page==Page.Network&&networkChooser,"network choices open");yield return Action("mode.lobby");yield return Shot(folder,"01b-network");
         string testDirectory=BattleLab.Arg("--pc-directory-url");
         if(testDirectory!="") {directoryEndpoint=testDirectory;BeginDirectory();float directoryDeadline=Time.realtimeSinceStartup+15;while(directoryLoading&&Time.realtimeSinceStartup<directoryDeadline)yield return null;Check(!directoryLoading&&directoryStatus.StartsWith("Сервер ответил"),"directory request succeeds against test server");if(directoryReady)yield return ExerciseNetworkLobby(folder);}
-        yield return Action("network.back");Check(page==Page.Main,"network directory returns to menu");
+        yield return Action("network.back");Check(networkChooser,"network directory returns to choices");yield return Action("mode.back");Check(page==Page.Main,"network choices return to menu");
         yield return Action("main.settings");yield return Action("settings.fps");int savedFps=draft.fps;
         yield return Shot(folder,"02-settings");yield return Action("settings.apply");Check(page==Page.Main,"settings return to main");
         LoadSettings();Check(options.fps==savedFps,"settings persist after disk reload");
@@ -1082,7 +1090,7 @@ public sealed partial class PcGame : MonoBehaviour {
         yield return ExerciseReforgedFx(folder);
         yield return ExerciseOrcs(folder);
         yield return ExerciseNaga(folder);
-        MainMenu();yield return Action("main.viewer");Check(page==Page.Viewer,"map viewer opens");yield return Action("viewer.back");Check(page==Page.Main&&match==null,"return from viewer");
+        MainMenu();yield return Action("main.viewer");Check(page==Page.Viewer&&match?.Sandbox==true,"sandbox opens");yield return Action("viewer.back");yield return Action("test.quit");Check(page==Page.Main&&match==null,"return from sandbox");
         var report=new JObject {["status"]=testFailures==0?"PASS":"FAIL",["checks"]=testChecks,["failures"]=testFailures,["build"]=Version,["reforgedHdImported"]=true,["experimentalHdTextures"]=false,["shopItems"]=9,["buildings"]=16,["baseBuildings"]=11,["unitTypes"]=11,["workerControl"]=true,["nativeMaterialsAudited"]=true,["referenceConsoleHud"]=true,["interpolatedMovement"]=true,["rangedProjectiles"]=true};
         File.WriteAllText(Path.Combine(folder,"ui-verification.json"),report.ToString());Debug.Log("CF_PC_UI_TEST_"+(testFailures==0?"PASS":"FAIL")+" checks="+testChecks.Count);
         Application.Quit(testFailures==0?0:1);

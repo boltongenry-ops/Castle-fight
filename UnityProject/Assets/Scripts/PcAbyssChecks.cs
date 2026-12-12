@@ -115,13 +115,13 @@ public sealed partial class PcGame {
 
     IEnumerator CheckChallengeProfile(string folder){
         yield return Action("main.profile");
-        Check(page==Page.Profile&&ProfileChallenges.Length==47,"The main menu opens a guest profile with all 47 challenges");
+        Check(page==Page.Profile&&hallTab==HallTab.Main&&ProfileChallenges.Length>=47,"The main menu opens the guest hall with its challenge catalog");
         progression.Complete("five_pillars",562);
         progression.Complete(HumanMatch.AbyssTrial,788);
         Check(IsProfileChallengeComplete("five_pillars")&&IsProfileChallengeComplete(HumanMatch.AbyssTrial),
             "Existing local ordinary and mythic wins both unlock a medal");
         yield return Shot(folder,"07-profile-guest");
-        yield return Action("account-profile.all");
+        yield return Action("hall.trials");
         yield return Action("account-profile.page.next");
         Check(showAllProfileChallenges&&profileMedalPage==1,"The full challenge collection pages without a scroll gesture");
         yield return Action("account-profile.earned");
@@ -132,6 +132,7 @@ public sealed partial class PcGame {
         if(!string.IsNullOrEmpty(MythicLeaderboardUrl())){
             networkProfile=new JObject{["id"]="tester",["name"]="Профиль проверки",["wins"]=11};
             networkSessionToken="qa-tester";networkSessionEndpoint=NetworkAccountStore.UnityEndpoint;
+            yield return null;yield return Action("hall.awards");
             yield return Action("account-profile.sync");
             yield return RecoveryWait(()=>!medalSyncBusy,"Profile achievement publication completes",12);
             Check(IsPublishedMedal("five_pillars")&&IsPublishedMedal(HumanMatch.AbyssTrial),"The local collection is published to the account");

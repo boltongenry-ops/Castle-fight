@@ -513,10 +513,10 @@ public sealed partial class PcGame {
         Color? netColor=onlineFriends>0||(directoryReady&&directoryRooms.Count>0)?new Color(.34f,.88f,.48f):(Color?)null;
         if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение",battleBadge)){choosingBotRace=false;page=Page.Setup;}
         if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания",challengeBadge))OpenProgression(false);
-        if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра",netBadge,netColor))OpenNetwork();
+        if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра",netBadge,netColor))OpenNetwork(true);
         DrawReforgedMenuDownload();
 
-        if(MainNavigationButton("viewer",0,"Карта")){page=Page.Viewer;controls.Focus("west");}
+        if(MainNavigationButton("viewer",0,"Тест"))OpenSandbox();
         if(MainNavigationButton("guide",1,"Учебник"))OpenGuide();
         if(MainNavigationButton("settings",4,"Настройки"))OpenSettings();
         if(MainNavigationButton("quit",5,"Выход"))Application.Quit();

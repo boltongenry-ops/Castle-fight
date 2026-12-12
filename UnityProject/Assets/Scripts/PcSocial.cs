@@ -427,6 +427,9 @@ public sealed partial class PcGame {
             socialDue=0;
             return;
         }
+        if(action=="matches"&&page==Page.Profile&&hallOwner==AccountMedalOwner){
+            hallMatches=packet["matches"] as JArray;hallMatchesDeadline=0;
+        }
         if(action=="avatar"){
             ReceiveAccountAvatar(packet);
             socialDue=Mathf.Max(Time.realtimeSinceStartup,socialNext);

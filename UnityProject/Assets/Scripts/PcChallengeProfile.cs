@@ -28,6 +28,8 @@ public sealed partial class PcGame {
         .Concat(((JArray)progression.Catalog["expert"]).OfType<JObject>()).ToArray());
 
     void OpenAccountProfile(){
+        profileFromNetwork=page==Page.Network;profileFromLobby=profileFromNetwork&&!networkChooser;
+        ResetHall();
         page=Page.Profile;profileMedalPage=0;showAllProfileChallenges=false;medalSyncStatus="";
         socialViewed="";
         if(HasNetworkProfile)StartCoroutine(SyncProfileMedals(Array.Empty<string>()));
@@ -41,6 +43,7 @@ public sealed partial class PcGame {
     }
 
     void ProfileAuthChanged(){
+        ResetHall();
         ownMedals.Clear();medalOwner="";medalSyncStatus="";
         if(HasNetworkProfile)StartCoroutine(SyncProfileMedals(Array.Empty<string>()));
         if(page==Page.Profile&&HasNetworkProfile){
@@ -102,6 +105,7 @@ public sealed partial class PcGame {
     void DrawAccountProfile(){
         DrawMenuBackground();EnsureRaceStyles();
         if(showNetworkProfile){DrawNetworkProfile();return;}
+        if(string.IsNullOrEmpty(socialViewed)&&hallTab!=HallTab.Medals){DrawProfileHall();return;}
         LobbyPanel(new Rect(20,18,1240,684));
         if(!string.IsNullOrEmpty(socialViewed)){
             Text(45,38,560,48,"Профиль игрока",atlasTitle);
@@ -118,7 +122,7 @@ public sealed partial class PcGame {
         if(LobbyButton("account-profile.login",ProfileAccountButton,HasNetworkProfile?"Аккаунт":"Войти в аккаунт")){
             OpenAccountSignIn();
         }
-        if(LobbyButton("account-profile.back",ProfileBackButton,"← В меню")){MainMenu();return;}
+        if(LobbyButton("account-profile.back",ProfileBackButton,"← Профиль")){BackFromHall();return;}
         if(HasNetworkProfile)DrawFriendsShortcut(new Rect(726,44,49,48));
         if(HasNetworkProfile&&LobbyButton("account-profile.avatar",new Rect(552,44,160,48),"Аватар")){
             Avatars.error="";AccountHub.result="";Avatars.open=true;
@@ -143,6 +147,7 @@ public sealed partial class PcGame {
         string status=!string.IsNullOrEmpty(medalSyncStatus)?medalSyncStatus:HasNetworkProfile?
             "Опубликуйте старые прохождения с этого устройства. Новые победы публикуются при входе в аккаунт.":
             "Достижения остаются на устройстве. Войдите в аккаунт, чтобы их видели другие игроки.";
+        if(medalPick>=0)status="Выберите полученную награду для витрины. Чтобы отменить, нажмите «Назад».";
         Text(48,190,1182,31,status,small);
         var rows=showAllProfileChallenges?ProfileChallenges:ProfileChallenges.Where(row=>IsProfileChallengeComplete((string)row["id"])).ToArray();
         if(rows.Length==0){
@@ -191,6 +196,9 @@ public sealed partial class PcGame {
             var emblem=RaceEmblem(Array.IndexOf(ProgressRaces,(string)row[mythic?"opponent":"race"]));
             if(emblem){var old=GUI.color;if(!earned)GUI.color=new Color(.58f,.61f,.63f,.72f);GUI.DrawTexture(new Rect(sign.x+3,sign.y+3,sign.width-6,sign.height-6),emblem,ScaleMode.ScaleToFit);GUI.color=old;}
             Text(x+height+9,y+5,560-height,height-33,(string)row["title"],titleStyle);
+            if(own&&earned&&medalPick>=0&&Button("showcase."+id,card,"",false,GUIStyle.none)){
+                PinMedal(id);GUIUtility.ExitGUI();
+            }
             string type=expert?"Эксперт":mythic?"Эпохальное":siege?"Осадное":"Кампания";
             string state=earned?!own||CloudProgression||IsPublishedMedal(id)?"Получено":"На устройстве":"Не пройдено";
             float best=own?AccountBest(id):((int?)socialPlayer?["best_ms"]?[id]??0)/1000f;

@@ -10,7 +10,7 @@ public sealed partial class PcGame {
         if(versusActive||showVoicePanel||showNetworkProfile||showUpdatePanel||showStickerPicker&&page!=Page.Match)return true;
         var p=GuiPoint(screen);
         if(AccountOverlayOpen||SocialNotificationAt(p))return true;
-        if(page==Page.Viewer)return p.y<80;
+        if(page==Page.Viewer)return sandboxOpen?SandboxUi(p):p.y<80;
         if(page==Page.Spectator)return spectatorFog==null||SpectatorStrip.Contains(p)||HudContains(p)||
             Application.isMobilePlatform&&HudThemeIndex==0&&new Rect(960,482,320,238).Contains(p)||
             SpectatorBossContains(p)||!string.IsNullOrEmpty(spellDetailsId)&&new Rect(700,148,410,326).Contains(p);

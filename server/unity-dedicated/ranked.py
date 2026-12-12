@@ -13,13 +13,57 @@ class Ratings:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS ladder(id TEXT PRIMARY KEY, pts INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS scored(game TEXT PRIMARY KEY, a TEXT, b TEXT, delta INTEGER, delta_b INTEGER);
+            CREATE TABLE IF NOT EXISTS match_details(
+                game TEXT PRIMARY KEY, ended INTEGER, seconds INTEGER,
+                name_a TEXT, name_b TEXT, race_a TEXT, race_b TEXT);
+            CREATE INDEX IF NOT EXISTS scored_a ON scored(a);
+            CREATE INDEX IF NOT EXISTS scored_b ON scored(b);
         """)
 
     def pts(self, uid):
         row = self.db.execute("SELECT pts FROM ladder WHERE id=?", (uid,)).fetchone()
         return row[0] if row else 1000
 
-    def settle(self, game, ids, winner):
+    def history(self, uid, page=0):
+        # Original matches have deltas but no names, races or timestamp.
+        # The opponent's delta distinguishes a loss at zero points from a draw.
+        args=(uid,uid)
+        games="""WITH games AS (
+            SELECT rowid AS seq, game, delta AS change, delta_b AS rival, 0 AS side FROM scored WHERE a=?
+            UNION ALL
+            SELECT rowid, game, delta_b, delta, 1 FROM scored WHERE b=?
+        ) """
+        count,wins,losses=self.db.execute(games+"""
+            SELECT count(*),count(*) FILTER(WHERE change>0),count(*) FILTER(WHERE rival>0)
+            FROM games""",args).fetchone()
+        pages=max(1,(count+4)//5)
+        page=min(max(0,page),pages-1)
+        rows=self.db.execute(games+"""
+            SELECT change,rival,ended,seconds,
+                   CASE side WHEN 0 THEN name_b ELSE name_a END,
+                   CASE side WHEN 0 THEN race_a ELSE race_b END,
+                   CASE side WHEN 0 THEN race_b ELSE race_a END
+            FROM games LEFT JOIN match_details USING(game)
+            ORDER BY seq DESC LIMIT 5 OFFSET ?""",args+(page*5,)).fetchall()
+        recent=[dict(delta=delta,outcome=1 if delta>0 else -1 if rival>0 else 0,
+                     ended=end,seconds=duration,opponent=name,race=race,enemy=enemy)
+                for delta,rival,end,duration,name,race,enemy in rows]
+        pts=self.pts(uid)
+        now=int(time.time())
+        daily=[0]*7
+        known=0
+        for bucket,delta,n in self.db.execute(games+"""
+                SELECT (? - ended)/86400,sum(change),count(*) FROM games
+                JOIN match_details USING(game) WHERE ended>? AND ended<=? GROUP BY 1""",
+                args+(now,now-7*86400,now)):
+            daily[6-bucket]=delta
+            known+=n
+        points=[pts-sum(daily)]
+        for delta in daily:points.append(points[-1]+delta)
+        return dict(pts=pts,total=count,wins=wins,losses=losses,
+                    page=page,pages=pages,recent=recent,week=points if known else [])
+
+    def settle(self, game, ids, winner, *, names=None, races=None, seconds=None):
         a,b = ids
         assert a and b and a != b
         with self.db:
@@ -31,6 +75,9 @@ class Ratings:
                 da,db = ((25,-min(50,y)) if winner==0 else
                          (-min(50,x),25) if winner==1 else (0,0))
                 self.db.execute("INSERT INTO scored VALUES(?,?,?,?,?)",(game,a,b,da,db))
+                self.db.execute("INSERT INTO match_details VALUES(?,?,?,?,?,?,?)",
+                    (game,int(time.time()),None if seconds is None else max(0,int(seconds)),
+                     *(names or [None,None]),*(races or [None,None])))
                 self.db.executemany("INSERT OR REPLACE INTO ladder VALUES(?,?)",[(a,x+da),(b,y+db)])
         return [dict(pts=self.pts(a),delta=da),dict(pts=self.pts(b),delta=db)]
 

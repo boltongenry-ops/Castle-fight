@@ -4,6 +4,17 @@ using static CastleFight.BattleVfxBatch;
 
 namespace CastleFight {
 internal sealed partial class LegendStage {
+    internal void HallPose(float t){
+        if(!actor)return;
+        actor.SampleLegendPose(t,true);
+        var aim=target;
+        camera.transform.position=aim+new Vector3(-2.2f+.25f*Sin(.45f*t),1.25f,10.4f);
+        camera.transform.LookAt(aim);
+        camera.fieldOfView=24;
+        rim.color=new Color(1,.54f,.18f);
+        rim.intensity=4+.35f*Sin(t*2);
+        camera.Render();
+    }
     Light spotlight;
     internal void Studio(float seconds,float offset,float actionAge=-1){
         if(!spotlight){

@@ -50,7 +50,7 @@ namespace CastleFight {public sealed partial class PcGame {
 
     IEnumerator RecoveryWait(Func<bool> condition,string name,float seconds=25){float until=Time.realtimeSinceStartup+seconds;while(!condition()&&Time.realtimeSinceStartup<until)yield return null;Check(condition(),name);}
     IEnumerator ExerciseRecovery(){
-        string folder=BattleLab.Arg("--pc-results",Path.Combine(Application.persistentDataPath,"recovery-validation"));Directory.CreateDirectory(folder);MainMenu();yield return Action("main.network");yield return RecoveryWait(()=>directoryReady,"Directory ready");
+        string folder=BattleLab.Arg("--pc-results",Path.Combine(Application.persistentDataPath,"recovery-validation"));Directory.CreateDirectory(folder);MainMenu();yield return Action("main.network");yield return Action("mode.lobby");yield return RecoveryWait(()=>directoryReady,"Directory ready");
         profileName=BattleLab.Arg("--pc-social-user");profilePassword=BattleLab.Arg("--pc-social-password");AuthenticateProfile("login");yield return WaitSocial();showNetworkProfile=false;
         var peer=new PcNetworkClient();_=peer.ConnectAsync(new Uri(directoryEndpoint));yield return RecoveryWait(()=>peer.Connected,"Second client connected");
         yield return PeerSocial(peer,new JObject{["type"]="profile_auth",["action"]="login",["name"]=BattleLab.Arg("--pc-social-peer"),["password"]=BattleLab.Arg("--pc-social-password")});

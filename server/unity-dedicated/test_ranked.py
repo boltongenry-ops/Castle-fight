@@ -158,3 +158,51 @@ class Ranked(unittest.IsolatedAsyncioTestCase):
             result=await self.g.profile(p,{"type":"profile_cosmetic","action":"buy","item":"frame_jade"})
             self.assertTrue(result["ok"])
             store.assert_awaited_once()
+
+    async def test_history_is_private_and_idempotent(self):
+        await self.play("fixed")
+        self.over=True
+        for _ in range(2):await self.g.snapshot(self.room)
+        for i,p in enumerate(self.d.peers):
+            await self.g.handle(p,dict(type="arena_history",owner="other"))
+            data=p.socket.packets[-1]
+            self.assertEqual(data["owner"],p.profile["id"])
+            self.assertEqual(data["total"],1)
+            self.assertEqual(data["wins"],1-i)
+            self.assertEqual(data["losses"],i)
+            self.assertEqual(data["week"],[1000]*7+[1025 if i==0 else 950])
+            row=data["recent"][0]
+            self.assertEqual(row["race"],self.room.load["races"][i])
+            self.assertEqual(row["seconds"],210)
+            self.assertEqual(row["opponent"],self.d.peers[1-i].profile["name"])
+        guest=self.peers[2]
+        guest.token=""
+        n=len(guest.socket.packets)
+        await self.g.handle(guest,dict(type="arena_history"))
+        self.assertEqual(n,len(guest.socket.packets))
+
+    def test_legacy_rows_and_pagination(self):
+        ladder=self.arena.ratings
+        ladder.db.execute("INSERT INTO scored VALUES('old','a','b',0,25)")
+        old=ladder.history("a")
+        self.assertEqual(old["week"],[])
+        self.assertIsNone(old["recent"][0]["ended"])
+        self.assertEqual(old["recent"][0]["outcome"],-1)
+        for n in range(6):ladder.settle("new"+str(n),["a","b"],n%3)
+        latest=ladder.history("a")
+        self.assertEqual(latest["pages"],2)
+        self.assertEqual(len(latest["recent"]),5)
+        self.assertEqual(len(ladder.history("a",8)["recent"]),2)
+        self.assertEqual(latest["wins"],2)
+        self.assertEqual(latest["losses"],3)
+        self.assertEqual(ladder.history("unknown")["total"],0)
+        self.assertEqual(ladder.history("b")["wins"],3)
+
+    def test_week_boundary(self):
+        ladder=self.arena.ratings
+        with patch("time.time",return_value=2000000):
+            ladder.settle("before",["a","b"],0)
+        with patch("time.time",return_value=2000000+7*86400):
+            self.assertEqual(ladder.history("a")["week"],[])
+            ladder.settle("after",["a","b"],1)
+            self.assertEqual(ladder.history("a")["week"],[1025]*7+[975])

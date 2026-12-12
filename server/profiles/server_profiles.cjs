@@ -89,7 +89,7 @@ async function handle(route,data){
    if(party){user.solo_games=(user.solo_games||0)+1;if(outcome===1)user.solo_wins=(user.solo_wins||0)+1;}
    else{user.games=(user.games||0)+1;if(outcome===1)user.wins=(user.wins||0)+1;}
    user.match_history ||= [];const other=party?null:db.users.find(u=>u.id===data.players[1-i]);
-   user.match_history.push({id:data.match,at:Date.now(),won:outcome===1,mode:party?'party':'pvp',opponent_id:other?other.id:'',opponent:party?String(data.challenge||'Expert Party'):other?(other.nickname||other.name):String(data.names?.[1-i]||'Гость').slice(0,24),race:String(data.races?.[i]||''),opponent_race:String(data.races?.[1-i]||''),duration:data.duration,round:Number(data.round)||1});user.match_history=user.match_history.slice(-100);
+   user.match_history.push({id:data.match,at:Date.now(),outcome,won:outcome===1,mode:party?'party':'pvp',opponent_id:other?other.id:'',opponent:party?String(data.challenge||'Expert Party'):other?(other.nickname||other.name):String(data.names?.[1-i]||'Гость').slice(0,24),race:String(data.races?.[i]||''),opponent_race:String(data.races?.[1-i]||''),duration:data.duration,round:Number(data.round)||1});user.match_history=user.match_history.slice(-100);
   }
   db.results.push(data.match);db.results=db.results.slice(-10000);save();return{ok:true};
  }

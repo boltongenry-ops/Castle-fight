@@ -397,7 +397,8 @@ public sealed partial class PcGame {
         yield return Shot(folder,"18-campaign-workshop");
         MainMenu();
         yield return Action("main.network");
-        Check(page==Page.Network,"The multiplayer card opens the directory");
+        Check(page==Page.Network&&networkChooser,"Multiplayer opens the mode picker");
+        yield return Action("mode.lobby");
         directoryReady=directoryCanCreate=true;
         directoryStatus="Подключено · открытых игр: 1";
         networkServerRaces=networkRaceNames;
@@ -439,6 +440,7 @@ public sealed partial class PcGame {
         yield return Action("guide.menu");
         MainMenu();
         yield return Action("main.viewer");
+        yield return Action("test.map");
         yield return Action("view.top");
         yield return Shot(folder,"22-campaign-map-viewer");
         yield return Action("viewer.map-settings");

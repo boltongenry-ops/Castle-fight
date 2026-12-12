@@ -91,6 +91,7 @@ class Peer:
     challenge: str = ""
     next_profile: float = 0.0
     next_purchase: float = 0.0
+    next_history: float = 0.0
     recent: list = field(default_factory=list)
 
 
@@ -171,6 +172,10 @@ class Gateway:
         except (OSError,ValueError,KeyError):
             await self.close_room(room,"Не удалось запустить рейтинговый бой.")
 
+    def settle_ranked(self,room,winner,seconds=None):
+        return self.arena.ratings.settle(room.series_id,[p.peer.profile["id"] for p in room.seats],winner,
+            names=[p.public()["name"] for p in room.seats],races=room.load["races"],seconds=seconds)
+
     async def forfeit(self,room,slot):
         if room.ranked and room.phase=="playing":
             if any(p.absent_until for p in room.seats):
@@ -179,7 +184,7 @@ class Gateway:
             await self.snapshot(room)
             if room.phase=="finished":return
             # A locked cinematic can temporarily reject surrender.
-            scores=self.arena.ratings.settle(room.series_id,[p.peer.profile["id"] for p in room.seats],1-slot)
+            scores=self.settle_ranked(room,1-slot)
             for i,p in enumerate(room.seats):
                 await self.send(p.peer,dict(type="arena_score",**scores[i]))
 
@@ -200,7 +205,7 @@ class Gateway:
         rooms = [dict(id=room.code, host=room.players[0].public()["name"], players=sum(bool(p) for p in room.players),
                       capacity=2, state=room.phase, joinable=room.phase=="waiting" and not room.players[1])
                  for room in self.rooms.values() if not room.challenge and not room.ranked]
-        folder = dict(type="directory",arena_supported=bool(PROFILE_SECRET), rooms=rooms, can_create=len(rooms)<MAX_ROOMS, build=BUILD,
+        folder = dict(type="directory",arena_supported=bool(PROFILE_SECRET),arena_history=bool(PROFILE_SECRET), rooms=rooms, can_create=len(rooms)<MAX_ROOMS, build=BUILD,
                       social_supported=int(bool(PROFILE_SECRET)), production_sync=1, races=self.races,
                       spectator_supported=bool(PROFILE_SECRET), expert_duo=sorted(self.expert_duo))
         await asyncio.gather(*(self.send(p,folder) for p in ([peer] if peer else self.peers) if p.browse and p.room is None))
@@ -450,7 +455,7 @@ class Gateway:
         if not room.finished_snapshot and frames[0].get("over"):
             winner=frames[0]["winner"]
             if room.ranked:
-                scores=self.arena.ratings.settle(room.series_id,[p.peer.profile["id"] for p in room.seats],winner)
+                scores=self.settle_ranked(room,winner,frames[0].get("elapsed"))
                 for i,frame in enumerate(frames):frame["arena_score"]=scores[i]
             if winner in (0,1):
                 room.wins[winner]+=1
@@ -503,6 +508,17 @@ class Gateway:
         if not isinstance(kind,str):return
         if kind in ("browse","create","join","resume") and (p.get("protocol")!=1 or p.get("build")!=BUILD or p.get("authority")!=1):
             return await self.error(peer,"Обновите Castle Fight для подключения к Unity-серверу.")
+        if kind=="arena_history":
+            uid=peer.profile.get("id")
+            page=p.get("page",0)
+            if not peer.token or not uid or not peer.browse or type(page) is not int:return
+            if peer.next_history>time.monotonic():return
+            peer.next_history=time.monotonic()+.2
+            try:
+                result=self.arena.ratings.history(uid,page)
+            except sqlite3.Error:
+                result=dict(error=True)
+            return await self.send(peer,dict(type="arena_history",owner=uid,**result))
         if kind=="arena":
             return await self.arena.command(peer,p)
         if self.arena.busy(peer) and kind in ("create","join","resume","profile_auth","profile_logout","spectate_join","spectate_open"):

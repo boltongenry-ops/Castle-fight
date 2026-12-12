@@ -112,7 +112,7 @@ public sealed partial class PcGame {
     }
     bool dockLeft;
     Rect ArenaDock=>dockLeft?new Rect(22,75,302,66):page==Page.Main?new Rect(956,75,302,66):
-        page==Page.Network&&socialTab==0?new Rect(366,136,310,49):new Rect(963,76,296,54);
+        page==Page.Network&&networkChooser?new Rect(950,79,296,54):page==Page.Network&&socialTab==0?new Rect(366,136,310,49):new Rect(963,76,296,54);
     void DrawArenaDock(){
         if(!ArenaQueue)return;
         EnsureCampaignStyles();
@@ -144,7 +144,12 @@ public sealed partial class PcGame {
         arenaPts=(int)packet["pts"];arenaDelta=(int)packet["delta"];
     }
     void ReceiveArena(JObject packet){
-        if(!arenaOpen)return;
+        if(!arenaOpen){
+            if(page==Page.Profile&&!hasProfileHistory&&legacyHallRequest!=null&&legacyHallRequest==AccountMedalOwner&&(string)packet["phase"]=="idle"){
+                legacyHallPoints=(int?)packet["pts"];legacyHallRequest=null;
+            }
+            return;
+        }
         string prev=ArenaPhase;int turn=(int?)arena?["turn"]??-1;
         arena=packet;arenaAt=Time.unscaledTime;arenaPts=(int?)packet["pts"]??arenaPts;
         if(prev=="idle"&&ArenaQueue&&page==Page.Network)ExitNetworkToMenu();
@@ -157,7 +162,7 @@ public sealed partial class PcGame {
             if(confirmDisplay)RevertDisplay();
             CloseAccountKeyboard();CloseAccountOverlay();Avatars.open=false;
             purchaseConfirm=null;storeReveal=null;showStickerPicker=showNetworkProfile=showVoicePanel=false;
-            CloseRaceGallery();CloseGuide();EndChallenge();OpenSocialTab(0);page=Page.Network;
+            CloseRaceGallery();CloseGuide();EndChallenge();OpenSocialTab(0);networkChooser=false;page=Page.Network;
         }
         if(prev!="found"&&ArenaPhase=="found"){
             arenaFound=Time.unscaledTime;CloseAccountKeyboard();
@@ -259,7 +264,7 @@ public sealed partial class PcGame {
             Accent(52,97,1176);
         }
         if(search){
-            if(AtlasButton("arena.exit",new Rect(1032,39,184,45),"К комнатам")){CloseArena();return;}
+            if(AtlasButton("arena.exit",new Rect(1032,39,184,45),"← Назад")){CloseArena();return;}
             ArenaClock(183,182,true);
             DrawAtlasIcon(1,new Rect(607,150,66,66));
             ArenaText(new Rect(170,250,940,47),RankName(arenaPts),35,ivory);

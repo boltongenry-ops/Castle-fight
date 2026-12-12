@@ -31,7 +31,7 @@ internal sealed partial class LegendStage {
     readonly bool building;
     readonly int booth;
     Vector3 target;
-    internal LegendStage(int race,GameObject prefab,bool building,Shader shader,int width,GameObject pair=null,int booth=0){
+    internal LegendStage(int race,GameObject prefab,bool building,Shader shader,int width,GameObject pair=null,int booth=0,bool portrait=false){
         this.booth=booth;O=new Vector3(860+booth*96,0,860);
         this.race=race;this.building=building;
         root=new GameObject("Legend • "+Titles[race]);
@@ -43,8 +43,9 @@ internal sealed partial class LegendStage {
         camera.backgroundColor=new Color(.009f,.013f,.024f)+Tint*.032f;
         camera.nearClipPlane=.1f;camera.farClipPlane=42;camera.allowHDR=false;
         camera.useOcclusionCulling=false;camera.depth=-20;
-        frame=new RenderTexture(width,width*7/16,24){name="Legend stage",antiAliasing=Application.isMobilePlatform?1:2};
-        camera.targetTexture=frame;camera.aspect=16f/7;
+        frame=new RenderTexture(width,portrait?width:width*7/16,24){name="Legend stage",antiAliasing=Application.isMobilePlatform?1:2};
+        camera.targetTexture=frame;camera.aspect=portrait?1f:16f/7;
+        if(portrait){camera.enabled=false;camera.backgroundColor=Color.clear;}
         Light Key(string name,Vector3 position,Color color,float power){
             var light=Child(name).AddComponent<Light>();
             light.type=LightType.Point;light.transform.position=O+position;

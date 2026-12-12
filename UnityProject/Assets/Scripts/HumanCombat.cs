@@ -155,7 +155,7 @@ public sealed partial class HumanMatch {
         if(u.strikeLeft>=0){u.strikeLeft-=dt;if(u.strikeLeft<=0){Release(u);u.strikeLeft=-1;}u.pose=u.attackPoseLeft>0?"Attack":"Stand";return;}
         if(TryWinterQueenCast(u)||BlackHandCast(u)||PepeTryHeal(u)||TryAutocast(u))return;if(TickNightHunt(u,dt))return;
         if(Ethereal(u)||Disarmed(u)){
-            if(Rooted(u)){u.pose="Stand";return;}
+            if(Sandbox||Rooted(u)){u.pose="Stand";return;}
             var disarmGoal=GroundWaypoint(u,BuilderWaypoint(u.position,BattleCastlePosition(EnemySide(u.team))));
             if(disarmGoal==u.position){u.pose="Stand";return;}
             u.direction=(disarmGoal-u.position).normalized;
@@ -176,7 +176,7 @@ public sealed partial class HumanMatch {
         int targetId=target?.id??-1;
         Weapon weapon=WeaponFor(u,target,target==null);
         float acquire=l.acquisitionRange;
-        if((SideOf(u.team)==0?u.position.x:-u.position.x)+acquire>=2048f/30){
+        if(Sandbox||(SideOf(u.team)==0?u.position.x:-u.position.x)+acquire>=2048f/30){
             var siegeWeapon=target==null?weapon:WeaponFor(u,null,true);
             if(siegeWeapon!=null){
                 bool nerubSiege=l.unit==NerubSiegeUnit;
@@ -190,7 +190,7 @@ public sealed partial class HumanMatch {
                     if(VisionTest!=null&&!VisionTest(u.team,hut.position))continue;
                     targetId=HutTarget(hut);weapon=siegeWeapon;best=distanceSqr;
                 }
-                if(nerubSiege&&targetId>=0){
+                if(!Sandbox&&nerubSiege&&targetId>=0){
                     float castleReach=siegeWeapon.range+CastleCollision;
                     if((BattleCastlePosition(EnemySide(u.team))-u.position).sqrMagnitude<=castleReach*castleReach){
                         targetId=-1;
@@ -200,6 +200,7 @@ public sealed partial class HumanMatch {
             }
         }
         u.combatTarget=targetId;
+        if(Sandbox&&targetId==-1){u.pose=u.attackPoseLeft>0?"Attack":"Stand";return;}
         bool canStrike=weapon!=null;
         bool stationTarget=LastProtocol&&targetId<-1&&IsProtocolStation(FindHut(targetId));
         Vector2 destination=TargetPosition(targetId,u.team),delta=destination-u.position;

@@ -164,6 +164,7 @@ public sealed partial class HumanMatch {
     internal IEnumerable<int> BaseBuildingKinds(int owner)=>Enumerable.Range(0,Lines.Length)
         .Where(kind=>teamBaseBuildings[owner].Contains(Lines[kind].building));
     public int Kind(string building)=>Array.FindIndex(Lines,l=>l.building==building);
+    internal bool Sandbox { get; set; }
     public bool PlayerVersusPlayer { get; set; }
     public bool NetworkReplica;public readonly int[] NetworkReservedGold=new int[2],NetworkReservedWood=new int[2],NetworkReservedSlots=new int[2];
     public int ReservedGold(int t)=>NetworkReplica?NetworkReservedGold[t]:Huts.Where(h=>h.team==t&&!h.paid).Sum(h=>Lines[h.kind].cost);
@@ -453,7 +454,7 @@ public sealed partial class HumanMatch {
             h.mana=Mathf.Min(HutManaLimit(h),h.mana+HutManaRegeneration(h)*dt);
             TickBuilding(h,dt);
             if(BuildingDisabled(h)>0)continue;
-            if(l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}
+            if(!Sandbox&&l.Producer&&!synchronizedHuts[h.team].ContainsKey(h)){h.spawnLeft-=dt;if(h.spawnLeft<=0)Produce(h);}
         }
         TickSynchronizedProduction(dt);SetBuildingActive033(false);SimulationPhase035.Mark("buildings_production");
         foreach(var u in Units){Ensure(u);u.previous=u.position;if(u.hp<=0){u.deadAge+=dt;continue;}if(u.nerubSwallowed)continue;if(u.summonLeft>0&&(u.summonLeft-=dt)<=0){u.hp=0;u.deathProcessed=true;u.pose="Death";continue;}u.cooldown-=dt;u.stun=Mathf.Max(0,u.stun-dt);u.stasisLeft=Mathf.Max(0,u.stasisLeft-dt);u.castPause=Mathf.Max(0,u.castPause-dt);u.attackPoseLeft=Mathf.Max(0,u.attackPoseLeft-dt);TickEffects(u,dt);if(u.hp<=0)continue;u.hp=Mathf.Min(u.maxHp,u.hp+(Lines[u.kind].regen+u.auraRegen+Stat(u,"regen")+(TeamNaga[u.team]&&Aspects[u.team]==0?4:0))*dt);u.mana=Mathf.Min(u.maxMana,u.mana+(u.manaRegen+u.auraMana)*dt);using(var snapshot035_3=SimulationBuffers035.Take(u.spellTimers.Keys))foreach(var id in snapshot035_3)u.spellTimers[id]=Mathf.Max(0,u.spellTimers[id]-dt);}
