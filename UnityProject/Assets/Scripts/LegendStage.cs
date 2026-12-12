@@ -6,7 +6,8 @@ namespace CastleFight {
 // Isolated showcase. The camera never needs the battlefield position of an enemy.
 internal sealed partial class LegendStage {
     const int Layer=29;
-    static readonly Vector3 O=new Vector3(860,0,860),U=Vector3.up;
+    readonly Vector3 O;
+    static readonly Vector3 U=Vector3.up;
     static readonly Color[] Tints={
         Gold,new Color(1,.26f,.08f),new Color(.12f,.88f,1),new Color(.62f,1,.25f),
         new Color(1,.09f,.035f),new Color(.39f,.79f,1),new Color(1,.59f,.14f),
@@ -28,8 +29,10 @@ internal sealed partial class LegendStage {
     internal readonly PcModel actor;
     readonly PcModel twin;
     readonly bool building;
+    readonly int booth;
     Vector3 target;
-    internal LegendStage(int race,GameObject prefab,bool building,Shader shader,int width,GameObject pair=null){
+    internal LegendStage(int race,GameObject prefab,bool building,Shader shader,int width,GameObject pair=null,int booth=0){
+        this.booth=booth;O=new Vector3(860+booth*96,0,860);
         this.race=race;this.building=building;
         root=new GameObject("Legend • "+Titles[race]);
         GameObject Child(string name){
@@ -49,7 +52,9 @@ internal sealed partial class LegendStage {
             light.shadows=LightShadows.None;return light;
         }
         var key=Key("Portrait key",new Vector3(-3,6,4),new Color(1,.93f,.84f),1.37f);
-        key.type=LightType.Directional;key.transform.LookAt(O+U*2);
+        key.type=booth==0?LightType.Directional:LightType.Point;
+        if(booth!=0){key.range=18;key.intensity=2.1f;}
+        key.transform.LookAt(O+U*2);
         rim=Key("Edge",new Vector3(2,3,-2),Tint,4);
         target=O+U*1.86f;
         PcModel Place(GameObject prefab,float offset){
@@ -71,7 +76,17 @@ internal sealed partial class LegendStage {
                 float height=actor.raw switch {"pU13"=>2.68f,"n01P"=>3.28f,"nP0D"=>3.16f,"h074"=>3.2f,_=>3.54f};
                 float scale=size>.03f?height/size:1;
                 pivot.localScale=Vector3.one*scale;
-                pivot.position=O+Vector3.right*offset-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
+                var foot=new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);
+                if(booth!=0&&!building){
+                    // Weapons and wings can pull the bounds away from the torso.
+                    foreach(var joint in actor.GetComponentsInChildren<Transform>(true)){
+                        if(joint.name!="pelvis_bind_jnt"&&joint.name!="Hips")continue;
+                        var center=joint.position;
+                        foot.x=center.x;foot.z=center.z;
+                        break;
+                    }
+                }
+                pivot.position=O+Vector3.right*offset-foot*scale;
                 target=O+U*Max(1,bounds.extents.y*scale+(actor.raw=="pU13"?.34f:.09f));
             }
             return actor;

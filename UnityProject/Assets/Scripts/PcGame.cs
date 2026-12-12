@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.13";
+    string Version=>MobileContent.Active?Application.version:"0.53.14";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -398,7 +398,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(MobileContent.Active&&MobileContent.Current.Busy){controls.InputBlocked=true;if(network!=null)PollLobby();UpdateVoiceControls();return;}
         if(terrain==null)return;
         if(introPlaying){UpdateIntro();return;}
-        UpdateGuiMetrics();UpdateFrontend();UpdateRaceGallery();UpdateVoiceControls();UpdateFog();UpdateGuide();if(Application.isMobilePlatform){UpdateTouchScroll();}
+        UpdateGuiMetrics();UpdateFrontend();UpdateRaceGallery();UpdateArena();UpdateVoiceControls();UpdateFog();UpdateGuide();if(Application.isMobilePlatform){UpdateTouchScroll();}
         noticeLeft-=Time.unscaledDeltaTime;
         UpdateChallengeBroadcast();
         UpdateSpectator();
@@ -428,7 +428,9 @@ public sealed partial class PcGame : MonoBehaviour {
         controls.EdgePan=!HelpOpen&&!NetworkBlocked&&!AccountOverlayOpen&&!Application.isMobilePlatform&&!testing&&page==Page.Match&&!aspectWaiting&&!selectionPending&&!showVoicePanel&&!showBattleChat;
         controls.buildGrid.SetActive(false);
         if(confirmDisplay&&Time.unscaledTime>=screenDeadline)RevertDisplay();
+        if(ArenaModal||ArenaDraft)return;
         if(Input.GetKeyDown(KeyCode.Escape)&&!NetworkBlocked) {
+            if(arenaOpen&&!ArenaBusy){CloseArena();return;}
             if(Avatars.open)Avatars.open=false;
             else if(AccountOverlayOpen)CloseAccountOverlay();
             else if(mythicGuestPrompt&&!mythicScoreSending){mythicGuestPrompt=false;CloseAccountKeyboard();}
@@ -575,7 +577,7 @@ public sealed partial class PcGame : MonoBehaviour {
                 var prefab=RaceModel(h.team,h.kind,true);
                 if(!prefab)continue;
                 view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
-                DressBuildingPaint(view,h.team,match.Lines[h.kind].building);
+                if(view.raw is not ("h025" or "h06O"))DressBuildingPaint(view,h.team,match.Lines[h.kind].building);
                 DressPrimarchSurfaces(view,h.team);
                 if(match.Lines[h.kind].building==HumanMatch.NerubSiegeBuilding){
                     view.raw=HumanMatch.NerubSiegeBuilding;
@@ -620,6 +622,7 @@ public sealed partial class PcGame : MonoBehaviour {
                 if(!prefab)prefab=RaceModel(u.team,u.kind,false);
                 if(!prefab)continue;
                 view=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
+                if(twin)view.gameObject.SetActive(true);
                 units.Add(u.id,view);unitViewTeams[u.id]=u.team;art036.unitKinds[u.id]=u.kind;
                 var trialPaint=TrialUnitPaint(u);
                 if(trialPaint=="abyss")StyleAbyssActor(view,u);
@@ -854,6 +857,7 @@ public sealed partial class PcGame : MonoBehaviour {
         else if(page==Page.Main||page==Page.Setup||page==Page.Progression||page==Page.Profile||page==Page.Network||page==Page.Guide||(page==Page.Settings&&settingsReturn==Page.Main))DrawFrontendBleed();
         if(!versusActive&&match!=null&&page!=Page.Viewer&&quackScene==QuackScene.None)DrawWorldFog();
         Matrix4x4 previous=GUI.matrix;GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
+        if(ArenaDraft){DrawArena();GUI.matrix=previous;return;}
         if(versusActive){DrawVersus();DrawNetworkRecovery();GUI.matrix=previous;return;}
         if(match!=null&&match.LegendActive){DrawLegend();GUI.matrix=previous;return;}
         if(page==Page.Spectator){
@@ -881,6 +885,12 @@ public sealed partial class PcGame : MonoBehaviour {
         if(choirIntro){DrawChoirIntro();GUI.matrix=previous;return;}
         if(winterIntro){DrawWinterIntro();GUI.matrix=previous;return;}
         if(winterFinale){DrawWinterFinale();GUI.matrix=previous;return;}
+        bool showArenaModal=ArenaModal;
+        bool showArenaDock=ArenaQueue;
+        var arenaInput=Event.current.type;
+        bool captureArena=showArenaModal||showArenaDock&&(Event.current.isMouse||arenaInput==EventType.ScrollWheel)&&ArenaDock.Contains(Event.current.mousePosition);
+        if(captureArena&&arenaInput!=EventType.Layout&&arenaInput!=EventType.Repaint)Event.current.type=EventType.Ignore;
+        try{
         if(mythicGuestPrompt&&pendingMythicScore!=null&&(page==Page.Result||page==Page.Progression)){
             DrawMythicStandingPrompt();GUI.matrix=previous;return;
         }
@@ -919,7 +929,15 @@ public sealed partial class PcGame : MonoBehaviour {
         DrawFrontendTransitionVeil();
         DismissBuildMenuOnEmptyClick();
         if(Event.current.type==EventType.Repaint&&uiHoveredFrame<Time.frameCount)uiHoveredId="";
-        GUI.matrix=previous;
+        }finally{
+            if(captureArena)Event.current.type=arenaInput;
+            if(showArenaModal||showArenaDock){
+                GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
+                GUI.enabled=true;
+                if(showArenaModal)DrawArena();else DrawArenaDock();
+            }
+            GUI.matrix=previous;
+        }
     }
     void DrawMain()=>DrawCampaignMenu();
     void DrawSetup() {
@@ -995,7 +1013,7 @@ public sealed partial class PcGame : MonoBehaviour {
             }
         }
     }
-    void OnDestroy(){CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

@@ -52,7 +52,9 @@ public sealed partial class HumanMatch {
     }
     public bool CastNatureTrees(Unit source) {
         var cfg=Abilities["A0BX"];if(!HasSpell(source,"A0BX"))return false;
-        using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var unit in snapshot035_1)if(unit!=source&&unit.hp>0&&!Flying(unit)&&((string)Lines[unit.kind].stats["unit_types"]??"").Contains("sapper")&&Vector2.Distance(unit.position,source.position)<=144f/30){float angle=(135+Roll()*99+180*unit.team)*Mathf.Deg2Rad;unit.position=unit.previous=source.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*((160+Roll()*58)/30);UnitMoved033(unit);PulseAt(unit.position,1,Color.green,"Перемещение");}
+        using(var snapshot035_1=SimulationBuffers035.Take(Units))foreach(var unit in snapshot035_1)if(unit!=source&&unit.hp>0&&!Flying(unit)&&((string)Lines[unit.kind].stats["unit_types"]??"").Contains("sapper")&&Vector2.Distance(unit.position,source.position)<=144f/30){float angle=(135+Roll()*99+180*unit.team)*Mathf.Deg2Rad;var next=source.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*((160+Roll()*58)/30);
+            if(!buildingRoutes.Clear(unit.position,next))continue;
+            unit.position=unit.previous=next;UnitMoved033(unit);PulseAt(unit.position,1,Color.green,"Перемещение");}
         var job=new NatureJob {kind="trees",team=source.team,source=source.id,id="A0BX",center=source.position,left=F(cfg,"delay",3)};
         for(int i=0;i<5;i++){float angle=i*Mathf.PI*2/5;var tree=NatureSummon(source.team,"YTct",source.position+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*4,0);if(tree!=null){tree.noBounty=true;job.trees.Add(tree.id);}}
         natureJobs.Add(job);PulseAt(source.position,4,Color.green,"Пробуждение рощи",3,"nature:grove");return true;

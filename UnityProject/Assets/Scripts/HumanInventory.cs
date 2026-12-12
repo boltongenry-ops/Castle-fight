@@ -42,7 +42,7 @@ public sealed partial class HumanMatch {
     }
     public bool BuyItem(int team,int index,out string error) {
         error=ItemPurchaseError(team,index);if(error!="")return false;var item=ShopItems[index];var bag=Inventories[team];string id=(string)item["id"];var stock=Stock(team,index);
-        if(stock.count==(int)item["stock_max"]||stock.count==1)stock.next=Elapsed+F(item,"stock_regen");stock.count--;Gold[team]-=F(item,"gold");Wood[team]-=(int?)item["wood"]??0;ItemsBought++;
+        if(stock.count==(int)item["stock_max"]||stock.count==1)stock.next=Elapsed+F(item,"stock_regen");stock.count--;SpendGold(team,F(item,"gold"));Wood[team]-=(int?)item["wood"]??0;ItemsBought++;
         if((string)item["mode"]=="purchase") {
             if(id=="I004")LegendaryLimit[team]++;else bag.boosts.Add(new ItemBoost {id=id,power=F(item,"power"),left=F(item,"duration")});
             PulseAt(Builders[team].position,3,Color.yellow,(string)item["name"]);return true;

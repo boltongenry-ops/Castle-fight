@@ -51,7 +51,9 @@ public sealed partial class PcGame {
             var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}};
             Text(220,218,840,36,(string)activeChallenge?["title"]+" · "+ExpertPartyTitle,centered);
             Text(220,262,840,30,"Время в бою: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),new GUIStyle(small){fontSize=15,alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
+            if(resultDetails)DrawOnlineStatBars(new Rect(216,299,848,146));
             DrawMatchReward(new Rect(216,450,848,54));
+            if(LobbyButton("duo.result.stats",new Rect(216,584,848,46),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
             GUI.enabled=!NetworkBlocked&&!onlineDecision;
             if(LobbyButton("duo.result.lobby",new Rect(216,520,416,50),"В комнату",true)){
                 onlineDecision=true;SendNetwork(new JObject{["type"]="return_lobby"});
@@ -80,7 +82,9 @@ public sealed partial class PcGame {
             DrawResultStatTile(new Rect(mid.x+16,mid.y+16,260,64),"ВРЕМЯ В БОЮ",TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),AtlasIvory);
             DrawResultStatTile(new Rect(mid.x+294,mid.y+16,260,64),"УБИЙСТВА (ВЫ / ВРАГ)",match.TeamKills[0]+" / "+match.TeamKills[1],AtlasGold);
             DrawResultStatTile(new Rect(mid.x+572,mid.y+16,260,64),"ВАШИ ПОСТРОЙКИ",match.Huts.Count(h=>h.team==0).ToString(),new Color(.56f,.86f,.64f));
-            Text(mid.x+24,mid.y+92,mid.width-48,42,"Результат и ранг сохранены на сервере.\nДля продолжения оба игрока подтверждают реванш, либо любой может вернуться в комнату.",new GUIStyle(small){
+            Text(mid.x+24,mid.y+92,mid.width-48,42,arenaRanked?
+                (arenaDelta.HasValue?(arenaPts>=3500?"Высший ранг":$"До следующей ступени осталось {100-arenaPts%100} ПТС"):"Ожидаем результат рейтингового боя"):
+                "Результат и ранг сохранены на сервере.\nДля продолжения оба игрока подтверждают реванш, либо любой может вернуться в комнату.",new GUIStyle(small){
                 fontSize=13,alignment=TextAnchor.MiddleCenter,wordWrap=true,normal={textColor=AtlasMuted}
             });
         }
@@ -88,11 +92,16 @@ public sealed partial class PcGame {
         DrawMatchReward(new Rect(216,454,848,52));
 
         bool blocked=NetworkBlocked;
-        if(onlineOpponentLeft){
+        if(arenaRanked&&arenaDelta.HasValue){
+            DrawAtlasIcon(1,new Rect(285,51,39,39));
+            ArenaText(new Rect(209,91,193,26),RankName(arenaPts),16,AtlasIvory);
+            ArenaText(new Rect(218,118,175,32),arenaPts+" ПТС  "+arenaDelta.Value.ToString("+0;-0;0"),18,AtlasGold);
+        }
+        if(onlineOpponentLeft||arenaRanked){
             if(LobbyButton("result.menu",new Rect(216,518,416,48),"К списку игр",true)){onlineOpponentLeft=false;onlineMatch=false;onlineStarted=false;onlineReplica=null;ClearMatch();series=null;page=Page.Network;StopDirectory();BeginDirectory();}
             if(LobbyButton("result.exit",new Rect(648,518,416,48),"В главное меню")){onlineOpponentLeft=false;NetworkReturnToMenu();}
             if(LobbyButton("result.stats",new Rect(216,576,848,44),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
-            string note=string.IsNullOrEmpty(onlineOpponentLeftReason)?"Комната закрыта — вам засчитана победа":onlineOpponentLeftReason;
+            string note=arenaRanked&&!onlineOpponentLeft?"Рейтинговый бой завершён":string.IsNullOrEmpty(onlineOpponentLeftReason)?"Комната закрыта — вам засчитана победа":onlineOpponentLeftReason;
             DrawLobbyPill(new Rect(296,634,688,28),note,new Color(.045f,.072f,.058f,.95f),new Color(.34f,.88f,.48f,.5f),new Color(.34f,.88f,.48f),13);
             return;
         }
@@ -121,23 +130,26 @@ public sealed partial class PcGame {
         GUI.Label(new Rect(r.x+8,r.y+28,r.width-16,28),value,new GUIStyle(heading){fontSize=22,alignment=TextAnchor.MiddleCenter,normal={textColor=valueColor}});
     }
 
+    static readonly string[] BattleStatKeys=new[]{"damage","unit_damage","building_damage","castle_damage","healing","kills","spent","buildings","upgrades","aspect_damage","aspect_prevented","aspect_healing"};
+    static readonly string[] BattleStatNames=new[]{"Урон","По бойцам","По зданиям","По замку","Лечение бойцов","Убийства","Потрачено золота","Построено зданий","Улучшено зданий","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};
     void DrawOnlineStatBars(Rect area){
         if(onlineBattleStats.Count!=2){
             GUI.Label(area,"Статистика сервера пока недоступна",new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasMuted}});
             return;
         }
-        var a=onlineBattleStats[networkSlot];var b=onlineBattleStats[1-networkSlot];
-        string[] keys={"damage","castle_damage","healing","kills","spent","aspect_damage","aspect_prevented","aspect_healing"};
-        string[] names={"Урон","По замку","Лечение","Убийства","Потрачено золота","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};
-        float contentH=keys.Length*32+8;
+        int side=NetworkViewSide;
+        var a=onlineBattleStats[side];var b=onlineBattleStats[1-side];
+        float contentH=BattleStatKeys.Count(key=>a[key]!=null||b[key]!=null)*32+8;
         var view=new Rect(area.x+10,area.y+8,area.width-20,area.height-16);
         ScrollTextByTouch(view,ref resultScroll,Mathf.Max(0,contentH-view.height));
         resultScroll=GUI.BeginScrollView(view,resultScroll,new Rect(0,0,area.width-44,contentH));
-        for(int i=0;i<keys.Length;i++){
-            float va=(float?)a[keys[i]]??0,vb=(float?)b[keys[i]]??0;
+        int row=0;
+        for(int i=0;i<BattleStatKeys.Length;i++){
+            if(a[BattleStatKeys[i]]==null&&b[BattleStatKeys[i]]==null)continue;
+            float va=(float?)a[BattleStatKeys[i]]??0,vb=(float?)b[BattleStatKeys[i]]??0;
             float maxV=Mathf.Max(1f,va,vb);
-            float y=4+i*32;
-            GUI.Label(new Rect(6,y+3,184,22),names[i],new GUIStyle(small){fontSize=13,normal={textColor=AtlasIvory}});
+            float y=4+row++*32;
+            GUI.Label(new Rect(6,y+3,184,22),BattleStatNames[i],new GUIStyle(small){fontSize=13,normal={textColor=AtlasIvory}});
             GUI.Label(new Rect(192,y+3,86,22),Mathf.RoundToInt(va).ToString("N0"),new GUIStyle(small){fontSize=13,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleRight,normal={textColor=AtlasGold}});
             float barX=288,barW=390;
             Fill(new Rect(barX,y+6,barW,6),new Color(.08f,.11f,.09f));
@@ -150,6 +162,9 @@ public sealed partial class PcGame {
     }
 
     string ResultPlayerName(int slot){var players=networkRoom?["players"] as JArray;return players!=null&&slot>=0&&slot<players.Count?(string)players[slot]?["name"]??"Игрок":"Игрок";}
-    string OnlineResultStatistics(){if(onlineBattleStats.Count!=2)return "Статистика сервера пока недоступна";var a=onlineBattleStats[networkSlot];var b=onlineBattleStats[1-networkSlot];string[] keys={"damage","castle_damage","healing","kills","spent","aspect_damage","aspect_prevented","aspect_healing"},names={"Урон","По замку","Лечение","Убийства","Потрачено золота","Бонус аспектов","Поглощено аспектом","Лечение аспектом"};return "Вы / Соперник\n"+string.Join("\n",keys.Select((key,i)=>names[i]+": "+((float?)a[key]??0).ToString("0")+" / "+((float?)b[key]??0).ToString("0")));}
+    string OnlineResultStatistics(){if(onlineBattleStats.Count!=2)return "Статистика сервера пока недоступна";
+        int side=NetworkViewSide;
+        var a=onlineBattleStats[side];var b=onlineBattleStats[1-side];
+        return "Вы / Соперник\n"+string.Join("\n",BattleStatKeys.Select((key,i)=>a[key]==null&&b[key]==null?null:BattleStatNames[i]+": "+((float?)a[key]??0).ToString("0")+" / "+((float?)b[key]??0).ToString("0")).Where(v=>v!=null));}
 }
 }

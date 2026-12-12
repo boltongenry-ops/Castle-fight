@@ -181,7 +181,7 @@ public sealed partial class HumanMatch {
         BattleAudio.For(this)?.Spell(id,source.position);source.mana-=F(cfg,"mana");source.castPause=Mathf.Max(source.castPause,id=="A0CG"?1.2f:kind=="warlock_blast"?.35f:F(cfg,"cast_pause",.2f));source.finalCastPose=(string)cfg["animation"];source.pose=source.finalCastPose??"Spell";SpellsCast++;return true;
     }
     public void Heal(Unit u,float amount)=>Heal(u,amount,null);
-    void Heal(Unit u,float amount,string fx,Unit visualSource=null){if(u==null||u.hp<=0)return;if(u.effects.Any(e=>e.id=="BHJu"&&e.left>0))amount*=.5f;float healed=Mathf.Min(amount,u.maxHp-u.hp);if(healed<=0)return;u.hp+=healed;Heals++;PulseAt(u.position,1,Color.green,"+"+Mathf.RoundToInt(healed),fx==null?.8f:1.833f,fx,fx==null?-1:u.id,visualSource);}
+    void Heal(Unit u,float amount,string fx,Unit visualSource=null){if(u==null||u.hp<=0)return;if(u.effects.Any(e=>e.id=="BHJu"&&e.left>0))amount*=.5f;float healed=Mathf.Min(amount,u.maxHp-u.hp);if(healed<=0)return;u.hp+=healed;Heals++;if(ValidOwner(u.team))totals[SideOf(u.team)].healing+=healed;PulseAt(u.position,1,Color.green,"+"+Mathf.RoundToInt(healed),fx==null?.8f:1.833f,fx,fx==null?-1:u.id,visualSource);}
     public int Raise(int team,Vector2 center,float radius,int count,bool organic,Unit visualSource=null) {
         var bodies=Corpses.Where(c=>Lines[c.unit.kind].unit!="nN04"&&c.unit.team==team&&Vector2.Distance(c.unit.position,center)<=radius&&(!organic||Organic(c.unit))).Take(count).ToArray();
         foreach(var c in bodies){var old=c.unit;var fresh=Spawn(team,old.kind,old.position);fresh.onRoad=true;foreach(var id in old.abilities)Grant(fresh,id);fresh.armor=old.armor;fresh.maxHp=old.maxHp;fresh.hp=fresh.maxHp;Corpses.Remove(c);old.deadAge=100;Resurrections++;PulseAt(fresh.position,2,Color.yellow,"Воскрешение",2.367f,"resurrect",fresh.id,visualSource);}return bodies.Length;
@@ -213,7 +213,9 @@ public sealed partial class HumanMatch {
         while(left>=0) {
             float step=Mathf.Min(left,u.warlockLeft);
             if(u.warlockPhase==1){var delta=CastlePosition(u.team)-u.position;u.strikeLeft=-1;u.pendingSpell=null;u.castLeft=-1;
-                if(delta.magnitude>6.2f&&u.stun<=0){var goal=BuilderWaypoint(u.position,CastlePosition(u.team));u.direction=(goal-u.position).normalized;u.position=Vector2.MoveTowards(u.position,goal,MoveSpeed(u)*step);u.pose="Walk";}else u.pose="Stand";
+                if(delta.magnitude>6.2f&&u.stun<=0){var goal=GroundWaypoint(u,BuilderWaypoint(u.position,CastlePosition(u.team)));
+                    var next=Vector2.MoveTowards(u.position,goal,MoveSpeed(u)*step);
+                    if(next!=u.position&&(Flying(u)||buildingRoutes.Clear(u.position,next))){u.direction=(goal-u.position).normalized;u.position=next;u.pose="Walk";}else u.pose="Stand";}else u.pose="Stand";
             } else if(u.warlockPhase==2) {
                 if(u.stun>0){u.strikeLeft=-1;u.pose="Stand";}
                 else if(u.strikeLeft>=0){u.strikeLeft-=step;if(u.strikeLeft<=0){Release(u);u.strikeLeft=-1;}}
@@ -298,7 +300,7 @@ public sealed partial class HumanMatch {
         botRescueAge-=dt;if(botRescueAge>0)return;botRescueAge=1;
         BotDefend();
     }
-    public bool BuyRescue(int team){if(!ChallengeShopAllowed(team)||!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||AvailableGold(team)<1000)return false;Gold[team]-=1000;RescueCharges[team]++;return true;}
+    public bool BuyRescue(int team){if(!ChallengeShopAllowed(team)||!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||AvailableGold(team)<1000)return false;SpendGold(team,1000);RescueCharges[team]++;return true;}
     public bool Rescue(int team,Vector2 p){if(!ChallengeRescueAllowed)return false;if(Finished||!ValidOwner(team)||RescueCharges[team]<=0||RescueCooldown[team]>0||float.IsNaN(p.x)||float.IsNaN(p.y)||Mathf.Abs(p.x)>6144f/30||Mathf.Abs(p.y)>2048f/30)return false;RescueCharges[team]--;RescueCooldown[team]=60;if(SideOf(team)==0&&QuackDownpour){BeginQuackRescueBackfire(p);return true;}using(var snapshot035_10=SimulationBuffers035.Take(Units))foreach(var u in snapshot035_10)if(u.hp>0&&!SameSide(u.team,team)&&!RescueImmune(u)&&Vector2.Distance(p,u.position)<=1000f/30)DamageUnit(u,u.maxHp+1,team,"chaos",true,true);PulseAt(p,1000f/30,Color.cyan,"Спасительный удар",1.267f,TeamUltimate[team]?"ultimate:rescue":"wisp");return true;}
 }
 }

@@ -19,12 +19,16 @@ public sealed partial class HumanMatch {
         return false;
     }
 
+    // Gameplay clearance is independent of the model scale and imported collision stat.
+    const float PenMargin=Cell*.105f;
+    static Vector2 LaunchOffset(Vector2 exit,Vector2 across,float offset)=>
+        exit+across*Mathf.Clamp(offset,-Cell*.34f,Cell*.34f);
     bool FreeExit(Hut source,Vector2 point){
         if(!InsideBase(source.team,point)||Mathf.Abs(point.y)>1920f/30)return false;
         foreach(var other in Huts){
             if(other==source||!SolidBuilding(other))continue;
             var d=point-other.position;
-            if(Mathf.Abs(d.x)<Cell*.5f&&Mathf.Abs(d.y)<Cell*.5f)return false;
+            if(Mathf.Abs(d.x)<Cell*.5f+PenMargin&&Mathf.Abs(d.y)<Cell*.5f+PenMargin)return false;
         }
         return true;
     }
@@ -54,7 +58,7 @@ public sealed partial class HumanMatch {
         for(int i=0;i<9;i++){
             int lane=i%3;
             var point=exit+forward*(1.1f*(i/3))+across*(lane==0?0:lane==1?1.15f:-1.15f);
-            if(i!=0&&!FreeExit(h,point))continue;
+            if(i!=0&&(!FreeExit(h,point)||!buildingRoutes.Clear(exit,point)))continue;
             int crowd=0;
             foreach(var u in Units)
                 if(u.hp>0&&(u.position-point).sqrMagnitude<1f&&!Flying(u))crowd++;
@@ -111,9 +115,50 @@ public sealed partial class HumanMatch {
                     if(i>=0&&j>=0&&i<W&&j<H)solid[j*W+i]=h;
             }
         }
+        // Sweep a fixed-width body against plots, including diagonal seams.
+        // Cell centres used by the flood field retain enough clearance for one-plot gates.
+        static bool Slab(float a,float delta,float radius,ref float first,ref float last){
+            if(Mathf.Abs(delta)<.000001f)return Mathf.Abs(a)<radius;
+            float t0=(-radius-a)/delta,t1=(radius-a)/delta;
+            first=Mathf.Max(first,Mathf.Min(t0,t1));
+            last=Mathf.Min(last,Mathf.Max(t0,t1));
+            return first<last;
+        }
+        bool SweptClear(Vector2 a,Vector2 b){
+            float radius=Size+PenMargin;
+            int x0=X(Vector2.Min(a,b)-Vector2.one*PenMargin),x1=X(Vector2.Max(a,b)+Vector2.one*PenMargin);
+            int y0=Y(Vector2.Min(a,b)-Vector2.one*PenMargin),y1=Y(Vector2.Max(a,b)+Vector2.one*PenMargin);
+            var delta=b-a;
+            Hut previous=null;
+            for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+                var hut=solid[y*W+x];
+                if(hut==null||hut==previous)continue;
+                previous=hut;
+                var origin=a-hut.position;
+                if(Mathf.Max(Mathf.Abs(origin.x),Mathf.Abs(origin.y))<radius){
+                    // Allow moving out when a foundation appears over a soldier, never through it.
+                    float outward=Mathf.Abs(origin.x)>Mathf.Abs(origin.y)?Mathf.Sign(origin.x)*delta.x:Mathf.Sign(origin.y)*delta.y;
+                    if(outward<0)return false;
+                    continue;
+                }
+                float first=0,last=1;
+                if(Slab(origin.x,delta.x,radius,ref first,ref last)&&Slab(origin.y,delta.y,radius,ref first,ref last))return false;
+            }
+            return true;
+        }
         // Supercover traversal, including both neighbours at an exact corner.
         public bool Clear(Vector2 a,Vector2 b){
             if(live.Count==0)return true;
+            // Avoid a map-wide bounding rectangle on a long route query.
+            if((a-b).sqrMagnitude>16*Size*Size){
+                int steps=Mathf.CeilToInt((a-b).magnitude/(4*Size));
+                Vector2 prev=a;
+                for(int i=1;i<=steps;i++){
+                    var end=i==steps?b:Vector2.Lerp(a,b,i/(float)steps);
+                    if(!SweptClear(prev,end))return false;
+                    prev=end;
+                }
+            }else if(!SweptClear(a,b))return false;
             int x=X(a),y=Y(a),tx=X(b),ty=Y(b);
             var origin=solid[x+y*W];
             if(origin!=null){

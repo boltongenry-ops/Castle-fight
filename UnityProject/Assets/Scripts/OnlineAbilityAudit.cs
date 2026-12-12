@@ -274,7 +274,6 @@ public sealed partial class PcGame {
             DestroyImmediate(rt);DestroyImmediate(pixels);DestroyImmediate(obj);DestroyImmediate(root);
         }
         Debug.Log("CF_PREVIEW "+output);
-        RunRallyChecks();
         OnlineAbilityAudit.Run();
     }
 }
@@ -301,6 +300,44 @@ public static class OnlineAbilityAudit {
             int before=checks;
             try{run();}catch(Exception e){Debug.Log("CF_AUDIT_EXCEPTION "+name+" "+e);fail++;}
             Debug.Log("CF_AUDIT_SUITE "+name+" "+(checks-before));
+        }
+        PcGame.RunRallyChecks();
+        Suite("ranked & pens",()=>{
+            for(int race=0;race<data.Length;race++)foreach(bool legend in new[]{false,true}){
+                var battle=new DedicatedBattle(data[race],data[0],5000,false,false);
+                var m=battle.TestMatch;
+                int kind=Array.FindIndex(m.Lines,l=>l.Producer&&(l.slots>0)==legend&&l.hp>0&&!SimulationConfig035.Get(l.stats).flying);
+                if(kind<0)kind=Array.FindIndex(m.Lines,l=>l.Producer&&l.hp>0);
+                if(kind<0){Test(false,"missing producer "+race);continue;}
+                var center=HumanMatch.Plot(0,14,16);
+                HumanMatch.Hut Wall(int x,int y){
+                    var h=new HumanMatch.Hut{id=18000+m.Huts.Count,team=0,kind=kind,x=x,y=y,paid=true,started=true,
+                        hp=1000,maxHp=1000,spent=120,spawnLeft=500,position=HumanMatch.Plot(0,x,y)};
+                    m.Huts.Add(h);return h;
+                }
+                var factory=Wall(13,16);var door=Wall(15,16);Wall(14,15);Wall(14,17);
+                Test(m.SetRally(0,factory.id,center),"rally "+race);
+                for(int wave=0;wave<4;wave++){factory.spawnLeft=0;battle.Step(.05f);}
+                var walkers=m.Units.Where(u=>!m.Flying(u)&&!u.summoned).ToArray();
+                string Positions()=>string.Join(" ",walkers.Select(u=>m.Lines[u.kind].unit+"@"+(u.position-center)));
+                var spawnPositions=Positions();
+                if(walkers.Length==0){
+                    int ground=Array.FindIndex(m.Lines,l=>l.Producer&&l.hp>0&&!SimulationConfig035.Get(l.stats).flying);
+                    if(ground>=0)walkers=new[]{m.Spawn(0,ground,center)};
+                }
+                for(int i=0;i<100;i++)battle.Step(.05f);
+                Test(walkers.Length>0&&walkers.All(u=>Mathf.Abs(u.position.x-center.x)<2.14f&&Mathf.Abs(u.position.y-center.y)<2.14f),"held "+race+" "+spawnPositions+" => "+Positions());
+                m.Sell(0,door.id);
+                for(int i=0;i<180;i++)battle.Step(.05f);
+                Test(walkers.Any(u=>u.position.x>center.x+5),"released "+race);
+                m.Surrender(1);
+                Test(battle.Snapshot(0)["battle_stats"] is JArray rows&&rows.Count==2,"summary "+race);
+            }
+        });
+        if(Environment.GetEnvironmentVariable("CF_ARENA_ONLY")=="1"){
+            Debug.Log("CF_ARENA_DONE "+checks+" fail="+fail);
+            if(fail>0)throw new Exception("See CF_AUDIT_FAIL");
+            return;
         }
         HumanMatch Swamp()=>new HumanMatch(data[16],botCatalog:data[0]);
         Suite("pepe",()=>Swamp().CheckPepeRework(Test));

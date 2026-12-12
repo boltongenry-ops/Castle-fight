@@ -13,23 +13,23 @@ internal sealed partial class LegendStage {
             spotlight.cullingMask=1<<Layer;
             spotlight.range=14;spotlight.spotAngle=40;spotlight.innerSpotAngle=21;
             spotlight.color=Color.Lerp(Ivory,Tint,.21f);
-            spotlight.intensity=4;spotlight.shadows=LightShadows.None;
+            spotlight.intensity=booth==0?4:1.75f;spotlight.shadows=LightShadows.None;
             spotlight.transform.position=O+new Vector3(-1.25f,7,1.35f);
             spotlight.transform.LookAt(O);
             camera.backgroundColor=new Color(.014f,.023f,.031f);
         }
-        var orbit=.28f*Sin(seconds*.49f+.65f)-offset*.23f;
+        var orbit=booth==0?.28f*Sin(seconds*.49f+.65f)-offset*.23f:(booth==1?-.14f:.14f)+.04f*Sin(seconds*.49f);
         var axis=new Vector3(Sin(orbit),0,Cos(orbit));
         var side=Vector3.Cross(U,axis);
         var aim=target+side*offset*4.4f-U*.12f;
         camera.transform.position=aim+axis*(10.98f+.14f*Sin(seconds*.8f))+U*1.52f;
         camera.transform.LookAt(aim);
-        camera.fieldOfView=26.2f;
+        camera.fieldOfView=booth==0?26.2f:actionAge>=0?30:24.6f;
         if(actor){
             bool gesture=actionAge>=0&&actionAge<2.4f;
             actor.SampleLegendPose(gesture?actionAge:seconds,!gesture);
         }
-        rim.intensity=4.4f+Sin(seconds)*.56f;
+        rim.intensity=(booth==0?4.4f:2.6f)+Sin(seconds)*.56f;
         if(!fx)return;
         var color=Color.Lerp(Tint,Ivory,.21f);
         fx.Begin(camera);

@@ -530,6 +530,7 @@ public partial class PcGame {
 
     GameObject DemonicTwinPrefab(int team,string code){
         team=HumanMatch.SideOf(team);
+        if(HdModels.Active&&HdModels.Model(code,team) is GameObject hd&&hd)return hd;
         if(chaosPack&&raceIndices[4].TryGetValue(code,out int chaosRow))
             return CatalogModel(4,team,chaosRow,code,false);
         if(!ultimatePack||!raceIndices[12].TryGetValue(code,out int ultimateRow))return null;

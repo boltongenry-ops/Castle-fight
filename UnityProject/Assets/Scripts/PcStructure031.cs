@@ -41,6 +41,9 @@ public sealed partial class PcGame {
     int[] ConstructionKinds()=>match.BaseKinds.OrderBy(i=>matchRace==12?match.Lines[i].ultimateSlot:ConstructionRole(match.Lines[i])).ThenBy(i=>i).ToArray();
     int[] ConstructionPageKinds(){var order=ConstructionKinds();int size=order.Length>11?10:11;constructionPage=Mathf.Clamp(constructionPage,0,(order.Length-1)/size);return order.Skip(constructionPage*size).Take(size).ToArray();}
     GameObject CatalogModel(int race,int team,int row,string raw,bool building,bool classic=false){
+        if(building&&(raw is "h025" or "h06O"))return ChaosShrines.Model(raw=="h06O");
+        if(!building&&raw=="h06O"&&raceIndices[race].TryGetValue("n02K",out int firstTwin))
+            return CatalogModel(race,team,firstTwin,"n02K",false,classic);
         bool pandarenLine=PandarenArt.Needed(race);
         string buildingId=pandarenLine&&(raw is "pS01" or "pS02" or "pA01" or "pA02")?raw:null;
         if(!building&&!classic&&pandarenLine&&PandarenArt.Fighter(raw) is GameObject panda&&panda)return panda;

@@ -102,10 +102,12 @@ public sealed partial class PcGame {
         setDetailsScroll=GUI.BeginScrollView(viewport,setDetailsScroll,new Rect(0,0,379,height));GUI.Label(new Rect(0,0,375,height),text,style);GUI.EndScrollView();
         string race=row["race"]!=null?RaceTitle((int)row["race"]):"Украшение профиля";
         Text(812,561,400,28,FitAtlasLabel(race,400,small),small);
-        bool busy=AccountHub.operation!=null||AccountHub.changes.Count>0||HasEndpointToken&&!HasNetworkProfile;
+        bool busy=storePurchasePending!=null||HasEndpointToken&&!HasNetworkProfile||
+            (string)AccountHub.operation?["type"]=="profile_cosmetic"||AccountHub.changes.Any(c=>(string)c["type"]=="profile_cosmetic");
         bool enabled=GUI.enabled;GUI.enabled=enabled&&!busy;
         string kind=(string)row["kind"];
         string action=owned?kind=="stickers"?"Открыть стикеры":equipped?"Снять":"Надеть":"Купить · "+WorkshopPrice(row);
+        if(busy)action=HasNetworkProfile?"Обновляем коллекцию…":"Подключаем профиль…";
         if(Button("store.action."+id,new Rect(812,602,400,41),action,true)){
             if(owned)EquipSet(row,!equipped);
             else if(AccountCoins>=WorkshopPrice(row))purchaseConfirm=id;

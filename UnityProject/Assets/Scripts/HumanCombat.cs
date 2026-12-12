@@ -403,6 +403,7 @@ public sealed partial class HumanMatch {
             else if(CanLeaveCorpse(victim))Corpses.Add(new Corpse {unit=victim,left=F(Lines[victim.kind].stats,"corpse_duration",90)});
         }
         float actualDealt=Mathf.Max(0,before-Mathf.Max(0,victim.hp));
+        if(ValidOwner(team)&&!SameSide(team,victim.team))totals[SideOf(team)].units+=actualDealt;
         if(victim.team!=0&&killer!=null&&killer.team==0)RecordPlayerDamage(killer,actualDealt);
         if(ChaosSealActive&&victim.team==1)RecordChaosSealThreat(killer,actualDealt);
         return before-victim.hp;
@@ -423,6 +424,7 @@ public sealed partial class HumanMatch {
         if(h.team==1)ReflectProtocolHit(sourceId,Mathf.Min(before,amount));
     }
     void ApplyHutDamage(Hut h,float amount,int team){
+        if(ValidOwner(team)&&!SameSide(team,h.team))totals[SideOf(team)].structures+=Mathf.Max(0,Mathf.Min(amount,h.hp));
         h.hp-=amount;
         if(h.hp>0)return;
         int bounty=h.paid&&ValidOwner(team)&&!SameSide(team,h.team)?BuildingBounty(h):0;
@@ -443,6 +445,7 @@ public sealed partial class HumanMatch {
         ApplyCastleDamage(team,amount);
         if(team==1&&AshenActive)ClampAshenCastlePhase();
         float castleDealt=Mathf.Max(0,before-CastleHp[team]);
+        totals[1-team].castle+=Mathf.Min(Mathf.Max(0,before),castleDealt);
         if(team==1&&castleDealt>0){
             PlayerCastleDamage+=castleDealt;
             RecordPlayerDamage(FindUnit(sourceId),castleDealt);

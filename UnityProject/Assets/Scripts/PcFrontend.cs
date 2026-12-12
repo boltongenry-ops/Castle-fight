@@ -160,7 +160,7 @@ public sealed partial class PcGame {
         return painting?painting:versusLeft?versusLeft:versusLeftFallback;
     }
     string VersusLeftTitle=>OutfitVersusArt(versusA)?EquippedSuite(versusA).Title:VersusNames[versusA];
-    void BeginOfflineVersus(bool next=false){if(versusActive||!RequireReforgedModels())return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
+    void BeginOfflineVersus(bool next=false){if(ArenaBusy){Notice("Отмените рейтинговый поиск перед запуском боя.");return;}if(versusActive||!RequireReforgedModels())return;if(testing&&!HumanMatch.IsEpochalTrial(ActiveChallengeId)){if(next)StartRound();else NewMatch();return;}StartCoroutine(OfflineVersus(next));}
     IEnumerator OfflineVersus(bool next){
         if(matchMode==1){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);mobileRoundPrepared=true;}
         BeginVersus(raceChoice,matchMode==2?raceChoice:botRaceChoice<0?raceChoice:botRaceChoice,false);int generation=versusSerial;

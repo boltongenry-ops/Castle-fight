@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import secrets
+import sqlite3
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,7 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from spectators import Spectators
+from ranked import Arena
 
 BUILD = "0.6.19"
 MAX_ROOMS = 4
@@ -88,6 +90,7 @@ class Peer:
     activity: str = ""
     challenge: str = ""
     next_profile: float = 0.0
+    next_purchase: float = 0.0
     recent: list = field(default_factory=list)
 
 
@@ -128,6 +131,7 @@ class Room:
     finished_snapshot: list = field(default_factory=list)
     challenge: str = ""
     party_size: int = 2
+    ranked: bool = False
     invitees: set = field(default_factory=set)
 
     @property
@@ -147,6 +151,37 @@ class Gateway:
         self.peers = set()
         self.lock = asyncio.Lock()
         self.spectators = Spectators(self.send, profiles)
+        self.arena = Arena(self,os.getenv("CF_RANK_DB",str(RESULT_DIR/"ladder.sqlite3")),MAX_ROOMS)
+
+    async def launch_ranked(self,draft):
+        code=secrets.token_hex(3).upper()
+        while code in self.rooms:code=secrets.token_hex(3).upper()
+        room=self.rooms[code]=Room(code,ranked=True)
+        for i,p in enumerate(draft.peers):
+            p.room,p.slot=room,i
+            room.players[i]=Player(p,p.profile.get("name","Игрок"),draft.picks[i],ready=True)
+        try:
+            for i,p in enumerate(draft.peers):
+                await self.send(p,dict(type="joined",slot=i,resume_token=room.players[i].resume,production_sync=1,ranked=True))
+            await self.lobby(room)
+            await self.start(room)
+            if room.phase=="waiting":await self.close_room(room,"Не удалось создать бой.")
+            else:
+                for p in draft.peers:await self.voice(room,p)
+        except (OSError,ValueError,KeyError):
+            await self.close_room(room,"Не удалось запустить рейтинговый бой.")
+
+    async def forfeit(self,room,slot):
+        if room.ranked and room.phase=="playing":
+            if any(p.absent_until for p in room.seats):
+                await authority("resume",room)
+            await authority("input",room,slot=slot,command=dict(kind="surrender"))
+            await self.snapshot(room)
+            if room.phase=="finished":return
+            # A locked cinematic can temporarily reject surrender.
+            scores=self.arena.ratings.settle(room.series_id,[p.peer.profile["id"] for p in room.seats],1-slot)
+            for i,p in enumerate(room.seats):
+                await self.send(p.peer,dict(type="arena_score",**scores[i]))
 
     async def send(self, peer, packet):
         if peer not in self.peers:
@@ -164,8 +199,8 @@ class Gateway:
     async def directory(self, peer=None):
         rooms = [dict(id=room.code, host=room.players[0].public()["name"], players=sum(bool(p) for p in room.players),
                       capacity=2, state=room.phase, joinable=room.phase=="waiting" and not room.players[1])
-                 for room in self.rooms.values() if not room.challenge]
-        folder = dict(type="directory", rooms=rooms, can_create=len(rooms)<MAX_ROOMS, build=BUILD,
+                 for room in self.rooms.values() if not room.challenge and not room.ranked]
+        folder = dict(type="directory",arena_supported=bool(PROFILE_SECRET), rooms=rooms, can_create=len(rooms)<MAX_ROOMS, build=BUILD,
                       social_supported=int(bool(PROFILE_SECRET)), production_sync=1, races=self.races,
                       spectator_supported=bool(PROFILE_SECRET), expert_duo=sorted(self.expert_duo))
         await asyncio.gather(*(self.send(p,folder) for p in ([peer] if peer else self.peers) if p.browse and p.room is None))
@@ -193,9 +228,12 @@ class Gateway:
     async def profile(self, peer, packet):
         kind = packet["type"]
         action = packet.get("action", "")
-        if time.monotonic()<peer.next_profile:
+        # Automatic presence polling must not consume the shop's request window.
+        clock = "next_purchase" if kind == "profile_cosmetic" else "next_profile"
+        now = time.monotonic()
+        if now < getattr(peer, clock):
             return dict(ok=False, message="Подождите перед следующим запросом.")
-        peer.next_profile=time.monotonic()+.5
+        setattr(peer, clock, now + .5)
         if peer.room and kind in ("profile_auth","profile_logout"):
             return dict(ok=False, message="Сначала выйдите из комнаты.")
         if kind=="profile_auth" and action=="guest" and peer.token:
@@ -293,7 +331,7 @@ class Gateway:
             if challenge and (challenge not in self.expert_duo or not peer.profile.get("id") or
                               type(party_size) is not int or party_size not in (2,3)):
                 return await self.error(peer,"Для совместного испытания нужны поддерживаемый босс и вход в профиль.")
-            if len(self.rooms)>=MAX_ROOMS:
+            if len(self.rooms)+len(self.arena.drafts)>=MAX_ROOMS:
                 return await self.error(peer,"Сейчас все игровые комнаты заняты.")
             code=secrets.token_hex(3).upper()
             while code in self.rooms:
@@ -302,7 +340,7 @@ class Gateway:
             slot=0
         else:
             room=self.rooms.get(text(packet.get("code"),16).upper())
-            if not room or not room.open:
+            if not room or room.ranked or not room.open:
                 return await self.error(peer,"Комната закрыта или уже заполнена.")
             identity=peer.profile.get("id")
             if room.challenge and (packet.get("expert_duo")!=1 or identity not in room.invitees):
@@ -354,6 +392,7 @@ class Gateway:
         await self.directory()
 
     async def leave(self, peer, explicit=False):
+        if self.arena.busy(peer):await self.arena.cancel(peer)
         room=peer.room
         if room is None:return
         if not explicit and room.phase in ("loading","playing","finished"):
@@ -361,6 +400,7 @@ class Gateway:
             await authority("hold",room)
             await self.room_send(room,dict(type="connection_hold",remaining_ms=RESUME_SECONDS*1000))
         elif room.phase!="waiting" or peer.slot==0:
+            await self.forfeit(room,peer.slot)
             await self.close_room(room,"Комната закрыта.")
         else:
             room.players[peer.slot]=None
@@ -409,6 +449,9 @@ class Gateway:
             raise ValueError("Unexpected snapshot count")
         if not room.finished_snapshot and frames[0].get("over"):
             winner=frames[0]["winner"]
+            if room.ranked:
+                scores=self.arena.ratings.settle(room.series_id,[p.peer.profile["id"] for p in room.seats],winner)
+                for i,frame in enumerate(frames):frame["arena_score"]=scores[i]
             if winner in (0,1):
                 room.wins[winner]+=1
             room.series_finished=max(room.wins)>room.config["rounds"]//2
@@ -433,6 +476,7 @@ class Gateway:
             await self.send(room.players[slot].peer,enriched)
 
     async def post_match(self, room, slot, kind):
+        if room.ranked:return await self.close_room(room,"Рейтинговый бой завершён.")
         if room.challenge:
             await authority("drop",room)
             room.phase="waiting";room.wins=[0,0];room.series_finished=False
@@ -459,6 +503,10 @@ class Gateway:
         if not isinstance(kind,str):return
         if kind in ("browse","create","join","resume") and (p.get("protocol")!=1 or p.get("build")!=BUILD or p.get("authority")!=1):
             return await self.error(peer,"Обновите Castle Fight для подключения к Unity-серверу.")
+        if kind=="arena":
+            return await self.arena.command(peer,p)
+        if self.arena.busy(peer) and kind in ("create","join","resume","profile_auth","profile_logout","spectate_join","spectate_open"):
+            return await self.error(peer,"Сначала завершите подбор соперника.")
         if kind=="ping":return await self.send(peer,dict(type="pong"))
         if kind in ("spectate_open","spectate_close","spectate_join","spectate_leave"):
             return await self.spectators.command(peer,p,self.peers)
@@ -601,13 +649,21 @@ class Gateway:
             await asyncio.sleep(.10)
             async with self.lock:
                 now=time.monotonic()
+                try:
+                    await self.arena.tick(now)
+                except sqlite3.Error as error:
+                    print("ladder unavailable",type(error).__name__,flush=True)
                 for room in list(self.rooms.values()):
                     try:
                         expired=any(player and 0<player.absent_until<now for player in room.players)
                         if expired or (room.phase in ("loading","finished") and room.deadline<now):
+                            if expired and sum(bool(p.absent_until) for p in room.seats)==1:
+                                await self.forfeit(room,next(i for i,p in enumerate(room.seats) if p.absent_until))
                             await self.close_room(room,"Время ожидания истекло.")
                         elif room.phase=="playing":
                             await self.snapshot(room)
+                    except sqlite3.Error as error:
+                        print("ladder settlement pending",type(error).__name__,flush=True)
                     except (OSError, ValueError, KeyError) as error:
                         print("authority offline",type(error).__name__,flush=True)
                         try:await self.close_room(room,"Служба матча временно недоступна.")

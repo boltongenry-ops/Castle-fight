@@ -31,12 +31,15 @@ public sealed partial class PcGame {
                 case "_status":
                     string status=(string)packet["message"]??"";
                     if(status!="Подключено к серверу"){directoryStatus=status;directoryLoading=false;}break;
-                case "_disconnected":if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{network?.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
+                case "_disconnected":CloseArena();arenaSupported=false;if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{network?.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
                 case "production_sync":
                     int count=(int?)packet["count"]??0;
                     if(onlineMatch)Notice(count>=2?"Следующий выпуск соберёт отряд из "+count+" зданий":"Нужно хотя бы два действующих здания выпуска");
                     break;
+                case "arena":ReceiveArena(packet);break;
+                case "arena_score":ArenaScore(packet);break;
                 case "directory":
+                    arenaSupported=(bool?)packet["arena_supported"]==true;
                     networkProductionSync=(int?)packet["production_sync"]==1;
                     spectatorSupported=(bool?)packet["spectator_supported"]==true;
                     expertDuoSupported=HumanMatch.Strings(packet["expert_duo"]);
@@ -48,6 +51,7 @@ public sealed partial class PcGame {
                     TryAccountAuthentication();
                     directoryStatus=profilePending?"Проверяем сохранённый вход…":(wasRefreshing?"Список обновлён ("+DateTime.Now.ToString("HH:mm:ss")+")":"Подключено")+" · открытых игр: "+directoryRooms.Count;break;
                 case "joined":
+                    arenaRanked=(bool?)packet["ranked"]==true;arenaDelta=null;CloseArena();
                     ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";
                     networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";
                     if(!string.IsNullOrEmpty((string)packet["challenge"])){
@@ -83,7 +87,9 @@ public sealed partial class PcGame {
                     ReceiveAccountOperation(request,packet);
                     break;
                 case "error":directoryStatus=(string)packet["message"]??"Ошибка сервера";Debug.LogWarning("CF_NETWORK_SERVER_ERROR "+directoryStatus);if(onlineMatch)Notice(directoryStatus);break;
-                case "room_closed":directoryStatus=(string)packet["message"]??"Комната закрыта";if(onlineMatch&&onlineStarted&&match!=null&&!DuoBattle&&page!=Page.Result){onlineOpponentLeft=true;onlineOpponentLeftReason=directoryStatus;match.Winner=0;if(series!=null&&!series.RoundFinished)series.FinishRound(0);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;}else if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}else{networkSlot=-1;networkRoom=null;}break;
+                case "room_closed":
+                    if(arenaRanked&&onlineMatch&&page==Page.Result){ResetRecovery();break;}
+                    directoryStatus=(string)packet["message"]??"Комната закрыта";if(onlineMatch&&onlineStarted&&match!=null&&!DuoBattle&&page!=Page.Result){onlineOpponentLeft=true;onlineOpponentLeftReason=directoryStatus;match.Winner=0;if(series!=null&&!series.RoundFinished)series.FinishRound(0);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;}else if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}else{networkSlot=-1;networkRoom=null;}break;
                 case "resumed":case "connection_hold":case "connection_restored":case "resume_rejected":RecoveryPacket(packet);break;
                 case "load":NetworkLoad(packet);break;
                 case "snapshot":NetworkSnapshot(packet);break;
@@ -135,6 +141,7 @@ public sealed partial class PcGame {
         catch(Exception e){directoryStatus="Ошибка отправки: "+e.GetBaseException().Message;}
     }
     void StopDirectory() {
+        CloseArena();arenaSupported=false;
         CloseVersus();showNetworkRacePicker=false;networkLoadError="";failedNetworkLoad=null;networkSight.Clear();networkUnitCards.Clear();networkBuildingCards.Clear();RestoreOfflineNetworkSetup();
         ResetRecovery();ResetSocial();var previous=network;network=null;connectedEndpoint="";directoryLoading=false;directoryRefreshing=false;directoryRefreshedUntil=0;directoryReady=false;directoryCanCreate=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;showNetworkProfile=false;showStickerPicker=false;profilePassword="";directoryRooms=new JArray();roomMessages=new JArray();
         ResetBattleSocial();DisposeVoice();if(previous!=null)_=previous.LeaveAsync();
@@ -187,6 +194,7 @@ public sealed partial class PcGame {
         BeginDirectory();
     }
     void EnterRoom(string action,string code) {
+        if(ArenaBusy){Notice("Отмените рейтинговый поиск перед входом в комнату.");return;}
         if(MobileContent.Active){StartCoroutine(PrepareMobileRoom(action,code));return;}
         EnterRoomCore(action,code);
     }
@@ -233,6 +241,7 @@ public sealed partial class PcGame {
         Border(pillRect,new Color(dotColor.r,dotColor.g,dotColor.b,.45f),1);
         Fill(new Rect(pillRect.x+10,pillRect.y+9,8,8),dotColor);
         GUI.Label(new Rect(pillRect.x+24,pillRect.y,pillRect.width-28,pillRect.height),connText,new GUIStyle(small){fontSize=12,alignment=TextAnchor.MiddleLeft,normal={textColor=AtlasIvory}});
+        if(arenaOpen&&!joined&&!ArenaBusy){DrawArena();return;}
         if(showNetworkProfile){DrawNetworkProfile();return;}
         if(HasNetworkProfile)DrawFriendsShortcut(new Rect(632,23,48,42));
         if((joined||socialTab>0)&&LobbyButton("network.profile",new Rect(692,23,182,42),"Профиль")){
@@ -262,6 +271,9 @@ public sealed partial class PcGame {
         bool justRefreshed=!busyRefresh&&directoryReady&&Time.realtimeSinceStartup<directoryRefreshedUntil;
         string refreshDots=new string('.',1+((int)(Time.realtimeSinceStartup*3f)%3));
         string refreshLabel=directoryLoading?"Подкл"+refreshDots:directoryRefreshing?"Обновл"+refreshDots:justRefreshed?"Обновлено ✓":directoryReady?"Обновить":"Подключить";
+        if(arenaSupported&&!ArenaBusy&&AtlasButton("arena.open",new Rect(369,141,298,40),"Рейтинговый бой",true,1)){
+            arenaOpen=true;ArenaSend("info");
+        }
         var refreshRect=new Rect(682,143,154,36);
         GUI.enabled=!busyRefresh;
         if(LobbyButton("network.refresh",refreshRect,refreshLabel))BeginDirectory();

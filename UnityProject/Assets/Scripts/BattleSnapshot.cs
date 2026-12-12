@@ -164,7 +164,8 @@ namespace CastleFight {
                 return actor==null||!match.Hidden(actor)&&match.NightCanDetect(viewer,actor);
             }
             if(match.LegendActive)snapshot["legend"]=match.LegendPacket();
-            return snapshot;
+            if(match.Finished)snapshot["battle_stats"]=match.FinalTotals();
+        return snapshot;
         }
 
         static JObject Bank(HumanMatch match,int team){

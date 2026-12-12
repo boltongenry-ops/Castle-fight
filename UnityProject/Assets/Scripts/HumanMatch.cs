@@ -236,7 +236,7 @@ public sealed partial class HumanMatch {
     public bool Upgrade(int team,int hutId,int kind,out string error) {
         var h=Huts.FirstOrDefault(v=>v.id==hutId&&v.team==team&&v.paid);error=h==null?"Выберите готовую свою постройку":kind<0||kind>=Lines.Length||!Lines[h.kind].upgrades.Contains(Lines[kind].building)?"Это улучшение недоступно":PurchaseError(team,kind,h.kind);
         if(error!="")return false;
-        var l=Lines[kind];float ratio=h.hp/h.maxHp;Gold[team]-=GoldPrice(team,kind);Wood[team]+=l.woodReward-l.woodCost;h.spent+=l.cost;h.income+=l.cost*l.incomeRate;bool gainedLegend=Lines[h.kind].slots==0;h.kind=kind;h.spawnLeft=Interval(h);h.paused=false;h.cooldown=0;h.strikeLeft=-1;h.pendingWeapon=null;h.spellTimers.Clear();h.KeepAutocastSettings(l.abilities);h.maxHp=F(l.buildingStats,"hp",h.maxHp);h.hp=ratio*h.maxHp;h.mana=F(l.buildingStats,"start_mana");Upgrades++;if(gainedLegend)AnnounceLegend(h);return true;
+        var l=Lines[kind];float ratio=h.hp/h.maxHp;SpendGold(team,GoldPrice(team,kind));totals[SideOf(team)].upgrades++;Wood[team]+=l.woodReward-l.woodCost;h.spent+=l.cost;h.income+=l.cost*l.incomeRate;bool gainedLegend=Lines[h.kind].slots==0;h.kind=kind;h.spawnLeft=Interval(h);h.paused=false;h.cooldown=0;h.strikeLeft=-1;h.pendingWeapon=null;h.spellTimers.Clear();h.KeepAutocastSettings(l.abilities);h.maxHp=F(l.buildingStats,"hp",h.maxHp);h.hp=ratio*h.maxHp;h.mana=F(l.buildingStats,"start_mana");Upgrades++;if(gainedLegend)AnnounceLegend(h);return true;
     }
     void RemoveHut(Hut h){Huts.Remove(h);var b=Builders[h.team];if(b.jobs.Remove(h.id)&&b.jobs.Count==0){b.goal=b.position;b.pose="Stand";}}
     public bool Sell(int team,int id){var h=Huts.FirstOrDefault(v=>v.id==id&&v.team==team);if(h==null||Finished||IsProtocolDefense(h))return false;if(h.paid)Gold[team]+=(int)(h.baseCost*.2f);RemoveHut(h);return true;}
@@ -319,6 +319,7 @@ public sealed partial class HumanMatch {
         var roster=ProdRoster033(h.kind);
         int length=roster?.Length??0;
         int required=Lines[h.kind].unit=="e00E"?2:Mathf.Max(1,length);
+        buildingRoutes.Sync(Huts);
         if(ArmyCount(h.team)+required>ArmyLimit||!SpawnExit(h,out var exit)){h.spawnLeft=0;return;}
         h.spawnLeft+=Interval(h);
         bool pair=HasPair033(h.kind);
@@ -332,10 +333,10 @@ public sealed partial class HumanMatch {
                 int kind=kinds[i];
                 if(kind<0)continue;
                 if(replaced){replaced=false;continue;}
-                Spawn(h.team,kind,exit+across*Mathf.Clamp((i-(length-1)*.5f)*2.2f,-1.3f,1.3f),true,h);
+                Spawn(h.team,kind,LaunchOffset(exit,across,(i-(length-1)*.5f)*2.2f),true,h);
             }
-        }else if(!replaced)Spawn(h.team,h.kind,pair?exit+across*lane:SpreadExit(h,exit,across),true,h);
-        if(pair&&(waveSlots>0||ArmyCount(h.team)<ArmyLimit))Spawn(h.team,h.kind,exit-across*lane,false,h);
+        }else if(!replaced)Spawn(h.team,h.kind,pair?LaunchOffset(exit,across,lane):SpreadExit(h,exit,across),true,h);
+        if(pair&&(waveSlots>0||ArmyCount(h.team)<ArmyLimit))Spawn(h.team,h.kind,LaunchOffset(exit,across,-lane),false,h);
     }
     public void PauseAll(int team,bool paused){if(Finished)return;foreach(var h in Huts.Where(h=>h.team==team&&h.paid&&h.hp>0&&Lines[h.kind].Producer))h.paused=paused;}
     public bool InsideBase(int t,Vector2 p)=>Mathf.Abs(p.y)<=2016f/30&&(SideOf(t)==0?p.x>=-6144f/30&&p.x<=-2016f/30:p.x>=2016f/30&&p.x<=6144f/30);
@@ -405,7 +406,7 @@ public sealed partial class HumanMatch {
             destination=point+(d.sqrMagnitude>.01f?d.normalized:Vector2.right)*6.7f;
         }
         if((destination-b.position).sqrMagnitude>.16f){var waypoint=BuilderWaypoint(b.position,destination);b.direction=(waypoint-b.position).normalized;b.position=Vector2.MoveTowards(b.position,waypoint,BuilderSpeed*dt);b.pose="Walk";}
-        else if(hut!=null){hut.started=true;hut.buildLeft=Mathf.Max(0,hut.buildLeft-dt);b.pose="Stand Work";b.direction=(hut.position-b.position).normalized;if(hut.buildLeft<=0){var l=Lines[hut.kind];Gold[b.team]-=GoldPrice(b.team,hut.kind);Wood[b.team]+=l.woodReward-l.woodCost;hut.paid=true;AnnounceLegend(hut);hut.income=l.cost*l.incomeRate;hut.mana=F(l.buildingStats,"start_mana");b.jobs.RemoveAt(0);b.goal=b.position;}}
+        else if(hut!=null){hut.started=true;hut.buildLeft=Mathf.Max(0,hut.buildLeft-dt);b.pose="Stand Work";b.direction=(hut.position-b.position).normalized;if(hut.buildLeft<=0){var l=Lines[hut.kind];SpendGold(b.team,GoldPrice(b.team,hut.kind));totals[SideOf(b.team)].buildings++;Wood[b.team]+=l.woodReward-l.woodCost;hut.paid=true;AnnounceLegend(hut);hut.income=l.cost*l.incomeRate;hut.mana=F(l.buildingStats,"start_mana");b.jobs.RemoveAt(0);b.goal=b.position;}}
         else if(b.repairing){
             b.pose="Stand Work";
             b.direction=((machine?.position??repair?.position??CastlePosition(b.team))-b.position).normalized;
@@ -439,6 +440,7 @@ public sealed partial class HumanMatch {
         for(int t=0;t<2;t++)RestoreCastleHealth(t,recovery);
         alliedCastleRepairUsed=false;
         for(int owner=0;owner<OwnerCount;owner++)TickBuilder(Builders[owner],dt);if(botAge<=0){botAge=difficulty==0?8:difficulty==1?4:2;Bot();}
+        buildingRoutes.Sync(Huts);
         for(int t=0;t<OwnerCount;t++)RescueCooldown[t]=Mathf.Max(0,RescueCooldown[t]-dt);
         foreach(var c in Corpses)c.left-=dt;Corpses.RemoveAll(c=>c.left<=0);
         foreach(var p in Pulses)p.age+=dt;Pulses.RemoveAll(p=>p.age>p.duration);
