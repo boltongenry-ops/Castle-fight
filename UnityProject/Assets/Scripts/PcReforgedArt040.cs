@@ -67,6 +67,9 @@ public sealed partial class PcGame {
         string instance=key+"/"+team+"/"+id;
         if(!HdModels.LiveEffects.TryGetValue(instance,out var model)||!model){
             model=Instantiate(prefab,visuals.transform).GetComponent<ClassicProjectileModel>();
+            // A051 (six orbs on the Ancient) and A053 (two on the Dragon)
+            // use separate geometry, not a surface of the owning actor.
+            if(key=="fx_1ffb9317c2f7")PcModel.PrepareReforgedSurfaces(model.gameObject,key);
             HdModels.LiveEffects[instance]=model;
             model.transform.localScale*=size;
             model.UsePalette(tint??HdSheetPalette(key));

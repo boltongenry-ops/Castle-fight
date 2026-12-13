@@ -32,6 +32,15 @@ public sealed class NativeAppearance : MonoBehaviour {
     Model config;Animation player; AnimationState playing;Vector2 clipInterval;
     SkinnedMeshRenderer skin; MaterialPropertyBlock block;float[] previous;
     Color? effectTint;
+    int wallSurface=-1,trimSurface;
+    // Reuse only the construction opacity, never the trim's geoset selector.
+    // Keep this local to the instance; the native profile is shared by both teams.
+    internal void BindWallOpacity(int wall,int trim){
+        wallSurface=wall;trimSurface=trim;
+        previous[wall]=-1;Refresh();
+    }
+    float SurfaceAlpha(int i,float ms)=>config.geosets[i].Evaluate(clipInterval,ms)*
+        config.layers[i==wallSurface?trimSurface:i].Evaluate(clipInterval,ms);
     float untilRefresh;
     public float AuthoredHeight=>config?.height??2.2f;
     static void LoadDatabase(){
@@ -72,14 +81,14 @@ public sealed class NativeAppearance : MonoBehaviour {
         if(config==null||playing==null)return;
         float time=playing.wrapMode==WrapMode.Loop?Mathf.Repeat(playing.time,playing.length):Mathf.Min(playing.time,playing.length);
         for(int i=0;i<config.geosets.Length;i++) {
-            float alpha=config.geosets[i].Evaluate(clipInterval,time*1000)*config.layers[i].Evaluate(clipInterval,time*1000);
+            float alpha=SurfaceAlpha(i,time*1000);
             if(Mathf.Approximately(previous[i],alpha))continue;
             previous[i]=alpha;block.Clear();block.SetFloat("_NativeAlpha",alpha);
             if(effectTint.HasValue)block.SetColor("_Tint",effectTint.Value);
             skin.SetPropertyBlock(block,i);
         }
     }
-    public bool SurfaceVisible(int index) {if(config==null||playing==null)return true;float ms=playing.time*1000;return config.geosets[index].Evaluate(clipInterval,ms)*config.layers[index].Evaluate(clipInterval,ms)>=.01f;}
+    public bool SurfaceVisible(int index) {if(config==null||playing==null)return true;float ms=playing.time*1000;return SurfaceAlpha(index,ms)>=.01f;}
     public static float Sample(JObject track,JArray interval,float positionMs) {
         float fallback=(float?)track["alpha"]??1;
         var frames=(JArray)track["frames"];var values=(JArray)track["values"];if(frames==null||frames.Count==0)return fallback;

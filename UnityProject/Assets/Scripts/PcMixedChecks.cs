@@ -4,7 +4,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
     IEnumerator ExerciseMixedRaces(string folder){
-        MainMenu();botRaceChoice=-1;yield return Action("main.play");yield return Action("setup.human");yield return Action("setup.bot-race");yield return Action("setup.bot-race");
+        MainMenu();botRaceChoice=-1;yield return Action("main.play");yield return Action("setup.human");yield return Action("setup.enemy");yield return Action("setup.enemy.1");yield return Action("setup.army");
         Check(botRaceChoice==1,"setup allows an Orc opponent for Humans");yield return Shot(folder,"78-mixed-setup");
         startGold=1000;options.hdTextures=true;yield return Action("setup.start");testHoldAuthority=true;RenderMatch();
         Check(!match.TeamOrc[0]&&match.TeamOrc[1]&&builders[0].raw=="h00C"&&builders[1].raw=="h019","mixed match assigns race and Reforged builder per side");

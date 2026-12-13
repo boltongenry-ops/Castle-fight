@@ -84,12 +84,14 @@ public sealed partial class PcGame {
     bool ArenaQueue=>arenaOpen&&ArenaPhase=="queue";
     bool ArenaDraft=>arenaOpen&&ArenaPhase is "ban" or "pick" or "reveal";
     bool ArenaModal=>arenaOpen&&ArenaPhase=="found";
-    bool ArenaBusy=>ArenaQueue||ArenaDraft||ArenaModal;
+    bool ArenaBusy=>RankedSearchActive||ArenaDraft||ArenaModal;
     static readonly string[] Divisions={"Рекрут","Оруженосец","Страж","Рыцарь","Барон","Маршал","Властелин","Бессмертный"};
     static int Division(int pts)=>Mathf.Clamp(pts/500,0,Divisions.Length-1);
     static string RankName(int pts)=>Divisions[Division(pts)]+(pts>=3500?"":"  "+new[]{"I","II","III","IV","V"}[(pts/100)%5]);
     Texture2D arenaStar;
-    void RankStars(float x,float y,int pts){
+    static int RankStep(int pts)=>Mathf.Clamp(pts,0,3500)/100;
+    static int LitRankStars(int pts)=>pts>=3500?5:RankStep(pts)%5+1;
+    void EnsureArenaStar(){
         if(!arenaStar){
             const int n=80;
             arenaStar=new Texture2D(n,n,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
@@ -103,45 +105,28 @@ public sealed partial class PcGame {
             }
             arenaStar.SetPixels32(pixels);arenaStar.Apply(false,true);
         }
+    }
+    void RankStars(float x,float y,int pts){
+        EnsureArenaStar();
         var prev=GUI.color;
+        int filled=LitRankStars(pts);
         for(int i=0;i<5;i++){
-            GUI.color=pts>=3500||i<=(pts/100)%5?Color.white:new Color(.65f,.73f,.84f,.36f);
+            GUI.color=i<filled?Color.white:new Color(.65f,.73f,.84f,.36f);
             GUI.DrawTexture(new Rect(x+34*i,y,25,25),arenaStar);
         }
         GUI.color=prev;
-    }
-    bool dockLeft;
-    Rect ArenaDock=>dockLeft?new Rect(22,75,302,66):page==Page.Main?new Rect(956,75,302,66):
-        page==Page.Network&&networkChooser?new Rect(950,79,296,54):page==Page.Network&&socialTab==0?new Rect(366,136,310,49):new Rect(963,76,296,54);
-    void DrawArenaDock(){
-        if(!ArenaQueue)return;
-        EnsureCampaignStyles();
-        var r=ArenaDock;
-        var ev=Event.current;
-        if(ev.type==EventType.MouseDown&&ev.button==0&&r.Contains(ev.mousePosition)&&ev.mousePosition.x<r.xMax-52){
-            dockLeft=!dockLeft;ev.Use();return;
-        }
-        float age=Mathf.Max(0,Time.unscaledTime-arenaAt)+((float?)arena["elapsed"]??0);
-        var center=r.center;
-        Fill(new Rect(r.x+1,r.y+4,r.width,r.height),new Color(0,0,0,.4f));
-        Fill(r,new Color(.024f,.057f,.052f,.985f));
-        Border(r,AtlasEdge,1);
-        float sweep=Mathf.PingPong(Time.unscaledTime*.47f,1);
-        Fill(new Rect(r.x+2+sweep*(r.width-72),r.yMax-2,68,2),AtlasGold);
-        DrawAtlasIcon(1,new Rect(r.x+12,center.y-15,30,30));
-        ArenaText(new Rect(r.x+45,center.y-23,129,24),"Поиск игры",16,AtlasIvory);
-        ArenaText(new Rect(r.x+45,center.y,129,20),"В очереди  ·  "+arena["count"],12,AtlasMuted);
-        ArenaText(new Rect(r.xMax-123,center.y-20,72,40),TimeSpan.FromSeconds(age).ToString(@"mm\:ss"),20,AtlasGold);
-        if(AtlasButton("arena.cancel",new Rect(r.xMax-47,center.y-19,40,38),"×")){
-            ArenaSend("cancel");CloseArena();ArenaSound(5);
-        }
     }
     void ArenaSend(string action,int race=-1){
         SendNetwork(new JObject{["type"]="arena",["action"]=action,["key"]=(string)arena?["key"],
             ["mode"]=arenaRandom?"random":"fixed",["race"]=race>=0?networkRaceNames[race]:""});
     }
     void ArenaScore(JObject packet){
-        arenaPts=(int)packet["pts"];arenaDelta=(int)packet["delta"];
+        // One settlement per ranked room. Replayed snapshots cannot restart the reveal.
+        if(!arenaRanked||arenaDelta.HasValue||packet?["pts"]?.Type!=JTokenType.Integer||
+           packet["delta"]?.Type!=JTokenType.Integer)return;
+        int points=(int)packet["pts"],change=(int)packet["delta"];
+        if(points<0||change>points)return;
+        arenaPts=points;arenaDelta=change;
     }
     void ReceiveArena(JObject packet){
         if(!arenaOpen){
@@ -152,16 +137,14 @@ public sealed partial class PcGame {
         }
         string prev=ArenaPhase;int turn=(int?)arena?["turn"]??-1;
         arena=packet;arenaAt=Time.unscaledTime;arenaPts=(int?)packet["pts"]??arenaPts;
-        if(prev=="idle"&&ArenaQueue&&page==Page.Network)ExitNetworkToMenu();
-        if(ArenaPhase=="idle"&&prev!="idle"){
-            string message=(string)packet["message"];
-            CloseArena();if(!string.IsNullOrEmpty(message))Notice(message);return;
-        }
+        ApplyRankedUpdate(prev,packet);
+        if(!arenaOpen)return;
         if(prev=="found"&&ArenaPhase=="ban"){
             arenaCurtain=Time.unscaledTime;
             if(confirmDisplay)RevertDisplay();
             CloseAccountKeyboard();CloseAccountOverlay();Avatars.open=false;
             purchaseConfirm=null;storeReveal=null;showStickerPicker=showNetworkProfile=showVoicePanel=false;
+            showUpdatePanel=networkEndpointOpen=showNetworkRacePicker=false;
             CloseRaceGallery();CloseGuide();EndChallenge();OpenSocialTab(0);networkChooser=false;page=Page.Network;
         }
         if(prev!="found"&&ArenaPhase=="found"){
@@ -194,19 +177,18 @@ public sealed partial class PcGame {
         arenaAudio.PlayOneShot(fanfares[id],.68f);
     }
     void CloseArena(){
-        arena=null;arenaOpen=false;arenaHover=-1;dockLeft=false;
+        arena=null;arenaOpen=false;arenaHover=-1;ResetRankedSession();
         for(int i=0;i<2;i++){podiums[i]?.Dispose();podiums[i]=null;podiumRace[i]=-1;}
     }
-    void DisposeArena(){CloseArena();if(arenaStar)Destroy(arenaStar);if(arenaDial)Destroy(arenaDial);if(arenaShade)Destroy(arenaShade);foreach(var clip in fanfares)if(clip)Destroy(clip);}
+    void DisposeArena(){CloseArena();ReleaseRankedArt();if(rankedGlow)Destroy(rankedGlow);if(arenaStar)Destroy(arenaStar);if(arenaDial)Destroy(arenaDial);if(arenaShade)Destroy(arenaShade);foreach(var clip in fanfares)if(clip)Destroy(clip);}
     int ArenaRace(int slot){
         var picks=arena?["picks"] as JArray;
         if(picks!=null&&slot<picks.Count)return Array.IndexOf(networkRaceNames,(string)picks[slot]);
         return slot==((int?)arena?["turn"]??-1)?arenaHover:-1;
     }
     void UpdateArena(){
-        if(!arenaOpen)return;
-        if(ArenaQueue||ArenaModal)return;
-        if(!ArenaDraft){if(page!=Page.Network)CloseArena();return;}
+        UpdateRankedHall();
+        if(!arenaOpen||!ArenaDraft)return;
         float now=Time.unscaledTime;if(now-arenaLastRender<1f/30)return;
         arenaLastRender=now;
         for(int i=0;i<2;i++){
@@ -250,59 +232,20 @@ public sealed partial class PcGame {
     void DrawArenaPage(){
         string phase=ArenaPhase;
         float age=Time.unscaledTime-arenaAt;
-        bool search=phase=="idle"||phase=="queue",found=phase=="found",show=phase=="reveal";
+        bool found=phase=="found",show=phase=="reveal";
         int slot=(int?)arena?["slot"]??0,turn=(int?)arena?["turn"]??-1;
         int left=Mathf.CeilToInt(Mathf.Max(0,((float?)arena?["left"]??0)-age));
         var gold=AtlasGold;var ivory=AtlasIvory;
         var coal=new Color(.025f,.035f,.043f);
         if(!found){
             Fill(new Rect(30,22,1220,676),coal);
-            ArenaAtmosphere(new Rect(30,22,1220,676),search);
+            ArenaAtmosphere(new Rect(30,22,1220,676),false);
             DrawAtlasIcon(1,new Rect(58,41,43,43));
             ArenaText(new Rect(108,40,162,43),arenaPts+" ПТС",23,gold);
             ArenaText(new Rect(340,40,600,43),"РЕЙТИНГОВАЯ АРЕНА   ·   1 × 1",24,gold);
             Accent(52,97,1176);
         }
-        if(search){
-            if(AtlasButton("arena.exit",new Rect(1032,39,184,45),"← Назад")){CloseArena();return;}
-            ArenaClock(183,182,true);
-            DrawAtlasIcon(1,new Rect(607,150,66,66));
-            ArenaText(new Rect(170,250,940,47),RankName(arenaPts),35,ivory);
-            RankStars(560,300,arenaPts);
-            if(arenaPts<3500){
-                Fill(new Rect(451,342,378,4),AtlasEdge);
-                Fill(new Rect(451,342,378*(arenaPts%100)/100f,4),gold);
-                ArenaText(new Rect(260,353,760,26),"До следующей ступени  ·  "+(100-arenaPts%100)+" ПТС",16,gold);
-            }
-            if(AtlasButton("arena.fixed",new Rect(306,400,326,54),"Выбор рас",!arenaRandom,parchment:!arenaRandom))arenaRandom=false;
-            if(AtlasButton("arena.random",new Rect(648,400,326,54),"Случайные расы",arenaRandom,parchment:arenaRandom))arenaRandom=true;
-            ArenaText(new Rect(100,467,1080,35),arenaRandom?"По одному бану, затем сервер раздаёт две разные расы":"По очереди запретите по одной расе и выберите свою",19,ivory);
-            ArenaText(new Rect(100,512,1080,32),!HasNetworkProfile?"Войдите в профиль или используйте гостевой аккаунт":(string)arena?["message"]??"Победа  +25 ПТС     •     Поражение  −50 ПТС",18,gold);
-            bool before=GUI.enabled;GUI.enabled=before&&HasNetworkProfile&&arena!=null;
-            if(AtlasButton("arena.search",new Rect(415,566,450,67),"Найти игру",true)&&RequireReforgedModels())ArenaSend("search");
-            GUI.enabled=before;return;
-        }
-        if(found){
-            float entrance=Mathf.Clamp01((Time.unscaledTime-arenaFound)/.54f);
-            float rise=182*Mathf.Pow(1-entrance,3)-Mathf.Sin(entrance*Mathf.PI)*19;
-            Fill(new Rect(-1280,-720,3840,2160),new Color(.003f,.006f,.009f,.81f*entrance));
-            DrawMenuEmbers();
-            AtlasSurface(new Rect(294,155+rise,692,412),true);
-            ArenaClock(228+rise,141,true);
-            DrawAtlasIcon(1,new Rect(610,198+rise,60,60));
-            ArenaText(new Rect(300,276+rise,680,68),"Матч найден",46,gold);
-            bool ready=arena["ready"].Values<int>().Contains(slot);
-            ArenaText(new Rect(300,354+rise,680,44),(ready?"Ждём соперника":"Подтвердите участие")+"   ·   "+left+" с",23,ivory);
-            for(int i=0;i<2;i++){
-                bool ok=arena["ready"].Values<int>().Contains(i);
-                var band=new Rect(365+i*277,403+rise,268,26);
-                DrawLobbyPill(band,(i==slot?"Вы":"Соперник")+(ok?"  •  Готов":"  •  Ожидание"),new Color(.025f,.04f,.04f),AtlasEdge,ok?new Color(.52f,1,.59f):AtlasMuted,14);
-            }
-            if(ready)ArenaText(new Rect(363,444+rise,556,59),"Принято",25,new Color(.52f,1,.59f));
-            if(!ready&&AtlasButton("arena.yes",new Rect(363,444+rise,302,59),"Принять",true,parchment:true)){ArenaSound(3);ArenaSend("accept");}
-            if(!ready&&AtlasButton("arena.no",new Rect(688,444+rise,231,59),"Отказаться")){ArenaSend("cancel");CloseArena();}
-            return;
-        }
+        if(found){DrawRankedFound(slot,left);return;}
         string title=show?"В бой":(turn==slot?"Ваш ход":"Ход соперника")+(phase=="ban"?"   ·   Запрет расы":"   ·   Выбор расы");
         ArenaText(new Rect(190,108,900,44),title+"    "+left+" с",29,ivory);
         for(int i=0;i<2;i++){

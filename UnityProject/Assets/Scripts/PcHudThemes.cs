@@ -397,8 +397,7 @@ public sealed partial class PcGame {
         yield return Shot(folder,"18-campaign-workshop");
         MainMenu();
         yield return Action("main.network");
-        Check(page==Page.Network&&networkChooser,"Multiplayer opens the mode picker");
-        yield return Action("mode.lobby");
+        Check(page==Page.Network&&!networkChooser&&!RankedHallVisible,"Rooms open directly");
         directoryReady=directoryCanCreate=true;
         directoryStatus="Подключено · открытых игр: 1";
         networkServerRaces=networkRaceNames;

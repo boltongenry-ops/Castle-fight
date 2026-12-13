@@ -199,6 +199,7 @@ public sealed partial class PcGame {
     }
 
     void DisposeCampaignArtwork(){
+        DisposeCitadel();
         for(int i=0;i<uiSfxClips.Length;i++)if(uiSfxClips[i]){Destroy(uiSfxClips[i]);uiSfxClips[i]=null;}
         if(emberDot){Destroy(emberDot);emberDot=null;}
         if(campaignArtOnDisk){
@@ -491,38 +492,8 @@ public sealed partial class PcGame {
         GUI.enabled=enabled;
     }
 
-    static Rect MainFooterButton(int index)=>new Rect(132+index*189,651,174,46);
     Texture2D MainMenuIcon(string key)=>AuthoredIcon("MainMenuIcons",key,"MainMenuIcon-");
-    bool MainNavigationButton(string key,int index,string caption)=>
-        AtlasButton("main."+key,MainFooterButton(index),caption,artwork:MainMenuIcon(key));
-
-    void DrawCampaignMenu(){
-        PrepareCampaignArtwork();
-        EnsureCampaignStyles();
-        Fill(new Rect(0,0,1280,720),new Color(.025f,.048f,.033f,.12f));
-        DrawMenuEmbers();
-        DrawAtlasHeader();
-        DrawAtlasChrome(5,new Rect(-34,584,205,140));
-        DrawMainStoreLinks();
-        string battleBadge=matchMode==1?"Случайные расы":matchMode==3?"Полигон":"Раса: "+RaceTitle(raceChoice);
-        int cleared=progression?.CompletedCount??0;
-        int totalChallenges=(progression?.Catalog?["challenges"] as Newtonsoft.Json.Linq.JArray)?.Count??0;
-        string challengeBadge=cleared>0&&totalChallenges>0?"Пройдено "+cleared+" / "+totalChallenges:"Новое: Пепельный Суд";
-        int onlineFriends=(socialState?["friends"] as Newtonsoft.Json.Linq.JArray)?.Count(f=>(bool?)f["online"]==true)??0;
-        string netBadge=onlineFriends>0?"Друзей в сети: "+onlineFriends:directoryReady&&directoryRooms.Count>0?"Открытых игр: "+directoryRooms.Count:"Онлайн 1×1";
-        Color? netColor=onlineFriends>0||(directoryReady&&directoryRooms.Count>0)?new Color(.34f,.88f,.48f):(Color?)null;
-        if(AtlasCard("main.play",new Rect(88,346,352,265),0,"Сражение",battleBadge)){choosingBotRace=false;page=Page.Setup;}
-        if(AtlasCard("main.challenges",new Rect(464,346,352,265),1,"Испытания",challengeBadge))OpenProgression(false);
-        if(AtlasCard("main.network",new Rect(840,346,352,265),2,"Сетевая игра",netBadge,netColor))OpenNetwork(true);
-        DrawReforgedMenuDownload();
-
-        if(MainNavigationButton("viewer",0,"Тест"))OpenSandbox();
-        if(MainNavigationButton("guide",1,"Учебник"))OpenGuide();
-        if(MainNavigationButton("settings",4,"Настройки"))OpenSettings();
-        if(MainNavigationButton("quit",5,"Выход"))Application.Quit();
-        GUI.Label(new Rect(532,701,217,16),(Application.isMobilePlatform?"ANDROID":"WINDOWS")+"  "+Version,
-            new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=12,normal={textColor=new Color(AtlasMuted.r,AtlasMuted.g,AtlasMuted.b,.78f)}});
-    }
+    void DrawCampaignMenu()=>DrawCitadelHome();
 
     const float AtlasRowTop=164,AtlasRowPitch=51;
     static Rect AtlasOption(int row)=>new Rect(809,AtlasRowTop+row*AtlasRowPitch+4,302,43);

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
+using BlendMode=UnityEngine.Rendering.BlendMode;
 namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
     internal bool DemonicTwinSkin {get;set;}
@@ -73,20 +74,25 @@ public sealed class PcModel : MonoBehaviour {
         }
     }
     Material soulHalo;
-    static readonly Dictionary<Material,Material> fixedReforgedSurfaces=new Dictionary<Material,Material>();
+    static readonly Dictionary<(Material source,bool glow),Material> fixedReforgedSurfaces=new Dictionary<(Material,bool),Material>();
     public static void ClearFixedReforgedSurfaces(){
         foreach(var mat in fixedReforgedSurfaces.Values)
             if(mat){if(Application.isPlaying)Destroy(mat);else DestroyImmediate(mat);}
         fixedReforgedSurfaces.Clear();
     }
-    static Material FixReforgedMaterial(Material src){
+    static Material FixReforgedMaterial(Material src,string raw){
         if(!src||!src.mainTexture||!src.HasProperty("_DstBlend"))return src;
-        if(fixedReforgedSurfaces.TryGetValue(src,out var cached)&&cached)return cached;
         string tex=src.mainTexture.name??"";
+        // Both authored billboards keep their falloff in RGB, not alpha. The Incubus
+        // uses a black diffuse and a team-colour mask; its separate shadow is not a glow.
+        bool glow=(raw=="fx_1ffb9317c2f7"&&tex=="Green_Glow3_diff"&&src.GetInt("_DstBlend")==(int)BlendMode.OneMinusSrcAlpha)||
+            (raw=="h04I"&&tex=="material03_diff"&&src.HasProperty("_TeamMask")&&
+             src.GetTexture("_TeamMask")?.name=="material03_team"&&src.GetInt("_DstBlend")==(int)BlendMode.Zero);
+        if(fixedReforgedSurfaces.TryGetValue((src,glow),out var cached)&&cached)return cached;
         bool hide=tex.IndexOf("_Normal_diff",StringComparison.OrdinalIgnoreCase)>=0||
             tex.IndexOf("BlankAdditive",StringComparison.OrdinalIgnoreCase)>=0||
             tex.IndexOf("Ensnare_Diffuse_emis",StringComparison.OrdinalIgnoreCase)>=0;
-        bool additive=!hide&&src.GetInt("_DstBlend")==0&&(
+        bool additive=glow||!hide&&src.GetInt("_DstBlend")==0&&(
             tex.IndexOf("WaterIntense",StringComparison.OrdinalIgnoreCase)>=0||
             tex.IndexOf("FountainWater_Emis",StringComparison.OrdinalIgnoreCase)>=0||
             tex.IndexOf("Green_Glow",StringComparison.OrdinalIgnoreCase)>=0);
@@ -105,8 +111,8 @@ public sealed class PcModel : MonoBehaviour {
             clone.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             clone.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.One);
             clone.SetInt("_ZWrite",0);
-            if(clone.HasProperty("_Unlit"))clone.SetFloat("_Unlit",.68f);
-            clone.renderQueue=3000;
+            if(clone.HasProperty("_Unlit"))clone.SetFloat("_Unlit",glow?1f:.68f);
+            clone.renderQueue=glow?3001:3000;
         }else{
             clone.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             clone.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -115,14 +121,14 @@ public sealed class PcModel : MonoBehaviour {
                 clone.SetFloat("_NativeAlpha",.72f);
             clone.renderQueue=3000;
         }
-        return fixedReforgedSurfaces[src]=clone;
+        return fixedReforgedSurfaces[(src,glow)]=clone;
     }
-    void PrepareReforgedSurfaces(){
-        foreach(var r in GetComponentsInChildren<Renderer>(true)){
+    internal static void PrepareReforgedSurfaces(GameObject instance,string raw){
+        foreach(var r in instance.GetComponentsInChildren<Renderer>(true)){
             var mats=r.sharedMaterials;
             bool changed=false;
             for(int i=0;i<mats.Length;i++){
-                var next=FixReforgedMaterial(mats[i]);
+                var next=FixReforgedMaterial(mats[i],raw);
                 if(next!=mats[i]){mats[i]=next;changed=true;}
             }
             if(changed)r.sharedMaterials=mats;
@@ -181,7 +187,7 @@ public sealed class PcModel : MonoBehaviour {
                         var p=cs.localPosition;cs.localPosition=new Vector3(p.x,p.y*.38f,p.z);break;
                 }
             }
-            PrepareReforgedSurfaces();
+            PrepareReforgedSurfaces(gameObject,raw);
         }
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;
         foreach(var animator in GetComponentsInChildren<Animator>())animator.enabled=false;

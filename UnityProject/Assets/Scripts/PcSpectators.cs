@@ -23,7 +23,7 @@ public sealed partial class PcGame {
     static readonly Rect SpectatorStrip=new Rect(10,39,205,120);
     static readonly Rect SpectatorTargetStrip=new Rect(293,466,510,39);
 
-    bool CanStartSpectating=>spectatorSupported&&HasNetworkProfile&&networkSlot<0&&match==null&&
+    bool CanStartSpectating=>!ArenaBusy&&spectatorSupported&&HasNetworkProfile&&networkSlot<0&&match==null&&
         !versusActive&&!SpectatorOpen&&spectatorRequestDeadline==0;
     bool SpectatorOpen=>spectatorId.Length>0;
     bool SpectatorSceneReady=>SpectatorOpen&&!spectatorPreparing&&spectatorReplica!=null;

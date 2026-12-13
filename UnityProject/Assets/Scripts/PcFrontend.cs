@@ -17,7 +17,7 @@ public sealed partial class PcGame {
         if(!testing&&BattleLab.Arg("--pc-test")=="")RestoreAccountMode(NetworkAccountStore.GuestMode);
     }
     void UpdateFrontend() {
-        landscapeMotion=Mathf.MoveTowards(landscapeMotion,page==Page.Main?1f:0f,Time.unscaledDeltaTime*1.8f);
+        landscapeMotion=Mathf.MoveTowards(landscapeMotion,page==Page.Main||RankedHallVisible||ArenaModal?1f:0f,Time.unscaledDeltaTime*1.8f);
         PollLobby();
         UpdateAccountHub();
         UpdateSetPurchase();
@@ -42,6 +42,7 @@ public sealed partial class PcGame {
     void DrawLivingLandscape(){
         float time=Time.realtimeSinceStartup;
         var frame=LandscapeFrame(new Vector2(Screen.width,Screen.height),new Vector2(campaignMap.width,campaignMap.height),time,landscapeMotion);
+        frame=CitadelPanorama(frame,time);
         GUI.DrawTexture(frame,campaignMap,ScaleMode.StretchToFill);
         if(!menuMist)menuMist=CreateLandscapeMist();
         var oldColor=GUI.color;

@@ -103,6 +103,23 @@ class Draft:
         return len(self.bans) if self.phase=='ban' else len(self.picks) if self.phase=='pick' else -1
 
 
+# Only catalogue identifiers already visible in Seat.public can leave the queue.
+# Never forward uploaded portraits, avatar references, URLs or player IDs.
+_PUBLIC_TEMPLATES = frozenset(("hfoo", "hrif", "ugho", "ogru", "earc", "n000", "edry", "uske"))
+_PUBLIC_COSMETICS = frozenset(("avatar_pandaren", "avatar_nerubian"))
+
+
+def public_ranked_portrait(profile):
+    if not isinstance(profile, dict) or profile.get("avatar_ref"):
+        return ""
+    equipped = profile.get("equipped")
+    item = equipped.get("avatar") if isinstance(equipped, dict) else None
+    if item:
+        return item if isinstance(item, str) and item in _PUBLIC_COSMETICS else ""
+    avatar = profile.get("avatar")
+    return avatar if isinstance(avatar, str) and avatar in _PUBLIC_TEMPLATES else ""
+
+
 class Arena:
     def __init__(self, gateway, path, capacity):
         self.g = gateway
@@ -122,12 +139,15 @@ class Arena:
         await self.g.send(p,dict(type='arena',phase=phase,pts=self.ratings.pts(p.profile.get('id','')),**data))
 
     async def broadcast(self,d):
+        extra = {}
+        if d.phase == "found":
+            extra["portraits"] = [public_ranked_portrait(q.profile) for q in d.peers]
         for slot,p in enumerate(d.peers):
             await self.state(p,d.phase,key=d.key,mode=d.mode,slot=slot,turn=d.turn,
                 ready=sorted(d.ready),bans=d.bans,picks=d.picks,
                 left=max(0,d.deadline-time.monotonic()),
                 names=[q.profile.get('name','Игрок') for q in d.peers],
-                scores=[self.ratings.pts(q.profile['id']) for q in d.peers])
+                scores=[self.ratings.pts(q.profile['id']) for q in d.peers], **extra)
 
     async def cancel(self,p):
         self.queue.pop(p,None)

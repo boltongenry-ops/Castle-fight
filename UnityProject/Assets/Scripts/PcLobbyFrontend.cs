@@ -31,7 +31,7 @@ public sealed partial class PcGame {
                 case "_status":
                     string status=(string)packet["message"]??"";
                     if(status!="Подключено к серверу"){directoryStatus=status;directoryLoading=false;}break;
-                case "_disconnected":CloseArena();arenaSupported=false;if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{network?.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
+                case "_disconnected":RankedDisconnect();arenaSupported=false;if(onlineMatch&&!string.IsNullOrEmpty(recoveryToken)){RecoveryDisconnected();}else if(onlineMatch){NetworkReturnToMenu();Notice("Соединение с сервером потеряно");}else{network?.Dispose();network=null;directoryLoading=false;directoryRefreshing=false;directoryReady=false;networkSlot=-1;networkRoom=null;networkProfile=null;profilePending=false;profilePassword="";}break;
                 case "production_sync":
                     int count=(int?)packet["count"]??0;
                     if(onlineMatch)Notice(count>=2?"Следующий выпуск соберёт отряд из "+count+" зданий":"Нужно хотя бы два действующих здания выпуска");
@@ -54,7 +54,7 @@ public sealed partial class PcGame {
                     directoryStatus=profilePending?"Проверяем сохранённый вход…":(wasRefreshing?"Список обновлён ("+DateTime.Now.ToString("HH:mm:ss")+")":"Подключено")+" · открытых игр: "+directoryRooms.Count;break;
                 case "joined":
                     networkChooser=false;
-                    arenaRanked=(bool?)packet["ranked"]==true;arenaDelta=null;CloseArena();
+                    BeginArenaResult((bool?)packet["ranked"]==true);CloseArena();
                     ResetBattleSocial();networkProductionSync=(int?)packet["production_sync"]==1;recoveryToken=(string)packet["resume_token"]??"";
                     networkSlot=(int?)packet["slot"]??-1;directoryStatus="Вы в комнате";
                     if(!string.IsNullOrEmpty((string)packet["challenge"])){
@@ -89,10 +89,22 @@ public sealed partial class PcGame {
                     }
                     ReceiveAccountOperation(request,packet);
                     break;
-                case "error":directoryStatus=(string)packet["message"]??"Ошибка сервера";Debug.LogWarning("CF_NETWORK_SERVER_ERROR "+directoryStatus);if(onlineMatch)Notice(directoryStatus);break;
+                case "error":directoryStatus=(string)packet["message"]??"Ошибка сервера";RankedServerError(directoryStatus);Debug.LogWarning("CF_NETWORK_SERVER_ERROR "+directoryStatus);if(onlineMatch)Notice(directoryStatus);break;
                 case "room_closed":
                     if(arenaRanked&&onlineMatch&&page==Page.Result){ResetRecovery();break;}
-                    directoryStatus=(string)packet["message"]??"Комната закрыта";if(onlineMatch&&onlineStarted&&match!=null&&!DuoBattle&&page!=Page.Result){onlineOpponentLeft=true;onlineOpponentLeftReason=directoryStatus;match.Winner=0;if(series!=null&&!series.RoundFinished)series.FinishRound(0);page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;}else if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}else{networkSlot=-1;networkRoom=null;}break;
+                    directoryStatus=(string)packet["message"]??"Комната закрыта";
+                    // A ranked forfeit during a locked cinematic sends arena_score instead
+                    // of a terminal snapshot. A service outage alone is NOT a victory.
+                    if(onlineMatch&&onlineStarted&&match!=null&&!DuoBattle&&page!=Page.Result&&(!arenaRanked||arenaDelta.HasValue)){
+                        if(arenaRanked)ResetRecovery();
+                        int winner=arenaRanked&&arenaDelta.Value<=0?1:0;
+                        onlineOpponentLeft=winner==0;onlineOpponentLeftReason=directoryStatus;
+                        match.Winner=winner;
+                        if(series!=null&&!series.RoundFinished)series.FinishRound(winner);
+                        page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);onlineDecision=false;
+                    }else if(onlineMatch){string reason=directoryStatus;NetworkReturnToMenu();Notice(reason);}
+                    else{networkSlot=-1;networkRoom=null;}
+                    break;
                 case "resumed":case "connection_hold":case "connection_restored":case "resume_rejected":RecoveryPacket(packet);break;
                 case "load":NetworkLoad(packet);break;
                 case "snapshot":NetworkSnapshot(packet);break;
@@ -140,8 +152,13 @@ public sealed partial class PcGame {
             socialNext=Mathf.Max(socialNext,now+.65f);
             if(profilePending)profileDeadline=now+18;
         }
-        try{if(network!=null)await network.SendAsync(packet);}
-        catch(Exception e){directoryStatus="Ошибка отправки: "+e.GetBaseException().Message;}
+        var socket=network;
+        try{if(socket!=null)await socket.SendAsync(packet);}
+        catch(Exception e){
+            if(socket!=network)return;
+            directoryStatus="Ошибка отправки: "+e.GetBaseException().Message;
+            if(type=="arena")RankedTransportFailure();
+        }
     }
     void StopDirectory() {
         CloseArena();arenaSupported=false;
@@ -153,6 +170,9 @@ public sealed partial class PcGame {
     }
     void BeginDirectory() {
         if(directoryLoading||directoryRefreshing)return;
+        if(ArenaBusy&&connectedEndpoint!=directoryEndpoint.Trim()){
+            Notice("Сначала отмените поиск в рейтинге.");return;
+        }
         if(network!=null&&network.Connected&&connectedEndpoint==directoryEndpoint.Trim()){
             directoryRefreshing=true;directoryRefreshDeadline=Time.realtimeSinceStartup+6f;directoryRefreshedUntil=0;
             directoryStatus="Обновляем список игр…";
@@ -163,7 +183,14 @@ public sealed partial class PcGame {
         networkProfile=null;ResetSocial();AccountHub.guestAttempted=false;network?.Dispose();network=new PcNetworkClient();connectedEndpoint=directoryEndpoint.Trim();directoryLoading=true;directoryRefreshing=false;directoryRefreshedUntil=0;directoryDeadline=Time.realtimeSinceStartup+15;directoryReady=false;directoryStatus="Подключение к серверу…";directoryRooms=new JArray();
         _=network.ConnectAsync(uri);
     }
+    bool directRooms;
+    void BackFromDirectory(){
+        if(directRooms){directRooms=false;ExitNetworkToMenu();}
+        else ReturnToChooser();
+    }
     void OpenNetwork(bool chooseMode=false){
+        directRooms=!chooseMode&&page==Page.Main;
+        rankedHall=false;
         networkChooser=chooseMode;OpenSocialTab(0);
         page=Page.Network;
         if(testing){
@@ -181,6 +208,7 @@ public sealed partial class PcGame {
         CloseAccountKeyboard();
         profilePassword="";
         showNetworkProfile=false;
+        if(rankedHall){networkEntryAccount=false;return;}
         if(!WaitingForNetworkAccount)return;
         networkEntryAccount=false;
         StopDirectory();
@@ -188,8 +216,11 @@ public sealed partial class PcGame {
     }
 
     void ContinueNetworkAsGuest(){
+        if(ArenaBusy)return;
         CloseAccountKeyboard();
+        bool returnToRanked=rankedHall;
         StopDirectory();
+        rankedHall=returnToRanked;
         profilePassword="";
         RestoreAccountMode(true);
         if(!testing)NetworkAccountStore.SelectMode(true);
@@ -220,6 +251,7 @@ public sealed partial class PcGame {
     }
     void DrawNetwork() {
         EnsureCampaignStyles();
+        if(RankedHallVisible){DrawRankedHall();return;}
         if(!lobbyFont)lobbyFont=ContentResources.Load<Font>("PcLobby/Manrope");
         var oldLabel=label.font;var oldSmall=small.font;var oldHeading=heading.font;var oldInput=menuInput.font;
         if(lobbyFont){label.font=lobbyFont;small.font=lobbyFont;heading.font=lobbyFont;menuInput.font=lobbyFont;}
@@ -246,7 +278,6 @@ public sealed partial class PcGame {
         Border(pillRect,new Color(dotColor.r,dotColor.g,dotColor.b,.45f),1);
         Fill(new Rect(pillRect.x+10,pillRect.y+9,8,8),dotColor);
         GUI.Label(new Rect(pillRect.x+24,pillRect.y,pillRect.width-28,pillRect.height),connText,new GUIStyle(small){fontSize=12,alignment=TextAnchor.MiddleLeft,normal={textColor=AtlasIvory}});
-        if(arenaOpen&&!joined&&!ArenaBusy){DrawArena();return;}
         if(showNetworkProfile){DrawNetworkProfile();return;}
         if(HasNetworkProfile)DrawFriendsShortcut(new Rect(632,23,48,42));
         if((joined||socialTab>0)&&LobbyButton("network.profile",new Rect(692,23,182,42),"Профиль")){
@@ -255,7 +286,7 @@ public sealed partial class PcGame {
         }
         if(joined&&LobbyButton("network.leave",new Rect(886,23,186,42),"К списку игр")){StopDirectory();BeginDirectory();}
         if(LobbyButton("network.back",new Rect(1084,23,154,42),joined?"В меню":"← Назад")){
-            if(joined)ExitNetworkToMenu();else ReturnToChooser();
+            if(joined)ExitNetworkToMenu();else BackFromDirectory();
         }
         Accent(42,73,1196);
         DrawSocialTabs();
@@ -342,7 +373,10 @@ public sealed partial class PcGame {
         var sceneRect=new Rect(896,368,322,126);
         AtlasScene(2,sceneRect);
         Border(sceneRect,AtlasEdge,1);
-        if(LobbyButton("network.endpoint",new Rect(896,508,322,38),networkEndpointOpen?"Скрыть адрес сервера":"Адрес сервера"))networkEndpointOpen=!networkEndpointOpen;
+        if(LobbyButton("network.endpoint",new Rect(896,508,322,38),networkEndpointOpen?"Скрыть адрес сервера":"Адрес сервера")){
+            if(ArenaBusy)Notice("Сначала отмените поиск в рейтинге.");
+            else networkEndpointOpen=!networkEndpointOpen;
+        }
         if(networkEndpointOpen){
             directoryEndpoint=AccountText("network.endpoint.input",new Rect(896,554,322,42),directoryEndpoint,256,false,"wss://...");
         }
@@ -450,6 +484,7 @@ public sealed partial class PcGame {
             socialNickname=AccountText("account.nickname",new Rect(484,306,412,42),socialNickname,24,false,"Отображаемый ник");
             GUI.enabled=!profilePending&&!socialPending&&Time.realtimeSinceStartup>=socialNext&&networkSlot<0;
             if(Button("profile.logout",new Rect(384,388,248,44),networkGuest?"Войти в аккаунт":"Выйти из аккаунта")){
+                if(ArenaBusy){Notice("Сначала отмените поиск в рейтинге.");GUI.enabled=true;return;}
                 if(networkGuest){SwitchFromGuest();GUI.enabled=true;return;}
                 profilePending=true;SendNetwork(new JObject{["type"]="profile_logout"});
             }

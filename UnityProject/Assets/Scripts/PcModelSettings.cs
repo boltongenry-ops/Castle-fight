@@ -32,19 +32,16 @@ public sealed partial class PcGame {
         return false;
     }
 
-    void DrawReforgedMenuDownload(){
+    void DrawReforgedMenuDownload(Rect slot){
         var models=HdModels;
         if(models.Downloading&&modelPreparationRunning){
-            var progress=new Rect(471,620,338,21);
-            Fill(progress,new Color(.016f,.023f,.019f,.88f));
-            if(models.Total>0){
-                float fraction=Mathf.Clamp01((float)models.Bytes/models.Total);
-                Fill(new Rect(progress.x,progress.y,progress.width*fraction,2),AtlasGold);
-                Text(progress.x,progress.y+1,progress.width,progress.height,"Игровые ресурсы · "+Mathf.RoundToInt(fraction*100)+"%",
-                    new GUIStyle(small){alignment=TextAnchor.MiddleCenter});
-            }else Text(progress.x,progress.y,progress.width,progress.height,"Подключение для загрузки ресурсов",new GUIStyle(small){alignment=TextAnchor.MiddleCenter});
+            float fraction=models.Total>0?Mathf.Clamp01((float)models.Bytes/models.Total):-1;
+            var progress=new Rect(slot.x,slot.y+5,slot.width,slot.height-10);
+            Fill(progress,new Color(.016f,.035f,.055f,.84f));
+            ContentLoadingScreen.DrawProgress(new Rect(progress.x,progress.yMax-4,progress.width,4),fraction,Time.unscaledTime);
+            CouncilText(progress,fraction>=0?"Игровые ресурсы · "+Mathf.RoundToInt(fraction*100)+"%":"Подключение для загрузки ресурсов",18,AtlasIvory);
         }else if(modelPreparationAttempted&&!modelPreparationRunning&&!models.Active&&
-            AtlasButton("main.resources.retry",new Rect(480,613,320,36),"Возобновить загрузку ресурсов"))PrepareReforged();
+            AtlasButton("main.resources.retry",slot,"Возобновить загрузку ресурсов"))PrepareReforged();
     }
 
     void LoadModelPreference(string json){

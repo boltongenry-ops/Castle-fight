@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.15";
+    string Version=>MobileContent.Active?Application.version:"0.53.16";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -434,11 +434,12 @@ public sealed partial class PcGame : MonoBehaviour {
         if(confirmDisplay&&Time.unscaledTime>=screenDeadline)RevertDisplay();
         if(ArenaModal||ArenaDraft)return;
         if(Input.GetKeyDown(KeyCode.Escape)&&!NetworkBlocked) {
-            if(arenaOpen&&!ArenaBusy){CloseArena();return;}
+            if(RankedHallVisible&&!AccountOverlayOpen&&!Avatars.open){BackFromRankedHall();return;}
             if(Avatars.open)Avatars.open=false;
             else if(AccountOverlayOpen)CloseAccountOverlay();
             else if(mythicGuestPrompt&&!mythicScoreSending){mythicGuestPrompt=false;CloseAccountKeyboard();}
             else if(HelpOpen)CloseBattleHelp();
+            else if(aspectWaiting&&page==Page.Leave)page=Page.Match;
             else if(aspectWaiting){if(aspectInfoOpen)aspectInfoOpen=false;}
             else if(aspectInfoOpen)aspectInfoOpen=false;
             else if(confirmDisplay)RevertDisplay();
@@ -461,12 +462,13 @@ public sealed partial class PcGame : MonoBehaviour {
             else if((page==Page.Network||page==Page.Profile)&&!string.IsNullOrEmpty(socialViewed))socialViewed="";
             else if(page==Page.Network&&socialTab==2&&!string.IsNullOrEmpty(socialPeer))socialPeer="";
             else if(page==Page.Network&&socialTab>0)OpenSocialTab(0);
-            else if(page==Page.Network&&networkSlot<0&&!networkChooser)ReturnToChooser();
+            else if(page==Page.Network&&networkSlot<0&&!networkChooser)BackFromDirectory();
             else if(page==Page.Network)ExitNetworkToMenu();
             else if(page==Page.Profile)BackFromHall();
             else if(page==Page.Viewer&&sandboxOpen)SandboxBack();
             else if(page==Page.Guide)GuideBack();
             else if(page==Page.Progression&&MythicRacePicker)mythicSelection=null;
+            else if(page==Page.Setup&&councilRules)councilRules=false;
             else if(page==Page.Setup||page==Page.Viewer||page==Page.Progression||page==Page.Profile)MainMenu();
         }
         if(match!=null&&page!=Page.Viewer&&page!=Page.Result&&!aspectWaiting&&!NetworkBlocked&&!AccountOverlayOpen) {
@@ -484,7 +486,8 @@ public sealed partial class PcGame : MonoBehaviour {
             if(onlineMatch&&Input.GetKeyDown(KeyCode.F7)){showVoicePanel=!showVoicePanel;showBattleChat=showStickerPicker=false;}
         }
         if(aspectWaiting)AspectTick(Time.unscaledDeltaTime);
-        if(page!=Page.Match){aspectWaiting=false;selectionPending=selectionDragging=false;}
+        // Cancelling surrender must not skip the pending aspect or restart its countdown.
+        if(page!=Page.Match){if(page!=Page.Leave)aspectWaiting=false;selectionPending=selectionDragging=false;}
         if((page==Page.Match||page==Page.Teams)&&!aspectWaiting&&!NetworkBlocked) {
             if(!onlineMatch){if(!testing||!testHoldAuthority)accumulator+=Mathf.Min(Time.unscaledDeltaTime,.2f)*(SpectatorSceneReady?1f:battleSpeed);
             while(accumulator>=.05f&&!match.LegendActive&&!yurneroScene&&!winterFinale&&!protocolMarchIntro&&quackScene==QuackScene.None&&(page==Page.Match||page==Page.Teams)){Tick(.05f);accumulator-=.05f;}}
@@ -858,14 +861,21 @@ public sealed partial class PcGame : MonoBehaviour {
     }
     void OnGUI() {
         if(polishLoadingPreview){ContentLoadingScreen.Draw(loadingBackground,loadingSiege,warcraftFont,"Скачиваем модели и оформление · 284 / 765 МБ",.37f,"",true,previewTime:loadingPreviewTime);return;}
-        if(MobileContent.Active&&MobileContent.Current.Busy&&!versusActive)return;
+        if(MobileContent.Active&&MobileContent.Current.Busy&&!versusActive&&!ArenaModal&&!ArenaDraft)return;
         if(terrain==null){DrawLoadingScreen();return;}InitGui();UpdateGuiMetrics();if(introPlaying){DrawIntroScreen();return;}
         if(versusActive&&versusWinter)Fill(new Rect(0,0,Screen.width,Screen.height),Color.black);
         else if(WorkshopVisible)DrawFrontendBleed();
         else if(page==Page.Main||page==Page.Setup||page==Page.Progression||page==Page.Profile||page==Page.Network||page==Page.Guide||(page==Page.Settings&&settingsReturn==Page.Main))DrawFrontendBleed();
         if(!versusActive&&match!=null&&page!=Page.Viewer&&quackScene==QuackScene.None)DrawWorldFog();
         Matrix4x4 previous=GUI.matrix;GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
-        if(ArenaDraft){DrawArena();GUI.matrix=previous;return;}
+        // An authoritative match offer owns input even over a popup, profile,
+        // cutscene or another front-end page. Never draw the old screen on top.
+        if(ArenaModal||ArenaDraft){
+            bool enabled=GUI.enabled;var color=GUI.color;
+            try{GUI.enabled=true;GUI.color=Color.white;DrawArena();}
+            finally{GUI.enabled=enabled;GUI.color=color;GUI.matrix=previous;}
+            return;
+        }
         if(versusActive){DrawVersus();DrawNetworkRecovery();GUI.matrix=previous;return;}
         if(match!=null&&match.LegendActive){DrawLegend();GUI.matrix=previous;return;}
         if(page==Page.Spectator){
@@ -893,12 +903,11 @@ public sealed partial class PcGame : MonoBehaviour {
         if(choirIntro){DrawChoirIntro();GUI.matrix=previous;return;}
         if(winterIntro){DrawWinterIntro();GUI.matrix=previous;return;}
         if(winterFinale){DrawWinterFinale();GUI.matrix=previous;return;}
-        bool showArenaModal=ArenaModal;
-        bool showArenaDock=ArenaQueue;
-        var arenaInput=Event.current.type;
-        bool captureArena=showArenaModal||showArenaDock&&(Event.current.isMouse||arenaInput==EventType.ScrollWheel)&&ArenaDock.Contains(Event.current.mousePosition);
-        if(captureArena&&arenaInput!=EventType.Layout&&arenaInput!=EventType.Repaint)Event.current.type=EventType.Ignore;
+        bool showArenaDock=ShowRankedDock;
         try{
+            // Handle the ribbon before the page for a stable control ID and
+            // an unmodified GUI transform on both MouseDown and MouseUp.
+            if(showArenaDock&&CouncilTap("arena.resume",ArenaDock)){OpenRankedHall();return;}
         if(mythicGuestPrompt&&pendingMythicScore!=null&&(page==Page.Result||page==Page.Progression)){
             DrawMythicStandingPrompt();GUI.matrix=previous;return;
         }
@@ -913,7 +922,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(hideInput||notificationInput)Event.current.type=EventType.Ignore;
         if(Avatars.open||AccountHub.overlay==AccountOverlay.Messages)GUI.enabled=false;
         if(page==Page.Main)DrawMain();else if(page==Page.Setup)DrawSetup();else if(page==Page.Settings)DrawSettings();else if(page==Page.Network)DrawNetwork();else if(page==Page.Profile)DrawAccountProfile();
-        else if(page==Page.Guide)DrawGuide();else if(page==Page.Progression)DrawProgression();else if(page==Page.Match){if(HelpOpen)DrawBattleHelp();else{DrawMatch();DrawChallengeHud();}}else if(page==Page.Viewer&&sandboxOpen)DrawSandbox();else if(page==Page.Viewer) {
+        else if(page==Page.Guide)DrawGuide();else if(page==Page.Progression)DrawProgression();else if(page==Page.Match){if(HelpOpen)DrawBattleHelp();else if(aspectWaiting){DrawAspectUi();}else{DrawMatch();DrawChallengeHud();}}else if(page==Page.Viewer&&sandboxOpen)DrawSandbox();else if(page==Page.Viewer) {
             Box(new Rect(16,16,1248,64));if(Button("viewer.back",new Rect(29,26,192,44),"← Главное меню"))MainMenu();
             string[] ids={"west","river","east","top"},texts={"Моя база","Река","Восток","Вся карта"};
             for(int i=0;i<4;i++)if(Button("view."+ids[i],new Rect(242+i*164,26,150,44),texts[i]))controls.Focus(ids[i]);
@@ -924,7 +933,7 @@ public sealed partial class PcGame : MonoBehaviour {
         else if(page==Page.Pause||page==Page.Leave||page==Page.Result)DrawOverlay();
         if(showStickerPicker&&page==Page.Progression)DrawStickerPicker();
         DrawNetworkRecovery();
-        if(!versusActive&&noticeLeft>0&&page!=Page.Match)Text(460,672,790,34,notice,small);
+        if(!versusActive&&noticeLeft>0&&page!=Page.Match){if(page==Page.Main)DrawCitadelNotice();else Text(460,672,790,34,notice,small);}
         if(testing&&combat030Gallery)DrawCombat030Gallery();
         if(hubModal){
             if(hideInput&&!notificationInput)Event.current.type=inputEvent;
@@ -938,11 +947,11 @@ public sealed partial class PcGame : MonoBehaviour {
         DismissBuildMenuOnEmptyClick();
         if(Event.current.type==EventType.Repaint&&uiHoveredFrame<Time.frameCount)uiHoveredId="";
         }finally{
-            if(captureArena)Event.current.type=arenaInput;
-            if(showArenaModal||showArenaDock){
+            if(showArenaDock&&ShowRankedDock){
                 GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
-                GUI.enabled=true;
-                if(showArenaModal)DrawArena();else DrawArenaDock();
+                bool enabled=GUI.enabled;var tint=GUI.color;
+                try{GUI.enabled=true;GUI.color=Color.white;DrawArenaDock();}
+                finally{GUI.enabled=enabled;GUI.color=tint;}
             }
             GUI.matrix=previous;
         }
@@ -1031,10 +1040,10 @@ public sealed partial class PcGame : MonoBehaviour {
         string folder=BattleLab.Arg("--pc-results",Path.Combine(Application.persistentDataPath,"pc-validation"));Directory.CreateDirectory(folder);
         yield return Shot(folder,"01-menu");
         Check(menuArtwork!=null,"PC menu artwork is loaded");
-        yield return Action("main.network");Check(page==Page.Network&&networkChooser,"network choices open");yield return Action("mode.lobby");yield return Shot(folder,"01b-network");
+        yield return Action("main.network");Check(page==Page.Network&&!networkChooser&&!RankedHallVisible,"rooms open directly");yield return Shot(folder,"01b-network");
         string testDirectory=BattleLab.Arg("--pc-directory-url");
         if(testDirectory!="") {directoryEndpoint=testDirectory;BeginDirectory();float directoryDeadline=Time.realtimeSinceStartup+15;while(directoryLoading&&Time.realtimeSinceStartup<directoryDeadline)yield return null;Check(!directoryLoading&&directoryStatus.StartsWith("Сервер ответил"),"directory request succeeds against test server");if(directoryReady)yield return ExerciseNetworkLobby(folder);}
-        yield return Action("network.back");Check(networkChooser,"network directory returns to choices");yield return Action("mode.back");Check(page==Page.Main,"network choices return to menu");
+        yield return Action("network.back");Check(page==Page.Main,"direct rooms return to menu");
         yield return Action("main.settings");yield return Action("settings.fps");int savedFps=draft.fps;
         yield return Shot(folder,"02-settings");yield return Action("settings.apply");Check(page==Page.Main,"settings return to main");
         LoadSettings();Check(options.fps==savedFps,"settings persist after disk reload");
@@ -1042,8 +1051,9 @@ public sealed partial class PcGame : MonoBehaviour {
         yield return Action("settings.resolution");yield return Action("settings.apply");Check(confirmDisplay,"display change asks to keep or revert");
         yield return Action("settings.revert");Check(!confirmDisplay&&options.resolution==oldResolution,"display revert preserves saved resolution");yield return Action("settings.cancel");
         yield return Action("main.play");yield return Action("setup.human");yield return Shot(folder,"03-race-selection");
-        yield return Action("setup.race-pandaren");Check(raceChoice==0,"the fifteen-race screen keeps unported races locked");
-        yield return Action("setup.rules");Check(aspectsOn&&AspectCount(0)==2,"battle rules enable the human aspects");yield return Action("setup.rules");Check(!aspectsOn,"battle rules can be switched back to classic");
+        yield return Action("setup.pandaren");Check(raceChoice==14,"the gallery selects the Pandaren faction");
+        yield return Action("setup.human");Check(raceChoice==0,"the gallery returns to the human faction");
+        yield return Action("setup.options");yield return Action("setup.rules.1");Check(aspectsOn&&AspectCount(0)==2,"battle rules enable the human aspects");yield return Action("setup.rules.0");Check(!aspectsOn,"battle rules can be switched back to classic");yield return Action("setup.done");
         startGold=1000;yield return Action("setup.start");Check(page==Page.Match&&match.Huts.Count==0,"clean new human match");
         Check(!controls.buildGrid.activeSelf,"global grid stays hidden");
         controls.Focus("river");var oldCamera=controls.transform.position;builderSelected=false;selectedCastle=true;

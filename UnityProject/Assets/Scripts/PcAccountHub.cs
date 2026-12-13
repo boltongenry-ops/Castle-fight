@@ -223,6 +223,7 @@ public sealed partial class PcGame {
     }
 
     void InvitePlayer(string id){
+        if(ArenaBusy){AccountHub.result="Сначала отмените поиск в рейтинге.";return;}
         if(!HasNetworkProfile||onlineMatch)return;
         if(networkSlot>=0){SendRoomInvite(id);return;}
         var hub=AccountHub;

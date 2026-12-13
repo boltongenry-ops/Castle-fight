@@ -62,6 +62,7 @@ public sealed partial class PcGame {
         if(shop)OpenWorkshop();
     }
     void BeginChallenge(JObject row,int chosenRace=-1){
+        if(ArenaBusy){Notice("Отмените рейтинговый поиск перед запуском боя.");return;}
         if(row==null||!RequireReforgedModels())return;EndChallenge();
         int player=chosenRace>=0?chosenRace:Array.IndexOf(ProgressRaces,(string)row["race"]);
         int enemy=Array.IndexOf(ProgressRaces,(string)row["opponent"]);
@@ -220,7 +221,7 @@ public sealed partial class PcGame {
             if(LobbyButton("duo.ready",new Rect(1010,558,204,47),ready?"Снять готовность":"Я готов",!ready))SetNetworkReady(!ready);
             if(showNetworkRacePicker)DrawNetworkRacePicker();
         }else{
-            GUI.enabled=enabled&&directoryReady&&directoryCanCreate&&HasNetworkProfile&&selected!=null&&expertDuoSupported.Contains(trial);
+            GUI.enabled=enabled&&!ArenaBusy&&directoryReady&&directoryCanCreate&&HasNetworkProfile&&selected!=null&&expertDuoSupported.Contains(trial);
             if(LobbyButton("duo.create",new Rect(593,558,342,47),"Создать комнату",true)){
                 var request=PcNetworkClient.Handshake("create","",networkName,networkRaceNames[networkRace]);
                 request["challenge"]=trial;request["party_size"]=target;

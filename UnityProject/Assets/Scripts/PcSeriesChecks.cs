@@ -3,7 +3,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame {
     IEnumerator ExerciseSeries(string folder) {
-        MainMenu();roundsChoice=1;yield return Action("main.play");yield return Action("setup.human");yield return Action("setup.rounds");
+        MainMenu();roundsChoice=1;yield return Action("main.play");yield return Action("setup.human");yield return Action("setup.options");yield return Action("setup.rounds.1");yield return Action("setup.done");
         Check(roundsChoice==3,"series setup selects best of three");yield return Shot(folder,"74-series-setup");
         startGold=1000;yield return Action("setup.start");testHoldAuthority=true;match.Gold[1]=0;
         Check(series.Round==1&&series.RequiredWins==2&&series.Wins[0]==0&&series.Wins[1]==0,"new series starts with empty score");

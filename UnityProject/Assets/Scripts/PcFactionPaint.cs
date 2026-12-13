@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using BlendMode=UnityEngine.Rendering.BlendMode;
 
 namespace CastleFight {
 public sealed partial class PcGame {
@@ -54,9 +55,52 @@ public sealed partial class PcGame {
         if(!view||string.IsNullOrEmpty(building))return;
         var index=ArchitecturePaintIndex();
         string key=building=="h008"&&view.appearanceKey=="blackhand"?"blackhand-chest":building;
-        if((index?[key]??index?[view.raw]) is JObject entries&&DressMaterialPaint(view,key,entries,"ArchitecturePaint"))
-            return;
-        DressFactionPaint(view,owner);
+        bool painted=(index?[key]??index?[view.raw]) is JObject entries&&DressMaterialPaint(view,key,entries,"ArchitecturePaint");
+        if(!painted)DressFactionPaint(view,owner);
+        if(!view.reforged&&view.raw is ("h04M" or "h055" or "h04B"))RestoreClassicStructure(view);
+    }
+
+    void RestoreClassicStructure(PcModel view){
+        if(!view.animatedRoot)return;
+        var skin=view.animatedRoot.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        if(!skin||!skin.sharedMesh)return;
+        var mats=skin.sharedMaterials;
+        if(view.raw=="h04M"){
+            // NativeUnit clips *after* multiplying the 40% ghost tint. Compare
+            // against a tint-scaled mask threshold, leaving translucency intact.
+            for(int i=0;i<mats.Length;i++){
+                var src=mats[i];
+                if(!src||!src.HasProperty("_Tint")||!src.HasProperty("_Cutoff"))continue;
+                float a=src.GetColor("_Tint").a,cut=src.GetFloat("_Cutoff");
+                if(a<=0||cut<=a||cut>1)continue;
+                var cache=(src,"h04M/mask");
+                if(!factionPaintMaterials.TryGetValue(cache,out var mask)){
+                    mask=new Material(src){name=src.name};
+                    mask.SetFloat("_Cutoff",cut*a);
+                    factionPaintMaterials.Add(cache,mask);
+                }
+                mats[i]=mask;
+            }
+        }else{
+            // The legacy Necropolis export keeps one additive overlay per wall,
+            // but omits its base layer. Match the exact mesh, not other upgrades.
+            int wall=view.raw=="h055"?9:2,trim=view.raw=="h055"?1:3;
+            var appearance=view.animatedRoot.GetComponent<NativeAppearance>();
+            if(!appearance||mats.Length!=10||skin.sharedMesh.subMeshCount!=10||
+               skin.sharedMesh.GetIndexCount(wall)!=3u*(view.raw=="h055"?492u:246u)||
+               !mats[wall]||!mats[trim]||!mats[wall].HasProperty("_DstBlend")||
+               mats[wall].GetInt("_DstBlend")!=(int)BlendMode.One||mats[trim].GetInt("_DstBlend")!=(int)BlendMode.Zero||
+               !mats[trim].HasProperty("_Team"))return;
+            var cache=(mats[trim],"necropolis/wall");
+            if(!factionPaintMaterials.TryGetValue(cache,out var body)){
+                body=new Material(mats[trim]){name=mats[wall].name};
+                body.SetFloat("_Team",0);
+                factionPaintMaterials.Add(cache,body);
+            }
+            mats[wall]=body;
+            appearance.BindWallOpacity(wall,trim);
+        }
+        skin.sharedMaterials=mats;
     }
 
     bool DressTrialPaint(PcModel view,string family,string raw=null){

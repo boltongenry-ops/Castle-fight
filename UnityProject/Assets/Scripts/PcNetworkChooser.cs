@@ -54,14 +54,14 @@ public sealed partial class PcGame {
             Border(tile,trim,hover?3:2);
             Border(new Rect(tile.x+6,tile.y+6,480,480),new Color(trim.r,trim.g,trim.b,.62f));
             if(!Button(ladder?"arena.open":"mode.lobby",tile,"",false,GUIStyle.none))continue;
+            if(ladder){OpenRankedHall();return;}
             if(!HasNetworkProfile&&!networkGuest&&!testing){
                 networkEntryAccount=true;showNetworkProfile=true;
                 if(!directoryReady)BeginDirectory();
-            }else if(!ladder){
+            }else{
                 networkChooser=false;OpenSocialTab(0);
                 if(!directoryReady)BeginDirectory();
-            }else if(!directoryReady)BeginDirectory();
-            else if(arenaSupported&&!ArenaBusy){arenaOpen=true;ArenaSend("info");}
+            }
             return;
         }
         string message=!directoryReady?(directoryLoading?"Подключение…":"Нет связи с сервером. Откройте лобби для настройки подключения."):

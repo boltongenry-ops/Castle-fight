@@ -11,8 +11,37 @@ public sealed partial class PcGame {
         MainMenu();aspectsOn=false;matchMode=0;botRaceChoice=-1;raceChoice=0;
         yield return Action("main.play");Check(page==Page.Setup,"the race screen opens from the main menu");
         yield return Shot(folder,"01-race-select");
-        yield return Action("setup.race-pandaren");Check(raceChoice==14,"all completed races are selectable on the screen");raceChoice=0;
-        yield return Action("setup.rules");Check(aspectsOn,"battle rules enable the race aspects");
+        yield return Action("setup.pandaren");Check(raceChoice==14,"the gallery selects the Pandaren faction");
+        yield return Action("setup.layout");Check(galleryList,"the faction list opens");
+        int testedRaces=0;
+        foreach(int race in AllRaceUnity){
+            if(!RaceStaged(race))continue;
+            yield return Action("setup."+SetupRaceKeys[race]);
+            Check(raceChoice==race,"list selects "+SetupRaceKeys[race]);
+            var name=new GUIContent(RaceTitle(race));
+            var tag=new GUIContent(AllRaceTags[RaceOfUnity(race)]);
+            Check(raceSetupTitleStyle.CalcHeight(name,RaceListHeading.width)<=RaceListHeading.height&&
+                raceNameStyle.CalcHeight(name,RaceGridLabelWidth)<=RaceGridNameHeight&&
+                raceTagStyle.CalcSize(tag).x<=RaceGridLabelWidth&&raceTagStyle.CalcHeight(tag,RaceGridLabelWidth)<=RaceGridTagHeight,
+                "faction title and description fit: "+SetupRaceKeys[race]);
+            testedRaces++;
+        }
+        yield return Shot(folder,"01b-race-list");
+        yield return Action("setup.enemy");yield return Action("setup.enemy.15");
+        raceLoreScroll=new Vector2(0,24);yield return null;
+        Check(raceLoreScroll.y>0,"the opponent description scrolls");
+        yield return Action("setup.army");
+        Check(raceLoreScroll.y==0,"changing sides starts with the first line");
+        yield return Action("setup.options");Check(councilRules,"battle summary opens the rules sheet");yield return Action("setup.mode.1");
+        Check(matchMode==1&&OpponentLabel()=="Случайная раса","random mode hides the previous opponent");
+        yield return Action("setup.mode.2");
+        Check(matchMode==2&&OpponentLabel()==RaceTitle(raceChoice),"mirror mode shows the player's faction");
+        yield return Action("setup.mode.3");yield return Action("setup.mode.0");yield return Action("setup.done");
+        Check(matchMode==0&&botRaceChoice==15&&OpponentLabel()==RaceTitle(15),"manual mode restores the chosen opponent");
+        yield return Action("setup.enemy");yield return Action("setup.enemy.same");yield return Action("setup.army");
+        yield return Action("setup.layout");yield return Action("setup.human");
+        Check(!galleryList&&raceChoice==0&&botRaceChoice==-1,"gallery restored for the human match");
+        yield return Action("setup.options");yield return Action("setup.rules.1");yield return Action("setup.done");Check(aspectsOn,"battle rules enable the race aspects");
         yield return Shot(folder,"02-rules-aspects");
         yield return Action("setup.start");testHoldAuthority=true;
         Check(page==Page.Match&&aspectWaiting&&match.Aspects[0]<0&&match.Aspects[1]>=0,"the aspect picker freezes the round until the player chooses");
@@ -32,7 +61,7 @@ public sealed partial class PcGame {
         AspectOnlineApply(new JObject { ["enabled"]=true,["choices"]=new JArray(0,1),["remaining"]=9 });
         Check(!aspectWaiting&&match.Aspects[0]==0&&match.Aspects[1]==1,"a server-confirmed choice closes the picker");
         networkSlot=slotBefore;onlineMatch=onlineBefore;aspectWaiting=false;aspectOnlinePending=-1;match.Aspects[0]=localBefore;
-        var report=new JObject {["status"]=testFailures==0?"PASS":"FAIL",["checks"]=testChecks,["failures"]=testFailures,["build"]=Version,["raceScreen"]=true,["lockedRaces"]=true,["aspectPicker"]=true,["aspectBadge"]=true};
+        var report=new JObject {["status"]=testFailures==0?"PASS":"FAIL",["checks"]=testChecks,["failures"]=testFailures,["build"]=Version,["raceScreen"]=true,["testedRaces"]=testedRaces,["aspectPicker"]=true,["aspectBadge"]=true};
         File.WriteAllText(Path.Combine(folder,"menu-verification.json"),report.ToString());
         Debug.Log("CF_MENU_TEST_"+(testFailures==0?"PASS":"FAIL")+" checks="+testChecks.Count);
         Application.Quit(testFailures==0?0:1);

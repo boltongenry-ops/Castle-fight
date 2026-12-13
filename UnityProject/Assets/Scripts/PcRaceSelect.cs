@@ -4,8 +4,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 namespace CastleFight {
-// Godot race_select.gd parity: the campaign race grid with the staged races
-// selectable, the battle rules panel on the right and the saved match rules.
+// Battle setup: keep the selection visible, edit the rules in one sheet.
 // Race names, tags and lore are copied from the Godot menu_style.gd tables.
 public sealed partial class PcGame {
     static readonly string[] AllRaceIds={"chaos","elf","corrupted","human","orc","naga","northern","nightelf","undead","mechanical","nature","elementals","builder","nerubian","pandaren","centaur","pepe","blackhand"};
@@ -31,12 +30,16 @@ public sealed partial class PcGame {
     // Unity race index (0 humans, 1 orcs, 2 naga, 3 nature) where the race is staged.
     static readonly int[] AllRaceUnity={4,11,8,0,1,2,5,10,7,6,3,9,12,13,14,15,PepeContent.Race,BlackHand.Race};
     static readonly string[] AllRaceNames=AllRaceUnity.Select(race=>FactionDisplay.Races[race]).ToArray();
-    int matchMode;bool aspectsOn;Vector2 raceLoreScroll,raceRulesScroll;
+    int matchMode;bool aspectsOn;Vector2 raceLoreScroll;
     bool choosingBotRace;
+    (int race,bool list,bool enemy) raceLoreView=(-1,false,false);
+    const float RaceGridNameHeight=48, RaceGridTagHeight=22;
+    const float RaceGridCardWidth=(816f-2*8)/3, RaceGridLabelWidth=RaceGridCardWidth-84;
+    static readonly Rect RaceListHeading=new Rect(883,337,353,62);
     readonly JArray[] raceAspects=new JArray[MobileContent.RaceResources.Length];
     readonly Dictionary<string,Texture2D> raceEmblemCache=new Dictionary<string,Texture2D>();
     readonly Dictionary<string,Texture2D> aspectIconCache=new Dictionary<string,Texture2D>();
-    GUIStyle raceCardStyle,raceNameStyle,raceNameLocked,raceTagStyle,raceTitleStyle,raceSetupTitleStyle,raceOptionStyle,raceSummaryStyle,raceEyebrowStyle,raceHeadingStyle;
+    GUIStyle raceCardStyle,raceNameStyle,raceNameLocked,raceTagStyle,raceTitleStyle,raceSetupTitleStyle;
 
     int RequiredWins=>roundsChoice/2+1;
     bool RaceStaged(int race)=>race>=0&&race<MobileContent.RaceResources.Length&&(race!=PepeContent.Race||PepeContent.Available);
@@ -122,124 +125,214 @@ public sealed partial class PcGame {
         raceCardStyle=blank;
         raceNameStyle=new GUIStyle(label){fontSize=15,wordWrap=true,clipping=TextClipping.Clip,alignment=TextAnchor.MiddleLeft,normal={textColor=new Color(.93f,.91f,.84f)}};
         raceNameLocked=new GUIStyle(raceNameStyle){normal={textColor=new Color(.55f,.58f,.56f)}};
-        raceTagStyle=new GUIStyle(small){fontSize=11,wordWrap=false,clipping=TextClipping.Clip,normal={textColor=new Color(.55f,.66f,.66f)}};
+        raceTagStyle=new GUIStyle(small){fontSize=12,padding=new RectOffset(),alignment=TextAnchor.MiddleLeft,wordWrap=false,clipping=TextClipping.Clip,normal={textColor=new Color(.66f,.74f,.71f)}};
         raceTitleStyle=new GUIStyle(label){fontSize=22,fontStyle=FontStyle.Bold,wordWrap=true,clipping=TextClipping.Clip,normal={textColor=new Color(.85f,.73f,.47f)}};
-        raceSetupTitleStyle=new GUIStyle(raceTitleStyle){fontSize=18,padding=new RectOffset()};
-        raceOptionStyle=new GUIStyle(small){fontSize=15,wordWrap=false,clipping=TextClipping.Clip};
-        raceEyebrowStyle=new GUIStyle(small){fontSize=12,wordWrap=false,clipping=TextClipping.Clip,normal={textColor=new Color(.62f,.70f,.70f)}};
-        raceHeadingStyle=new GUIStyle(heading){normal={textColor=new Color(.85f,.73f,.47f)}};
-        raceSummaryStyle=new GUIStyle(small){fontSize=13,wordWrap=true};
+        raceSetupTitleStyle=new GUIStyle(raceTitleStyle){fontSize=20,alignment=TextAnchor.MiddleCenter,padding=new RectOffset()};
     }
 
-    void DrawRaceSelect() {
-        EnsureRaceStyles();
-        EnsureCampaignStyles();
-        DrawMenuBackground();
-        AtlasSurface(new Rect(20,20,1240,670));
-        GUI.Label(new Rect(38,33,620,51),"Выбор расы",atlasTitle);
-        if(Button("setup.back",new Rect(1075,36,160,43),"← Назад")){MainMenu();return;}
-        if(matchMode!=0&&matchMode!=3)choosingBotRace=false;
-        if(Button("setup.army",new Rect(38,94,173,43),"Ваша армия",!choosingBotRace))choosingBotRace=false;
-        bool enabled=GUI.enabled;GUI.enabled=enabled&&(matchMode==0||matchMode==3);
-        if(Button("setup.enemy",new Rect(220,94,173,43),"Противник",choosingBotRace))choosingBotRace=true;
-        GUI.enabled=enabled;
-        if(choosingBotRace&&Button("setup.enemy.same",new Rect(402,94,203,43),"Та же раса",botRaceChoice<0))botRaceChoice=-1;
-        if(AtlasControl("setup.layout",new Rect(630,94,224,43),galleryList?"Показать героя":"Список рас")){
-            galleryList=!galleryList;galleryDrag=false;galleryOffset=0;
+    // War council and aspect selection share the same safe 1280 x 720 canvas.
+    // The backdrop bleeds past the safe area. Input and text never do.
+    bool councilRules;
+    static readonly Color CouncilDark=new Color(.013f,.024f,.037f);
+    static readonly Color CouncilGold=new Color(1,.824f,.475f);
+    static readonly Color CouncilIvory=new Color(1,.949f,.814f);
+    static readonly Color CouncilSoft=new Color(.781f,.819f,.806f);
+    static readonly Color CouncilJade=new Color(.48f,.891f,.849f);
+    static readonly string[] CouncilModes={"Выбор рас","Случайные расы","Зеркальная битва","Полигон"};
+    static readonly string[] CouncilLevels={"Спокойный","Обычный","Активный"};
+    static readonly string[] CouncilRules={"Классика","Аспекты"};
+    static readonly string[] CouncilRounds={"1","3","5","7"};
+    static readonly string[] CouncilGoldValues={"250","500","1 000"};
+    static readonly Rect CouncilRulesHit=new Rect(82,596,756,92);
+    static readonly Rect CouncilStart=new Rect(876,597,318,90);
+    static readonly Rect CouncilLayout=new Rect(1007,11,240,68);
+    static readonly Rect CouncilBack=new Rect(33,11,162,68);
+    static readonly Rect CouncilDone=new Rect(500,580,280,88);
+    static Rect CouncilChoice(int row,int col,int count){
+        float stride=766f/count;
+        return new Rect(365+col*stride,131+row*76,stride-8,68);
+    }
+    Rect CouncilFull=>new Rect(-guiOrigin.x/guiScale,-guiOrigin.y/guiScale,Screen.width/guiScale,Screen.height/guiScale);
+    bool CanPickOpponent=>matchMode==0||matchMode==3;
+    const string CouncilManual="Выбрать вручную";
+    static string[] SetupRaceKeys=>VersusKeys;
+    int SetupPreviewRace=>choosingBotRace&&CanPickOpponent&&botRaceChoice>=0?botRaceChoice:raceChoice;
+
+    bool CouncilHot(Rect r)=>GUI.enabled&&!Application.isMobilePlatform&&r.Contains(Event.current.mousePosition);
+    bool CouncilTap(string id,Rect area){
+        NotifyUiHover(id,CouncilHot(area));
+        if(!Button(id,area,"",false,GUIStyle.none)||!GUI.enabled)return false;
+        PlayUiSound(UiSfx.Click);return true;
+    }
+    // Never mutate a cached style when fitting a long name. Styles are shared
+    // across Repaint, input and measurement, including the aspect screen.
+    readonly Dictionary<(int,Color32,bool,bool,TextAnchor),GUIStyle> councilStyles=
+        new Dictionary<(int,Color32,bool,bool,TextAnchor),GUIStyle>();
+    GUIStyle CouncilStyle(int size,Color ink,bool bold=false,bool wrap=false,TextAnchor align=TextAnchor.MiddleCenter){
+        var key=(size,(Color32)ink,bold,wrap,align);
+        if(councilStyles.TryGetValue(key,out var style))return style;
+        return councilStyles[key]=new GUIStyle(bold?heading:label){fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,
+            wordWrap=wrap,richText=false,alignment=align,padding=new RectOffset(),clipping=TextClipping.Clip,
+            normal={textColor=ink}};
+    }
+    void CouncilText(Rect r,string text,int size,Color color,bool bold=false,bool wrap=false,TextAnchor align=TextAnchor.MiddleCenter){
+        if(Event.current.type!=EventType.Repaint||string.IsNullOrEmpty(text))return;
+        var st=CouncilStyle(size,color,bold,wrap,align);
+        var caption=new GUIContent(text);
+        while(st.fontSize>13&&(wrap?st.CalcHeight(caption,r.width)>r.height-1:st.CalcSize(caption).x>r.width-4))
+            st=CouncilStyle(--size,color,bold,wrap,align);
+        GUI.Label(r,caption,st);
+    }
+    void CouncilClock(float cy,float diameter){
+        // Rotate locally, then apply the existing DPI and safe-area matrix.
+        var old=GUI.matrix;
+        try{
+            GUI.matrix=old*Matrix4x4.TRS(new Vector3(640,cy,0),Quaternion.Euler(0,0,Time.unscaledTime*18),Vector3.one)
+                *Matrix4x4.Translate(new Vector3(-640,-cy,0));
+            ArenaClock(cy,diameter,false);
+        }finally{GUI.matrix=old;}
+    }
+    void CouncilThread(float x,float y,float w,Color ink){
+        if(Event.current.type!=EventType.Repaint)return;
+        ResultGlow(x,y,w,2.5f,ink);
+        ResultDiamond(x,y,4.5f,ink);
+    }
+    bool CouncilLink(string id,Rect r,string title,bool active=false){
+        bool hot=CouncilHot(r);
+        var ink=active?CouncilGold:hot?CouncilIvory:CouncilSoft;
+        CouncilText(r,title,19,ink,active);
+        if(active||hot)CouncilThread(r.center.x,r.center.y+20,r.width*.85f,ink);
+        return CouncilTap(id,r);
+    }
+    bool CouncilPrimary(string id,Rect r,string caption){
+        bool hot=CouncilHot(r);
+        if(Event.current.type==EventType.Repaint){
+            var old=GUI.color;
+            ResultGlow(r.center.x,r.center.y,r.width*1.48f,r.height*1.65f,new Color(1,.67f,.21f,hot?.44f:.21f));
+            GUI.color=hot?new Color(1.14f,1.12f,1.06f):Color.white;
+            var plate=new Rect(r.x+8,r.y+10,r.width-16,r.height-20);
+            if(campaignChrome)DrawAtlasBar(4,plate);else Fill(plate,AtlasPaper);
+            GUI.color=old;
+            CouncilText(plate,caption,24,new Color(.126f,.063f,.029f),true);
         }
-        if(!galleryList){DrawRaceGallery();DrawRacePanel();return;}
-        const float gridX=38,gridTop=150,gridWidth=816,gap=8,cardHeight=75;
-        float cardWidth=(gridWidth-gap*2)/3f;
-        var pointer=Event.current.mousePosition;
-        for(int i=0;i<AllRaceIds.Length;i++) {
-            int column=i%3,row=i/3;var rect=new Rect(gridX+column*(cardWidth+gap),gridTop+row*(cardHeight+gap),cardWidth,cardHeight);
-            int unity=AllRaceUnity[i];bool available=RaceStaged(unity);
-            bool selected=available&&unity==(choosingBotRace?botRaceChoice:raceChoice);
-            bool hovered=rect.Contains(pointer)&&GUI.enabled;
-            AtlasTile(rect,selected,hovered&&available);
-            var emblem=RaceEmblemAt(i);
-            var artRect=new Rect(rect.x+12,rect.y+12,48,48);
-            if(emblem) {GUI.color=available?Color.white:new Color(1,1,1,.38f);GUI.DrawTexture(artRect,emblem,ScaleMode.ScaleToFit);GUI.color=Color.white;}
-            else {Fill(artRect,new Color(.10f,.13f,.14f,.9f));Border(artRect,new Color(.24f,.27f,.25f));}
-            GUI.Label(new Rect(rect.x+72,rect.y+8,rect.width-84,40),AllRaceNames[i],available?raceNameStyle:raceNameLocked);
-            GUI.Label(new Rect(rect.x+72,rect.y+50,rect.width-84,18),available?AllRaceTags[i]:"Перенос впереди",raceTagStyle);
-            string id=choosingBotRace?"setup.enemy."+unity:available?"setup."+SetupRaceKeys[unity]:"setup.race-"+AllRaceIds[i];
-            if(Button(id,rect,"",false,raceCardStyle)) {
-                if(available&&choosingBotRace){botRaceChoice=unity;raceLoreScroll=Vector2.zero;}
-                else if(available){raceChoice=unity;raceLoreScroll=raceRulesScroll=Vector2.zero;if(matchMode==2)botRaceChoice=-1;}
-                else Notice("Эта раса ещё не перенесена в Unity");
+        return CouncilTap(id,r);
+    }
+    string CouncilSummary(){
+        string rounds=roundsChoice==1?"1 раунд":roundsChoice+(roundsChoice==3?" раунда":" раундов");
+        string rules=aspectsOn&&AspectCount(raceChoice)==2?"Аспекты":"Классика";
+        string economy=matchMode==3?"Без лимита ресурсов":(startGold==1000?"1 000":startGold.ToString())+" золота";
+        return rules+"   ·   "+rounds+"   ·   "+economy+"   ·   "+CouncilLevels[difficulty];
+    }
+    void SetCouncilMode(int value){
+        matchMode=value;
+        if(!CanPickOpponent)choosingBotRace=false;
+        galleryDrag=false;galleryOffset=0;
+        raceLoreScroll=Vector2.zero;
+    }
+    void DrawRaceSelect(){
+        EnsureRaceStyles();EnsureCampaignStyles();
+        bool enabled=GUI.enabled;
+        var matrix=GUI.matrix;var tint=GUI.color;
+        try{
+            if(!CanPickOpponent)choosingBotRace=false;
+            var view=(SetupPreviewRace,galleryList,choosingBotRace);
+            if(raceLoreView!=view){raceLoreView=view;raceLoreScroll=Vector2.zero;}
+            if(Event.current.type==EventType.Repaint){
+                Fill(CouncilFull,CouncilDark);
+                if(campaignMap&&(galleryList||matchMode==1)){
+                    GUI.color=new Color(1,1,1,.165f);
+                    GUI.DrawTexture(CouncilFull,campaignMap,ScaleMode.ScaleAndCrop);
+                    GUI.color=tint;
+                }
+                ResultGlow(640,635,2470,756,new Color(.002f,.009f,.016f,.95f));
+                if(!galleryList)DrawCouncilStage();
+                DrawMenuEmbers();
             }
-        }
-        DrawRacePanel();
+            if(councilRules){DrawCouncilRules();return;}
+            if(CouncilLink("setup.back",CouncilBack,"←  Назад")){MainMenu();return;}
+            bool layout=CouncilLink("setup.layout",CouncilLayout,galleryList?"Показать героя":"Список рас");
+            CouncilText(new Rect(325,13,630,59),matchMode==1?"Случайные расы":choosingBotRace?"Раса противника":"Выбор расы",32,CouncilIvory,true);
+            CouncilThread(640,76,450,CouncilGold);
+            // Resolve fixed controls ahead of scroll views (which rebase event coordinates).
+            bool options=CouncilTap("setup.options",CouncilRulesHit);
+            bool start=CouncilPrimary("setup.start",CouncilStart,"Начать битву");
+            if(galleryList)DrawCouncilList();else DrawRaceGallery();
+            bool hot=CouncilHot(CouncilRulesHit);
+            CouncilThread(640,586,1610,new Color(.95f,.74f,.38f,.8f));
+            CouncilText(new Rect(91,602,560,30),"УСЛОВИЯ БОЯ   ·   "+CouncilModes[matchMode].ToUpperInvariant(),15,CouncilGold,true,false,TextAnchor.MiddleLeft);
+            CouncilText(new Rect(91,634,607,41),CouncilSummary(),20,CouncilIvory,false,false,TextAnchor.MiddleLeft);
+            CouncilText(new Rect(702,601,132,82),"Изменить",17,hot?CouncilIvory:CouncilGold);
+            CouncilThread(768,661,128,hot?CouncilIvory:CouncilGold);
+            if(layout){galleryList=!galleryList;galleryDrag=false;galleryOffset=0;}
+            else if(options){councilRules=true;galleryDrag=false;galleryOffset=0;}
+            else if(start)BeginOfflineVersus();
+        }finally{GUI.enabled=enabled;GUI.matrix=matrix;GUI.color=tint;}
     }
-    static readonly string[] SetupRaceKeys={"human","orc","naga","nature","chaos","northern","mech","undead",
-        "corrupted","elemental","night","elven","ultimate","nerubian","pandaren","centaur","pepe","blackhand"};
 
-    void DrawRacePanel() {
-        var panelRect=new Rect(876,106,368,562);
-        AtlasSurface(panelRect);
-        int previewRace=SetupPreviewRace;
-        int godot=RaceOfUnity(previewRace);
-        string lore=previewRace==BlackHand.Race&&LocalLegion?BlackHand.LegionLore:godot>=0?AllRaceLore[godot]:"";
-        if(galleryList){
-            var frame=new Rect(892,122,180,120);
-            Fill(frame,AtlasInk);
-            var portrait=RaceArtworkFor(previewRace);
-            if(!portrait)portrait=RaceEmblem(previewRace);
-            if(portrait)GUI.DrawTexture(frame,portrait,ScaleMode.ScaleToFit);
-            Border(frame,AtlasEdge);
-            Text(1084,118,144,65,RaceTitle(previewRace),raceSetupTitleStyle);
-            DrawRaceDescription(new Rect(1084,184,144,76),lore,small,ref raceLoreScroll);
-        }else{
-            var crest=RaceEmblem(previewRace);
-            if(crest)GUI.DrawTexture(new Rect(892,119,63,63),crest,ScaleMode.ScaleToFit);
-            if(godot>=0)GUI.Label(new Rect(968,118,260,64),AllRaceTags[godot],raceSetupTitleStyle);
-            DrawRaceDescription(new Rect(894,189,335,72),lore,small,ref raceLoreScroll);
+    int CouncilRow(int row,string id,string labelText,string[] values,int current,bool available=true){
+        float y=131+row*76;
+        CouncilText(new Rect(137,y,212,68),labelText,20,available?CouncilIvory:CouncilSoft,true,false,TextAnchor.MiddleLeft);
+        bool before=GUI.enabled;GUI.enabled=before&&available;
+        int result=current;
+        for(int i=0;i<values.Length;i++){
+            var rect=CouncilChoice(row,i,values.Length);
+            bool selected=i==current,hot=CouncilHot(rect);
+            if(Event.current.type==EventType.Repaint){
+                if(selected||hot)ResultGlow(rect.center.x,rect.center.y,rect.width*1.3f,85,new Color(.98f,.65f,.17f,selected?.27f:.12f));
+                CouncilText(rect,values[i],19,selected?CouncilGold:hot?CouncilIvory:CouncilSoft,selected);
+                if(selected)CouncilThread(rect.center.x,rect.yMax-9,Mathf.Min(170,rect.width),CouncilGold);
+            }
+            if(CouncilTap("setup."+id+"."+i,rect))result=i;
         }
-        Accent(892,268,336);
-        GUI.Label(new Rect(892,276,300,20),"ПАРАМЕТРЫ БИТВЫ",raceEyebrowStyle);
-        string[] modes={"Выбор расы","Случайные расы","Зеркальная битва","Полигон (тест)"};
-        if(OptionRow("setup.mode",300,"Режим",modes[Mathf.Clamp(matchMode,0,3)]))matchMode=(matchMode+1)%4;
-        bool aspectRace=AspectCount(raceChoice)==2;
-        if(OptionRow("setup.rules",344,"Правила",aspectsOn?"Аспекты":"Классика",aspectRace))aspectsOn=!aspectsOn;
-        if(OptionRow("setup.rounds",388,"Раунды",roundsChoice.ToString()))roundsChoice=roundsChoice==1?3:roundsChoice==3?5:roundsChoice==5?7:1;
-        bool opponent=matchMode==0||matchMode==3;
-        if(OptionRow("setup.bot-race",432,"Противник",OpponentLabel(),opponent))botRaceChoice=NextOpponent();
-        if(OptionRow("setup.gold",476,"Золото",startGold.ToString()))startGold=startGold==250?500:startGold==1000?250:1000;
-        if(OptionRow("setup.difficulty",520,"Сложность",new[]{"Спокойный","Обычный","Активный"}[difficulty]))difficulty=(difficulty+1)%3;
-        string summary="До "+RequiredWins+" "+(roundsChoice<3?"победы":"побед")+" · армия до 160\n1 спасательный удар на сторону за раунд.";
-        if(matchMode==1)summary+="\nСлучайная раса для каждой стороны в каждом раунде.";if(matchMode==3)summary+="\nПолигон: бесконечные золото и дерево, любая раса — удобно проверять модели и баланс.";
-        if(aspectsOn&&aspectRace)summary+="\nАспекты: "+AspectField(raceChoice,0,"title")+" / "+AspectField(raceChoice,1,"title");
-        else if(aspectRace==false)summary+="\nАспекты этой расы ещё не перенесены.";
-        DrawRaceDescription(new Rect(892,558,336,52),summary,raceSummaryStyle,ref raceRulesScroll);
-        if(Button("setup.start",new Rect(892,616,336,46),"Начать битву  →",true))BeginOfflineVersus();
+        GUI.enabled=before;
+        return result;
     }
-    int SetupPreviewRace=>choosingBotRace&&botRaceChoice>=0?botRaceChoice:raceChoice;
+    void DrawCouncilRules(){
+        Fill(CouncilFull,new Color(.006f,.013f,.024f,.88f));
+        ResultGlow(640,200,1600,950,new Color(.095f,.161f,.181f,.50f));
+        CouncilText(new Rect(318,44,644,56),"Условия боя",36,CouncilIvory,true);
+        CouncilThread(640,114,1310,CouncilGold);
+        int mode=CouncilRow(0,"mode","Режим",CouncilModes,matchMode);
+        if(mode!=matchMode)SetCouncilMode(mode);
+        bool hasAspects=AspectCount(raceChoice)==2;
+        int rule=CouncilRow(1,"rules","Правила",CouncilRules,aspectsOn&&hasAspects?1:0,hasAspects);
+        if(hasAspects)aspectsOn=rule==1;
+        roundsChoice=1+2*CouncilRow(2,"rounds","Раунды",CouncilRounds,roundsChoice/2);
+        int gold=CouncilRow(3,"gold","Золото",CouncilGoldValues,startGold==250?0:startGold==500?1:2);
+        startGold=gold==0?250:gold==1?500:1000;
+        difficulty=CouncilRow(4,"difficulty","Сложность",CouncilLevels,difficulty);
+        CouncilThread(640,510,1310,CouncilGold);
+        string summary="До "+RequiredWins+(RequiredWins==1?" победы":" побед")+"   ·   Армия до 160   ·   Один спасательный удар на сторону за раунд";
+        string note=matchMode==1?"Расы для обеих сторон разыгрываются заново каждый раунд.":matchMode==3?
+            "Полигон: запас золота и дерева не ограничен.":matchMode==2?"Противник играет вашей расой.":!hasAspects?
+            "У этой расы пока нет аспектов.":aspectsOn?"Аспекты: "+AspectField(raceChoice,0,"title")+"  /  "+AspectField(raceChoice,1,"title"):
+            "Расы можно выбрать отдельно для каждой стороны.";
+        CouncilText(new Rect(110,519,1060,29),summary,17,CouncilIvory);
+        CouncilText(new Rect(110,550,1060,29),note,16,CouncilSoft);
+        if(CouncilPrimary("setup.done",CouncilDone,"Готово"))councilRules=false;
+    }
+
     void DrawRaceDescription(Rect viewport,string text,GUIStyle style,ref Vector2 scroll) {
-        var wrapped=new GUIStyle(style){wordWrap=true,clipping=TextClipping.Clip,padding=new RectOffset(),
-            alignment=TextAnchor.UpperLeft};
+
+        var caption=new GUIContent(text);
+        if(style.CalcHeight(caption,viewport.width)<=viewport.height-3){
+            scroll=Vector2.zero;
+            GUI.Label(viewport,caption,style);
+            return;
+        }
+        var wrapped=CouncilStyle(style.fontSize,style.normal.textColor,false,true,TextAnchor.UpperLeft);
         float width=viewport.width-20;
         float height=Mathf.Max(viewport.height,wrapped.CalcHeight(new GUIContent(text),width)+5);
         ScrollTextByTouch(viewport,ref scroll,height-viewport.height);
         scroll=GUI.BeginScrollView(viewport,scroll,new Rect(0,0,width,height),false,height>viewport.height);
         GUI.Label(new Rect(0,0,width,height),text,wrapped);GUI.EndScrollView();
     }
-    bool OptionRow(string id,float y,string caption,string value,bool enabled=true) {
-        GUI.Label(new Rect(892,y+7,104,24),caption,raceOptionStyle);
-        bool was=GUI.enabled;GUI.enabled=was&&enabled;
-        bool clicked=AtlasControl(id,new Rect(1000,y,228,34),value,dropdown:true);
-        GUI.enabled=was;return clicked;
-    }
     string OpponentLabel() {
+        if(matchMode==1)return "Случайная раса";
         if(matchMode==2)return RaceTitle(raceChoice);
         if(botRaceChoice<0)return "Та же раса";
         return RaceTitle(botRaceChoice);
     }
-    int NextOpponent() {
-        for(int next=botRaceChoice+1;next<MobileContent.RaceResources.Length;next++)if(RaceStaged(next))return next;
-        return -1;
-    }
-
     static GameObject FirstModel(GameObject[] models)=>models!=null&&models.Length>0?models[0]:null;
 }
 }

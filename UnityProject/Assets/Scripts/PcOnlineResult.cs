@@ -25,15 +25,7 @@ public sealed partial class PcGame {
         return "БОЙ ЗАВЕРШИЛСЯ ВНИЧЬЮ";
     }
 
-    void DrawOnlineResult(){
-        GUI.enabled=false;DrawMatch();GUI.enabled=true;
-        Fill(new Rect(0,0,1280,720),new Color(.008f,.016f,.020f,.87f));
-        var card=new Rect(180,26,920,668);
-        LobbyPanel(card);
-        bool won=match.Winner==0,lost=match.Winner==1;
-        Color accent=won?AtlasGold:lost?new Color(.82f,.32f,.28f):AtlasMuted;
-        Fill(new Rect(card.x+2,card.y+2,card.width-4,3),accent);
-
+    void DrawClassicResultHeader(bool won,bool lost){
         var emblem=FrontendTexture(ref resultEmblem,"victory-emblem.png");
         if(emblem){
             var before=GUI.color;
@@ -46,6 +38,26 @@ public sealed partial class PcGame {
         });
         string reason=MatchOutcomeReason(out Color reasonCol);
         DrawLobbyPill(new Rect(445,162,390,26),reason,new Color(.045f,.072f,.058f,.96f),new Color(reasonCol.r,reasonCol.g,reasonCol.b,.65f),reasonCol,12);
+    }
+
+    void LeaveResultForDirectory(){
+        onlineOpponentLeft=false;onlineMatch=false;onlineStarted=false;onlineReplica=null;
+        ClearMatch();series=null;page=Page.Network;StopDirectory();BeginDirectory();
+    }
+
+    void DrawOnlineResult(){
+        // The map camera and RenderMatch keep the field alive. Do not draw the
+        // battle HUD, disabled buttons or the old lobby card underneath the finale.
+        if(ShowRankedBanner){DrawRankedResult();return;}
+        GUI.enabled=false;DrawMatch();GUI.enabled=true;
+        Fill(new Rect(0,0,1280,720),new Color(.008f,.016f,.020f,.87f));
+        var card=new Rect(180,26,920,668);
+        LobbyPanel(card);
+        bool won=match.Winner==0,lost=match.Winner==1;
+        Color accent=won?AtlasGold:lost?new Color(.82f,.32f,.28f):AtlasMuted;
+        Fill(new Rect(card.x+2,card.y+2,card.width-4,3),accent);
+
+        DrawClassicResultHeader(won,lost);
 
         if(DuoBattle){
             var centered=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,normal={textColor=AtlasIvory}};
@@ -82,8 +94,7 @@ public sealed partial class PcGame {
             DrawResultStatTile(new Rect(mid.x+16,mid.y+16,260,64),"ВРЕМЯ В БОЮ",TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss"),AtlasIvory);
             DrawResultStatTile(new Rect(mid.x+294,mid.y+16,260,64),"УБИЙСТВА (ВЫ / ВРАГ)",match.TeamKills[0]+" / "+match.TeamKills[1],AtlasGold);
             DrawResultStatTile(new Rect(mid.x+572,mid.y+16,260,64),"ВАШИ ПОСТРОЙКИ",match.Huts.Count(h=>h.team==0).ToString(),new Color(.56f,.86f,.64f));
-            Text(mid.x+24,mid.y+92,mid.width-48,42,arenaRanked?
-                (arenaDelta.HasValue?(arenaPts>=3500?"Высший ранг":$"До следующей ступени осталось {100-arenaPts%100} ПТС"):"Ожидаем результат рейтингового боя"):
+            Text(mid.x+24,mid.y+92,mid.width-48,42,
                 "Результат и ранг сохранены на сервере.\nДля продолжения оба игрока подтверждают реванш, либо любой может вернуться в комнату.",new GUIStyle(small){
                 fontSize=13,alignment=TextAnchor.MiddleCenter,wordWrap=true,normal={textColor=AtlasMuted}
             });
@@ -92,16 +103,11 @@ public sealed partial class PcGame {
         DrawMatchReward(new Rect(216,454,848,52));
 
         bool blocked=NetworkBlocked;
-        if(arenaRanked&&arenaDelta.HasValue){
-            DrawAtlasIcon(1,new Rect(285,51,39,39));
-            ArenaText(new Rect(209,91,193,26),RankName(arenaPts),16,AtlasIvory);
-            ArenaText(new Rect(218,118,175,32),arenaPts+" ПТС  "+arenaDelta.Value.ToString("+0;-0;0"),18,AtlasGold);
-        }
-        if(onlineOpponentLeft||arenaRanked){
-            if(LobbyButton("result.menu",new Rect(216,518,416,48),"К списку игр",true)){onlineOpponentLeft=false;onlineMatch=false;onlineStarted=false;onlineReplica=null;ClearMatch();series=null;page=Page.Network;StopDirectory();BeginDirectory();}
+        if(onlineOpponentLeft){
+            if(LobbyButton("result.menu",new Rect(216,518,416,48),"К списку игр",true))LeaveResultForDirectory();
             if(LobbyButton("result.exit",new Rect(648,518,416,48),"В главное меню")){onlineOpponentLeft=false;NetworkReturnToMenu();}
             if(LobbyButton("result.stats",new Rect(216,576,848,44),resultDetails?"Скрыть статистику":"Подробная статистика"))resultDetails=!resultDetails;
-            string note=arenaRanked&&!onlineOpponentLeft?"Рейтинговый бой завершён":string.IsNullOrEmpty(onlineOpponentLeftReason)?"Комната закрыта — вам засчитана победа":onlineOpponentLeftReason;
+            string note=string.IsNullOrEmpty(onlineOpponentLeftReason)?"Комната закрыта — вам засчитана победа":onlineOpponentLeftReason;
             DrawLobbyPill(new Rect(296,634,688,28),note,new Color(.045f,.072f,.058f,.95f),new Color(.34f,.88f,.48f,.5f),new Color(.34f,.88f,.48f),13);
             return;
         }
