@@ -35,6 +35,17 @@ public sealed class MobileContent : MonoBehaviour {
     public static string[] RaceResources={"","OrcStageOne","NagaStageOne","NatureStageOne","ChaosStageOne","NorthernRealms","MechCoalition","UndeadForces","CorruptedConglomerate","ElementalsUniverse","NightElves","ElvenUnion","UltimateBuilder","NerubianSwarm","PandarenOrder","CentaurKhanates",PepeContent.Pack,""};
     public static string[] RaceEffects={"NativeFX","NativeFX","NativeFX","NativeFX","NativeFX","NorthernFx","MechFx","UndeadFx","CorruptedFx","ElementalFx","NightFx","ElvenFx","FinalFx","FinalFx","FinalFx","NativeFX"};
     void Awake(){if(Current){Destroy(gameObject);return;}Current=this;DontDestroyOnLoad(gameObject);Screen.autorotateToPortrait=false;Screen.autorotateToPortraitUpsideDown=false;Screen.autorotateToLandscapeLeft=true;Screen.autorotateToLandscapeRight=true;Screen.orientation=ScreenOrientation.AutoRotation;Application.targetFrameRate=60;QualitySettings.vSyncCount=0;Application.backgroundLoadingPriority=ThreadPriority.Low;QualitySettings.asyncUploadTimeSlice=2;QualitySettings.asyncUploadBufferSize=8;QualitySettings.asyncUploadPersistentBuffer=false;}
+    // Keep ownership of the boot overlay until the real menu is ready.
+    // Only the HD error screen temporarily owns input instead of this overlay.
+    internal bool FieldPrompt {get;set;}
+    bool starting=true;
+    float stageAt;
+    string bootStage="";
+    internal void Stage(string code,string message){
+        if(!starting)return;
+        bootStage=code;status=message;progress=-1;stageAt=Time.realtimeSinceStartup;
+        Debug.Log("CF_ANDROID_BOOT "+code);
+    }
     IEnumerator Start(){
         index=JObject.Parse(manifest.text);cache=Path.Combine(Application.persistentDataPath,"content-v1");Directory.CreateDirectory(cache);
         status="Проверяем ресурсы игры";yield return ContentCatalog031.Resolve(index,cache,value=>index=value);baseUrl=(string)index["baseUrl"];
@@ -43,13 +54,13 @@ public sealed class MobileContent : MonoBehaviour {
         // Common is metadata/UI only; no race pack, model library, or audits.
         yield return EnsureBundles(new[]{"frontend","mapscene","builders"},"Первый запуск · поле и интерфейс");
         if(files.ContainsKey("centaur-028"))yield return EnsureBundles(new[]{"centaur-028"},"Подготовка кентавров");
-        status="Открываем главное меню";progress=1;yield return null;
+        Stage("A1","Открываем игровую сцену…");yield return null;
         var scene=SceneManager.LoadSceneAsync((string)index["scene"],LoadSceneMode.Single);yield return scene;
         var startupCamera=GetComponentInChildren<Camera>();if(startupCamera)startupCamera.enabled=false;
         Debug.Log("CF_ANDROID_CONTENT_SCENE_READY");
         // PcGame releases the loading overlay after its actual menu is ready.
     }
-    public void Ready(){Busy=false;Debug.Log("CF_ANDROID_CONTENT_MENU_VISIBLE");}
+    public void Ready(){starting=false;Busy=false;Debug.Log("CF_ANDROID_CONTENT_MENU_VISIBLE");}
     public void Begin(string message=null){if(message!=null){status=message;progress=0;}Busy=true;}
     public void ReleaseRaceBundles(){
         // Keep the live scene and every dependency of the resident interface and shared content.
@@ -156,7 +167,17 @@ public sealed class MobileContent : MonoBehaviour {
         if(!File.Exists(destination)||new FileInfo(destination).Length!=(long)row["size"])File.Copy(CacheFile(row),destination,true);if(foreground)Busy=wasBusy;
     }
     public void DeferDownloadAll(){if(bulkActive){cancelBulk=true;retry=true;}}
-    void OnGUI(){if(!Busy||VersusLoading)return;GUI.depth=-10000;int action=ContentLoadingScreen.Draw(null,null,font,status,progress,error,bulkActive,fallback:background);if((action&1)!=0)retry=true;if((action&2)!=0)DeferDownloadAll();}
+    void OnGUI(){
+        if(!Busy||VersusLoading||FieldPrompt)return;
+        GUI.depth=-10000;
+        // A finished transfer is not the same as a ready scene.
+        float shown=starting&&progress>=.995f?-1:progress;
+        bool slow=starting&&bootStage.Length>0&&Time.realtimeSinceStartup-stageAt>90&&string.IsNullOrEmpty(error);
+        string label=slow?status+" · "+bootStage+" · Если запуск не завершится, перезапустите игру.":status;
+        int action=ContentLoadingScreen.Draw(null,null,font,label,shown,error,bulkActive,fallback:background);
+        if((action&1)!=0)retry=true;
+        if((action&2)!=0)DeferDownloadAll();
+    }
 
 }
 public static class ContentResources {

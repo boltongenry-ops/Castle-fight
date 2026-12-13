@@ -24,6 +24,17 @@ internal static class DesktopRefreshAssets {
         return installed;
     }
 
+    // Visual updates may sit above the mandatory map. Only a digest already
+    // present in the authenticated descriptor chain can redirect a map retry.
+    static int ClassicRepairIndex(List<JObject> packs) {
+        string wanted=(packs[0]["classicRepairSha256"] as JValue)?.Value as string;
+        if(wanted!=null&&wanted.Length==64){
+            for(int i=1;i<packs.Count;i++)
+                if(string.Equals(wanted,(string)packs[i]["sha256"],StringComparison.Ordinal))return i;
+        }
+        return 0;
+    }
+
     internal static IEnumerator Open(Action<float> progress,bool refreshCurrent=false) {
         if(Application.isMobilePlatform)yield break;
         string manifest=Path.Combine(Application.streamingAssetsPath,Manifest);
@@ -32,9 +43,10 @@ internal static class DesktopRefreshAssets {
         var packs=new List<JObject>();
         for(var config=JObject.Parse(File.ReadAllText(manifest));config!=null;config=config["base"] as JObject)
             packs.Add(config);
+        int repairIndex=refreshCurrent?ClassicRepairIndex(packs):-1;
         for(int index=packs.Count-1;index>=0;index--){
             float completed=packs.Count-1-index;
-            yield return OpenPack(packs[index],value=>progress((completed+value)/packs.Count),path=>roots.Insert(0,path),refreshCurrent&&index==0);
+            yield return OpenPack(packs[index],value=>progress((completed+value)/packs.Count),path=>roots.Insert(0,path),index==repairIndex);
         }
     }
 

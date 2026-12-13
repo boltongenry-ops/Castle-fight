@@ -122,7 +122,15 @@ internal sealed class FieldHD {
     internal IEnumerator Prepare(NativeMapCamera camera,AmberPass activeAmber,string edition){
         Edition=edition;
         if(!camera||!camera.sceneryRoot||!camera.waterMaterial)throw new InvalidDataException("FieldHD: missing map");
-        var shader=Shader.Find("CastleFight/NativeMapProp");if(!shader)throw new InvalidDataException("FieldHD: shader");
+        var shader=Shader.Find("CastleFight/NativeMapProp");
+        // On mobile the original arena lives in an asset bundle. Reuse its
+        // exact supported prop shader if it isn't registered by name.
+        if(MobileContent.Active&&(!shader||!shader.isSupported)){
+            shader=camera.sceneryRoot.GetComponentsInChildren<MeshRenderer>(true)
+                .SelectMany(r=>r.sharedMaterials).Where(m=>m&&m.shader)
+                .Select(m=>m.shader).FirstOrDefault(s=>s.name=="CastleFight/NativeMapProp"&&s.isSupported);
+        }
+        if(!shader)throw new InvalidDataException("FieldHD: shader");
         using(var b=Open(edition)){
             int count=ReadInt(b,10,10);
             for(int i=0;i<count;i++){
@@ -132,6 +140,7 @@ internal sealed class FieldHD {
             }
             End(b);
         }
+        if(MobileContent.Active)MobileContent.Current.Stage("A3","Загружаем декорации карты…");
         using(var b=Open("objects")){
             var skins=new Material[ReadInt(b,0,32)];
             for(int i=0;i<skins.Length;i++){
@@ -181,6 +190,7 @@ internal sealed class FieldHD {
             }
             End(b);
         }
+        if(MobileContent.Active)MobileContent.Current.Stage("A4","Расставляем объекты карты…");
         root=new GameObject("Field HD · "+edition);root.SetActive(false);
         var scenery=camera.sceneryRoot;
         root.transform.SetParent(scenery.transform,false);
@@ -310,11 +320,15 @@ public sealed partial class PcGame {
     IEnumerator EnsureClassicField(){
         ClassicPreferences();
         while(!ClassicReady){
+            if(MobileContent.Active)MobileContent.Current.Stage("A2","Подготовка карты Classic HD…");
             yield return ApplyMapEdition();
             if(ClassicReady)break;
             ReleaseField();fieldFailure=true;fieldRetry=false;
             Debug.LogWarning("CF_FIELD_RETRY_REQUIRED");
-            while(!fieldRetry)yield return null;
+            var overlay=MobileContent.Current;
+            if(overlay)overlay.FieldPrompt=true;
+            try{while(!fieldRetry)yield return null;}
+            finally{if(overlay)overlay.FieldPrompt=false;}
             fieldFailure=false;
             if(!Application.isMobilePlatform){
                 yield return DesktopRefreshAssets.Open(value=>refreshArtProgress=value,true);
@@ -322,6 +336,7 @@ public sealed partial class PcGame {
             }
         }
         KeepClassicPreferences();enteringField=false;
+        if(MobileContent.Active)MobileContent.Current.Stage("A5","Готовим модели и меню…");
     }
     IEnumerator ApplyMapEdition(){
         if(ClassicReady||match!=null)yield break;

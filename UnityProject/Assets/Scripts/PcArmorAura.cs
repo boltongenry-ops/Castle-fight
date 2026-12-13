@@ -46,7 +46,7 @@ public sealed partial class PcGame {
                 OrcDecorModel(live,h,actor,"orc_rune",0,1.7f,180);
                 var origin=BuildingEffectAnchor(h,actor,0).position;DrawRefFx("orc_rune_1",origin,t,1.7f);DrawRefFx("orc_rune_2",origin,t,1.7f);
             }
-            if(raw=="h02N")OrcDecorModel(live,h,actor,"serpent_rock",0,scale/Mathf.Max(.001f,actor.transform.localScale.x));
+            if(raw=="h02N"&&!actor.GetComponentInChildren<TwinHallView>(true))OrcDecorModel(live,h,actor,"serpent_rock",0,scale/Mathf.Max(.001f,actor.transform.localScale.x));
         }}
         if(HdParticleAssets040)foreach(var h in match.Huts){
             if(h.hp<=0||!CanInspectHut(h)||!match.TeamNaga[h.team]||!huts.TryGetValue(h.id,out var actor))continue;

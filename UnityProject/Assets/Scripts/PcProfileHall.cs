@@ -102,6 +102,7 @@ public sealed partial class PcGame {
                 if(!hero&&!HdModels.Preferred)hero=MenuBuilder(hallHero);
                 if(!hero){hallSwitch=now+2;return;}
                 hallStage=new LegendStage(hallHero,hero,false,null,Application.isMobilePlatform?512:768,booth:3,portrait:true);
+                RepairHydraUv(hallStage.actor);
             }catch(Exception e){
                 hallSwitch=now+3;Debug.LogWarning("CF_PROFILE_HERO "+e.Message);return;
             }

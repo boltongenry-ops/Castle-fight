@@ -50,6 +50,7 @@ public sealed partial class PcGame {
                 var batch=HumanFxBatch();
                 var shader=batch?batch.GetComponent<MeshRenderer>().sharedMaterial.shader:null;
                 legendStage=new LegendStage(legendRace,prefab,building,shader,Application.isMobilePlatform?960:1440,pair);
+                RepairHydraUv(legendStage.actor);
                 if(options.musicVolume>0){
                     var notes=LegendScore.Compose(legendRace);
                     legendMusic=AudioClip.Create("Legend "+legendRace,notes.Length,1,LegendScore.Rate,false);

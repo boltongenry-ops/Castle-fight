@@ -86,6 +86,11 @@ internal static partial class MeridianHuman {
         var ids=surface.maps;
         m.name=(surface.dawn?"Dawnwatch/":surface.orc?"Cinnabar/":Title)+ids[0];m.mainTexture=Texture(ids[0],false,surface.dawn,surface.orc);
         m.SetColor("_TeamColor",team);
+        // Keep authored team dye and surface detail while limiting grey indirect highlights.
+        // ReforgedUnit blends toward the dyed albedo, after applying the team mask.
+        // Emissive surfaces retain most of their glow; spell materials are untouched.
+        if(!surface.native&&(surface.dawn||surface.orc)&&m.HasProperty("_Unlit"))
+            m.SetFloat("_Unlit",ids[3].Length==0?.48f:.20f);
         if(!surface.native){
             m.SetFloat("_Cutoff",.32f);m.SetFloat("_NativeAlpha",1);
             m.SetInt("_ZWrite",1);m.SetInt("_SrcBlend",(int)BlendMode.One);m.SetInt("_DstBlend",(int)BlendMode.Zero);

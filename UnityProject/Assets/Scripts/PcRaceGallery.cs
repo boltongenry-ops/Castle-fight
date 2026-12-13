@@ -121,7 +121,10 @@ public sealed partial class PcGame {
                 }
                 // Never flash a Classic worker while a Reforged hero is loading.
                 if(!prefab&&!HdModels.Preferred)prefab=MenuBuilder(race);
-                if(prefab)galleryStage=new LegendStage(race,prefab,false,GalleryShader(),Application.isMobilePlatform?800:1120);
+                if(prefab){
+                    galleryStage=new LegendStage(race,prefab,false,GalleryShader(),Application.isMobilePlatform?800:1120);
+                    RepairHydraUv(galleryStage.actor);
+                }
                 if(BattleLab.Arg("--pc-test")=="hero-preview"){
                     var shown=galleryStage?.actor;
                     Debug.Log("CF_GALLERY_PREVIEW race="+race+" actor="+(shown?shown.raw:"crest")+" hd="+(shown&&shown.reforged));

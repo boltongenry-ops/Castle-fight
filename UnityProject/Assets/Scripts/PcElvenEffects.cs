@@ -60,7 +60,11 @@ public sealed partial class PcGame {
             if(selectedUnit==u.id&&match.TeamElven[u.team]&&match.Aspects[u.team]>=0){var aspect=(JObject)elvenArtAspects[match.Aspects[u.team]];PlaceElven(wanted,"aspect-"+u.id,(string)aspect["visual"]?["buff"]?["key"],u.team,view.transform.position);}
         }
         foreach(var h in match.Huts)if(huts.TryGetValue(h.id,out var view)){
-            if(new[]{"h08X","h08Y"}.Contains(match.Lines[h.kind].building))foreach(var renderer in view.GetComponentsInChildren<SkinnedMeshRenderer>())renderer.enabled=false;
+            // Composite ranges used to render separate houses outside their hidden controller.
+            // A loaded V2 hall already includes the full range. Retain the old path if loading failed.
+            if(match.Lines[h.kind].building is not ("h08X" or "h08Y"))continue;
+            if(view.GetComponentInChildren<TwinHallView>(true))continue;
+            foreach(var renderer in view.GetComponentsInChildren<SkinnedMeshRenderer>())renderer.enabled=false;
 
             int i=0;foreach(var row in elvenFxIndex["decorations"]?[match.Lines[h.kind].building] as JArray??new JArray()){string raw=(string)row[0];foreach(var art in elvenFxIndex["visuals"]?[raw]?["effect"] as JArray??new JArray()){var point=view.transform.TransformPoint(new Vector3((float)row[2]/30,0,-(float)row[3]/30));string id="decor-"+h.id+"-"+i++;PlaceElven(wanted,id,(string)art["key"],h.team,point);if(elvenAttachments.TryGetValue(id,out var effect)){effect.transform.rotation=view.transform.rotation*Quaternion.Euler(0,90-(float)row[1],0);var profile=elvenFxIndex["decorProfiles"]?[raw];effect.transform.localScale=Vector3.one*(row.Count()>4?(float)row[4]:HumanMatch.F(profile,"scale",1));var tint=(JArray)profile?["tint"];if(tint!=null)foreach(var renderer in effect.GetComponentsInChildren<SkinnedMeshRenderer>())for(int m=0;m<renderer.sharedMaterials.Length;m++){var block=new MaterialPropertyBlock();renderer.GetPropertyBlock(block,m);block.SetColor("_Tint",new Color((float)tint[0],(float)tint[1],(float)tint[2],(float)tint[3]));renderer.SetPropertyBlock(block,m);}}}}
         }

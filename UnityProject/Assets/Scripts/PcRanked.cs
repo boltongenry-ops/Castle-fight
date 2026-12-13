@@ -211,6 +211,7 @@ public sealed partial class PcGame {
                     if(!hero)hero=MenuBuilder(race);
                     if(hero){
                         podiums[i]=new LegendStage(race,hero,false,GalleryShader(),Application.isMobilePlatform?624:896,booth:i+1);
+                        RepairHydraUv(podiums[i].actor);
                         podiums[i].camera.enabled=false;
                     }
                 }catch(Exception e){Debug.LogWarning("CF_ARENA_MODEL "+e.Message);}
