@@ -39,7 +39,7 @@ public sealed partial class PcGame {
         ExpertDefinition(HordeDefinition(),"После гибели цитадели Каржар штурмует ваш замок.",$"Уничтожьте цитадель Кряжа. Багровый Каржар с 5000 HP появится у вашего замка. У него божественная броня и {HumanMatch.YurneroDamage} урона Хаоса за удар. Он призывает два зеркальных образа, а его вихрь наносит урон и вызывает кровотечение. Для победы нужно одолеть самого Каржара."),
         ExpertDefinition(ProtocolDefinition(),"Постройки защищены от осады и отражают урон.","Замок и постройки босса получают на 60% меньше осадного урона и отражают 40% полученного урона. Две электростанции дают замку по 35% защиты. После залпа ворота открываются на 12 с. На 7:00 Терминатор идёт к вашему замку."),
         ExpertDefinition(AbyssDefinition(),"Гидра Бездны охраняет руины трона.",$"Выдержите приливы и натиск наг. Когда трон падёт, его место займёт Гидра Бездны с 4000 HP и божественной бронёй. За атаку она выпускает до {HumanMatch.HydraTargets} ядовитых снарядов по разным целям. Каждый наносит {HumanMatch.HydraDamage} урона Хаоса и замедляет цель. Победите гидру, чтобы завершить бой."),
-        ExpertDefinition(QuackDefinition()),ChaosSealExpertDefinition(),EluneExpertDefinition(),AshenExpertDefinition());
+        ExpertDefinition(QuackDefinition(),description:"В половине случаев вместо вашего бойца выходит противник. После первого падения замок врага оживает, ваша армия исчезает и начинается ливень. На поле могут оставаться до 30 Великих Кваков. Спасительный взрыв теперь бьёт по своим. Снова разрушьте замок."),ChaosSealExpertDefinition(),EluneExpertDefinition(),AshenExpertDefinition());
 
     void LoadProgression(){
         var asset=ContentResources.Load<TextAsset>("PcProgression");
@@ -59,6 +59,7 @@ public sealed partial class PcGame {
         progressShop=shop;progressionScroll=Vector2.zero;purchaseConfirm=null;page=Page.Progression;
         mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;
         Workshop.dragFinger=-1;Workshop.dragged=false;
+        if(!shop)ResetGallery();
         if(shop)OpenWorkshop();
     }
     void BeginChallenge(JObject row,int chosenRace=-1){
@@ -106,135 +107,6 @@ public sealed partial class PcGame {
         else DrawAtlasIcon(3,inner);
         Border(rect,frame,3);
     }
-    void DrawProgression(){
-        EnsureRaceStyles();if(progressShop){DrawWorkshop();return;}
-        var all=(JArray)progression.Catalog["challenges"];
-        var state=Workshop;
-        AtlasSurface(new Rect(20,18,1240,684));
-        DrawProfileBadge(new Rect(42,34,64,64));Text(126,30,740,49,"Испытания и награды",atlasTitle);
-        int experience=all.OfType<JObject>().Where(row=>AccountCompleted((string)row["id"])).Sum(ChallengeCatalog034.Experience);
-        int level=ChallengeCatalog034.Level(experience);
-        Text(128,77,895,27,"Ур. "+level+" · "+ChallengeCatalog034.Title(level)+"  |  "+experience+" / "+ChallengeCatalog034.Threshold(level+1)+" опыта  |  "+all.Count(row=>AccountCompleted((string)row["id"]))+" / "+all.Count+" пройдено  |  "+AccountCoins+" жетонов",small);
-        if(Button("progress.back",new Rect(1074,38,164,42),ExpertDuoLobby?"Покинуть":MythicRacePicker?"← Назад":"← В меню")){
-            if(ExpertDuoLobby){SendNetwork(new JObject{["type"]="leave"});networkRoom=null;networkSlot=-1;ResetRecovery();}
-            else if(MythicRacePicker)mythicSelection=null;else MainMenu();
-        }
-        if(HasNetworkProfile)DrawFriendsShortcut(new Rect(1011,38,49,42));
-        bool menuEnabled=GUI.enabled;
-        GUI.enabled=menuEnabled&&!ExpertDuoLobby;
-        if(Button("progress.challenges",new Rect(42,116,208,42),"Все испытания",!state.siegeOnly&&!mythicTab&&!expertDuoTab)){
-            state.siegeOnly=mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
-        }
-        if(Button("progress.siege",new Rect(260,116,180,42),"Осадные",state.siegeOnly&&!mythicTab&&!expertDuoTab)){
-            state.siegeOnly=true;mythicTab=expertTab=expertDuoTab=false;mythicSelection=null;progressionScroll=Vector2.zero;
-        }
-        if(Button("progress.mythic",new Rect(450,116,205,42),"Эпохальные",mythicTab&&!expertTab)){expertDuoTab=false;OpenMythicTab(false);}
-        if(Button("progress.expert",new Rect(665,116,160,42),"Эксперт",mythicTab&&expertTab)){expertDuoTab=false;OpenMythicTab(true);}
-        GUI.enabled=menuEnabled;
-        if(Button("progress.expert-duo",new Rect(835,116,194,42),ExpertPartyTitle,expertDuoTab)&&!ExpertDuoLobby){
-            mythicTab=expertTab=false;mythicSelection=null;expertDuoTab=true;
-            if(!directoryReady&&!directoryLoading)BeginDirectory();
-        }
-        GUI.enabled=menuEnabled&&!ExpertDuoLobby;
-        // The set store and arsenal have their own entry points in the main menu.
-        GUI.enabled=menuEnabled;
-        if(expertDuoTab){DrawExpertDuo();return;}
-        if(MythicRacePicker){DrawMythicRacePicker();return;}
-        if(mythicTab){DrawMythicChallenges();return;}
-        var rows=all.OfType<JObject>().Where(row=>!state.siegeOnly||ChallengeCampaign038.IsSiege(row)).ToArray();
-        const int cardHeight=174;
-        state.maxChallengeScroll=Mathf.Max(0,rows.Length*(cardHeight+10)-502);
-        bool enabled=GUI.enabled;GUI.enabled=enabled&&!state.dragged;
-        progressionScroll=GUI.BeginScrollView(new Rect(40,176,1200,502),progressionScroll,new Rect(0,0,1174,rows.Length*(cardHeight+10)));
-        for(int i=0;i<rows.Length;i++){
-            var row=rows[i];string id=(string)row["id"];float y=i*(cardHeight+10);
-            AtlasTile(new Rect(0,y,1170,cardHeight),false,false);
-            AtlasScene(3,new Rect(12,y+13,102,146));
-            Fill(new Rect(12,y+13,102,146),new Color(.033f,.042f,.023f,.5f));
-            int a=Array.IndexOf(ProgressRaces,(string)row["race"]),b=Array.IndexOf(ProgressRaces,(string)row["opponent"]);var first=RaceEmblem(a);var second=RaceEmblem(b);
-            if(first)GUI.DrawTexture(new Rect(18,y+30,52,52),first,ScaleMode.ScaleToFit);
-            if(second)GUI.DrawTexture(new Rect(58,y+87,52,52),second,ScaleMode.ScaleToFit);
-            Text(128,y+12,790,34,(string)row["title"],raceTitleStyle);Text(128,y+50,816,76,(string)row["description"],new GUIStyle(label){fontSize=18,wordWrap=true});
-            bool done=AccountCompleted(id);
-            float best=AccountBest(id);
-            string summary=done?"Пройдено"+(best>0?" · лучший результат "+TimeSpan.FromSeconds(best).ToString(@"mm\:ss"):""):
-                "Награда: "+row["reward"]+" жетонов · "+ChallengeCatalog034.Experience(row)+" опыта · "+((int?)row["difficulty"]==2?"сложный":"обычный")+" бот";
-            Text(128,y+139,800,25,summary,small);
-            if(Button("challenge."+id,new Rect(978,y+48,172,48),done?"Повторить":"Начать",!done)){
-                BeginChallenge(row);
-                break;
-            }
-        }
-        GUI.EndScrollView();
-        GUI.enabled=enabled;
-    }
-
-    void DrawExpertDuo(){
-        if(showNetworkProfile){DrawNetworkProfile();return;}
-        AtlasSurface(new Rect(42,177,514,492));
-        AtlasSurface(new Rect(569,177,669,492));
-        Text(66,195,464,45,"Испытание",heading);
-        Text(593,195,618,45,"Команда",heading);
-        bool joined=ExpertDuoLobby;
-        string trial=joined?((string)networkRoom?["challenge"]??expertDuoTrial):expertDuoTrial;
-        var trials=((JArray)progression.Catalog["expert"]).OfType<JObject>().ToArray();
-        var selected=trials.FirstOrDefault(row=>(string)row["id"]==trial);
-        int target=joined?(int?)networkRoom["party_size"]??2:expertDuoSeats;
-        bool enabled=GUI.enabled;
-        GUI.enabled=enabled&&(!joined||networkSlot==0);
-        for(int i=0;i<trials.Length;i++){
-            var row=trials[i];
-            string id=(string)row["id"];
-            if(!Button("duo.trial."+id,new Rect(65,252+i*39,468,35),(string)row["title"],trial==id))continue;
-            if(joined)ConfigureExpertDuo(id,target);else expertDuoTrial=id;
-        }
-        if(Button("duo.size.2",new Rect(65,578,228,45),"2 игрока · ×2,5",target==2)){
-            if(joined)ConfigureExpertDuo(trial,2);else expertDuoSeats=2;
-        }
-        if(Button("duo.size.3",new Rect(305,578,228,45),"3 игрока · ×4",target==3)){
-            if(joined)ConfigureExpertDuo(trial,3);else expertDuoSeats=3;
-        }
-        GUI.enabled=enabled;
-        string selectedName=selected==null?"Выберите испытание":"Выбрано: "+(string)selected["title"];
-        Text(68,632,460,26,FitAtlasLabel(selectedName,460,label),label);
-        Text(593,238,618,28,"У каждого своя раса и казна. Замок общий.",small);
-        var roster=joined?networkRoom["players"] as JArray:null;
-        for(int slot=0;slot<3;slot++){
-            float y=278+slot*75;
-            AtlasTile(new Rect(593,y,621,66),joined&&slot==networkSlot,false);
-            var member=roster!=null&&slot<roster.Count?roster[slot] as JObject:null;
-            bool occupied=member?.HasValues==true;
-            int race=occupied?Array.IndexOf(networkRaceNames,(string)member["race"]):-1;
-            var emblem=race>=0?RaceEmblem(race):null;
-            if(emblem)GUI.DrawTexture(new Rect(607,y+8,48,48),emblem,ScaleMode.ScaleToFit);
-            Text(670,y+6,346,27,FitAtlasLabel(occupied?(string)member["name"]??"Игрок":slot>=target?"Резервное место":"Свободное место",346,label),label);
-            if(occupied)Text(670,y+34,346,23,race<0?"":networkRaceLabels[race],small);
-            if(occupied)Text(1032,y+15,158,30,(bool?)member["ready"]==true?"Готов":"Не готов",small);
-        }
-        Text(593,512,622,33,FitAtlasLabel(directoryStatus,622,small),small);
-        if(joined){
-            bool ready=(bool?)roster?[networkSlot]?["ready"]==true;
-            if(LobbyButton("duo.race",new Rect(593,558,197,47),"Выбрать расу"))ChangeRace();
-            GUI.enabled=enabled&&networkSlot==0&&(roster?.Count(p=>p is JObject member&&member.HasValues)??0)<target;
-            if(LobbyButton("duo.invite",new Rect(802,558,197,47),"Пригласить друга"))OpenFriendsOverlay();
-            GUI.enabled=enabled;
-            if(LobbyButton("duo.ready",new Rect(1010,558,204,47),ready?"Снять готовность":"Я готов",!ready))SetNetworkReady(!ready);
-            if(showNetworkRacePicker)DrawNetworkRacePicker();
-        }else{
-            GUI.enabled=enabled&&!ArenaBusy&&directoryReady&&directoryCanCreate&&HasNetworkProfile&&selected!=null&&expertDuoSupported.Contains(trial);
-            if(LobbyButton("duo.create",new Rect(593,558,342,47),"Создать комнату",true)){
-                var request=PcNetworkClient.Handshake("create","",networkName,networkRaceNames[networkRace]);
-                request["challenge"]=trial;request["party_size"]=target;
-                SendNetwork(request);
-            }
-            GUI.enabled=enabled;
-            if(!HasNetworkProfile&&LobbyButton("duo.sign-in",new Rect(949,558,265,47),"Войти в профиль")){
-                showNetworkProfile=true;profileName=networkName;if(!directoryReady)BeginDirectory();
-            }
-            if(directoryReady&&expertDuoSupported.Length==0)Text(593,617,621,29,"Сервер пока не поддерживает совместные испытания.",small);
-        }
-    }
-
     void ConfigureExpertDuo(string challenge,int seats)=>SendNetwork(new JObject{
         ["type"]="coop_config",["challenge"]=challenge,["party_size"]=seats
     });

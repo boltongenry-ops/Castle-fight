@@ -676,6 +676,7 @@ public sealed partial class PcGame {
         Directory.CreateDirectory(folder);
         OpenProgression(false);
         yield return Action("progress.mythic");
+        yield return Action("challenge."+HumanMatch.HordeTrial);
         yield return Action("mythic.play."+HumanMatch.HordeTrial);
         yield return Action("mythic.race.0");
         yield return Action("mythic.begin");
@@ -810,6 +811,7 @@ public sealed partial class PcGame {
             "Leaving restores the base map and frees the Horde textures");
         OpenProgression(false);
         yield return Action("progress.mythic");
+        yield return Action("challenge."+HumanMatch.HordeTrial);
         yield return Action("mythic.play."+HumanMatch.HordeTrial);
         yield return Action("mythic.race.0");
         yield return Action("mythic.begin");

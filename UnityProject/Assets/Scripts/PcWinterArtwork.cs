@@ -68,8 +68,7 @@ public sealed partial class PcGame {
         return shade;
     }
 
-    void DrawMythicTrialRow(JObject row,Rect tile){
-        string id=(string)row["id"];
+    void DrawGalleryBoss(string id,Rect tile){
         string family=HumanMatch.EpochalFamily(id);
         if(family==HumanMatch.WinterTrial)DrawWinterPainting(tile,true);
         else if(family==HumanMatch.ChoirTrial)DrawChoirPainting(tile);
@@ -81,19 +80,6 @@ public sealed partial class PcGame {
         else if(family==HumanMatch.ChaosSealTrial)DrawChaosSealPainting(tile);
         else if(family==HumanMatch.QuackTrial)DrawQuackPainting(tile);
         else Fill(tile,WinterInk);
-        WinterGradient(tile,true,new Color(.01f,.02f,.03f,.99f));
-        Border(tile,id==selectedMythicId?WinterBlue:WinterLine,id==selectedMythicId?2:1);
-        var titleStyle=new GUIStyle(raceTitleStyle){padding=new RectOffset(),alignment=TextAnchor.MiddleLeft};
-        var summaryStyle=new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleLeft};
-        Text(tile.x+14,tile.y+1,tile.width-128,35,(string)row["title"],titleStyle);
-        FitBossText(new Rect(tile.x+15,tile.y+34,tile.width-128,30),(string)(row["summary"]??row["description"]),summaryStyle,16);
-        var play=new Rect(tile.xMax-103,tile.y+12,92,tile.height-24);
-        if(Button("challenge."+id,new Rect(tile.x,tile.y,play.x-tile.x,tile.height),"",false,GUIStyle.none))
-            SelectMythicTrial(id);
-        if(LobbyButton("mythic.play."+id,play,"Играть")){
-            SelectMythicTrial(id);
-            ChooseMythicRace(row);
-        }
     }
 
     void DrawWinterVersus(){

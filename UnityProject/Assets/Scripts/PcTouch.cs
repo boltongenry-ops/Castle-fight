@@ -94,32 +94,13 @@ public sealed partial class PcGame {
             }
             return;
         }
-        if(AccountOverlayOpen){
-            for(int i=0;i<Input.touchCount;i++){
-                var touch=Input.GetTouch(i);
-                if(touch.phase==TouchPhase.Began){
-                    socialTouchMoved=false;
-                    if(scrollFinger<0&&AccountHub.selected==null&&AccountOverlayScroll.Contains(GuiPoint(touch.position))){
-                        scrollFinger=touch.fingerId;socialTouchOrigin=touch.position;
-                    }
-                }
-                if(touch.fingerId!=scrollFinger)continue;
-                if(touch.phase==TouchPhase.Moved&&Vector2.Distance(touch.position,socialTouchOrigin)>14){
-                    socialTouchMoved=true;
-                    float delta=touch.deltaPosition.y/guiScale;
-                    if(AccountHub.overlay==AccountOverlay.Messages)messageScroll.y=Mathf.Max(0,messageScroll.y+delta);
-                    else AccountHub.listScroll.y=Mathf.Max(0,AccountHub.listScroll.y+delta);
-                }
-                if(touch.phase==TouchPhase.Ended||touch.phase==TouchPhase.Canceled)scrollFinger=-1;
-            }
-            return;
-        }
+        if(AccountOverlayOpen){FhTouch();return;}
         UpdateNotesTouch();
         UpdateProgressionTouch();
         UpdatePassiveAspectTouch();UpdateSpellScroll();
         if(page!=Page.Network||showNetworkProfile||showStickerPicker||showVoicePanel){scrollFinger=-1;return;}
         for(int i=0;i<Input.touchCount;i++){var t=Input.GetTouch(i);var p=GuiPoint(t.position);
-            if(t.phase==TouchPhase.Began&&scrollFinger<0&&p.y>=150&&p.y<=675&&(socialTab!=0||(networkSlot<0?new Rect(62,249,775,384):new Rect(648,183,572,278)).Contains(p))){scrollFinger=t.fingerId;socialTouchOrigin=t.position;socialTouchMoved=false;scrollTarget=socialTab==0?0:!string.IsNullOrEmpty(socialViewed)||socialTab==3?5:socialTab==2&&!string.IsNullOrEmpty(socialPeer)?4:3;}
+            if(t.phase==TouchPhase.Began&&scrollFinger<0&&(socialTab!=0?p.y>=150&&p.y<=675:RoomDragArea(p))){scrollFinger=t.fingerId;socialTouchOrigin=t.position;socialTouchMoved=false;scrollTarget=socialTab==0?0:!string.IsNullOrEmpty(socialViewed)||socialTab==3?5:socialTab==2&&!string.IsNullOrEmpty(socialPeer)?4:3;}
             if(t.fingerId!=scrollFinger)continue;
             if(t.phase==TouchPhase.Moved){if(Vector2.Distance(t.position,socialTouchOrigin)>14)socialTouchMoved=true;float d=t.deltaPosition.y/guiScale;if(scrollTarget==0){if(networkSlot<0)directoryScroll.y=Mathf.Max(0,directoryScroll.y+d);else chatScroll.y=Mathf.Max(0,chatScroll.y+d);}else if(scrollTarget==3)socialScroll.y=Mathf.Max(0,socialScroll.y+d);else if(scrollTarget==4)messageScroll.y=Mathf.Max(0,messageScroll.y+d);else matchScroll.y=Mathf.Max(0,matchScroll.y+d);}
             if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)scrollFinger=-1;

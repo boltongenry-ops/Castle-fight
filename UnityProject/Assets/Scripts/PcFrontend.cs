@@ -17,7 +17,7 @@ public sealed partial class PcGame {
         if(!testing&&BattleLab.Arg("--pc-test")=="")RestoreAccountMode(NetworkAccountStore.GuestMode);
     }
     void UpdateFrontend() {
-        landscapeMotion=Mathf.MoveTowards(landscapeMotion,page==Page.Main||RankedHallVisible||ArenaModal?1f:0f,Time.unscaledDeltaTime*1.8f);
+        landscapeMotion=Mathf.MoveTowards(landscapeMotion,page==Page.Main||RankedHallVisible||RoomBannersActive||ArenaModal?1f:0f,Time.unscaledDeltaTime*1.8f);
         PollLobby();
         UpdateAccountHub();
         UpdateSetPurchase();
@@ -74,7 +74,7 @@ public sealed partial class PcGame {
     void DrawMenuBackground() {
         Fill(new Rect(0,0,1280,720),new Color(0,0,0,.18f));
     }
-    void DisposeFrontend(){ReleaseStartCameraPreview();StopDirectory();DisposeAccountAvatars();DisposeStickers();DisposeCampaignArtwork();DisposeAuthoredBuildingIcons();ReleaseRaceArtwork();DisposeLoadingArt();if(menuMist)Destroy(menuMist);for(int i=0;i<socialChimes.Length;i++)if(socialChimes[i]){Destroy(socialChimes[i]);socialChimes[i]=null;}notificationChime=null;DisposeWinterArtwork();DisposeHordeArtwork();}
+    void DisposeFrontend(){DisposeRoomBanners();ReleaseStartCameraPreview();StopDirectory();DisposeAccountAvatars();DisposeStickers();DisposeCampaignArtwork();DisposeAuthoredBuildingIcons();ReleaseRaceArtwork();DisposeLoadingArt();if(menuMist)Destroy(menuMist);for(int i=0;i<socialChimes.Length;i++)if(socialChimes[i]){Destroy(socialChimes[i]);socialChimes[i]=null;}notificationChime=null;DisposeWinterArtwork();DisposeHordeArtwork();}
     // Only the current pair is decoded; fifteen source paintings stay on disk.
     static readonly string[] VersusKeys={"human","orc","naga","nature","chaos","northern","mech","undead","corrupted","elemental","night","elven","ultimate","nerubian","pandaren","centaur","pepe","blackhand"};
     static readonly string[] VersusNames=FactionDisplay.Races;

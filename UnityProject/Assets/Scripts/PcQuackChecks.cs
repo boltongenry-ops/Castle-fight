@@ -18,6 +18,8 @@ public sealed partial class PcGame {
             "The main screen starts without a background track");
         yield return Action("main.challenges");
         yield return Action("progress.mythic");
+        yield return Action("gallery.next");
+        yield return Action("challenge."+HumanMatch.QuackTrial);
         yield return Action("mythic.play."+HumanMatch.QuackTrial);
         Check(MythicRacePicker&&selectedMythicId==HumanMatch.QuackTrial,"Sixth mythic challenge has a separate menu entry");
         mythicRace=0;

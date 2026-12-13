@@ -13,7 +13,7 @@ public sealed partial class PcGame {
         public readonly Dictionary<string,Texture2D> glyphs=new Dictionary<string,Texture2D>();
         public readonly WorkshopDye038 fittingDye=new WorkshopDye038(),battleDye=new WorkshopDye038();
         public int category,previewRace,wardrobeFilter,dragFinger=-1;
-        public float scrollY,maxScroll,maxChallengeScroll;
+        public float scrollY,maxScroll;
         public Vector2 dragStart;
         public bool collection,dragged,loading,siegeOnly;
         public string item,status;
@@ -319,7 +319,8 @@ public sealed partial class PcGame {
 
     void UpdateProgressionTouch(){
         if(page!=Page.Progression||showStickerPicker||!workshops038.TryGetValue(this,out var state))return;
-        var viewport=progressShop?SetStoreShelf:new Rect(40,176,1200,502);
+        if(!progressShop){UpdateGalleryTouch();return;}
+        var viewport=SetStoreShelf;
         for(int i=0;i<Input.touchCount;i++){
             var touch=Input.GetTouch(i);
             if(touch.phase==TouchPhase.Began&&state.dragFinger<0){
@@ -330,8 +331,7 @@ public sealed partial class PcGame {
             if(touch.phase==TouchPhase.Moved&&(touch.position-state.dragStart).sqrMagnitude>144){
                 state.dragged=true;
                 float distance=touch.deltaPosition.y/guiScale;
-                if(progressShop)state.scrollY=Mathf.Clamp(state.scrollY+distance,0,state.maxScroll);
-                else progressionScroll.y=Mathf.Clamp(progressionScroll.y+distance,0,state.maxChallengeScroll);
+                state.scrollY=Mathf.Clamp(state.scrollY+distance,0,state.maxScroll);
             }
             if(touch.phase==TouchPhase.Ended||touch.phase==TouchPhase.Canceled)state.dragFinger=-1;
         }

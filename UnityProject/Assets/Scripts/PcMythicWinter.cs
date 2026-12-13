@@ -56,7 +56,7 @@ public sealed partial class PcGame {
     static Rect MythicRaceCell(int index){
         float width=(MythicRacePanel.width-2*MythicRaceInset-2*MythicRaceGap)/3;
         return new Rect(MythicRacePanel.x+MythicRaceInset+index%3*(width+MythicRaceGap),
-            293+index/3*56,width,49);
+            286+index/3*63,width,60);
     }
 
     static Rect MythicRaceNameRect(Rect cell)=>new Rect(cell.x+48,cell.y+4,cell.width-63,cell.height-8);
@@ -77,7 +77,6 @@ public sealed partial class PcGame {
     Vector2 mythicRulesScroll;
     string mythicRulesId="";
     void DrawMythicRacePicker(){
-        var card=new Rect(42,176,1196,500);
         string family=HumanMatch.EpochalFamily((string)mythicSelection["id"]);
         bool choir=family==HumanMatch.ChoirTrial;
         bool horde=family==HumanMatch.HordeTrial;
@@ -85,23 +84,24 @@ public sealed partial class PcGame {
         bool abyssTrial=family==HumanMatch.AbyssTrial;
         bool quackTrial=family==HumanMatch.QuackTrial;
         bool sealTrial=family==HumanMatch.ChaosSealTrial;
-        if(family==HumanMatch.AshenTrial)DrawAshenPainting(card);else if(family==HumanMatch.EluneTrial)DrawElunePainting(card);else if(sealTrial)DrawChaosSealPainting(card);else if(quackTrial)DrawQuackPainting(card);else if(abyssTrial)DrawAbyssPainting(card);else if(protocol)DrawProtocolPainting(card);else if(horde)DrawHordePainting(card);else if(choir)DrawChoirPainting(card);else DrawWinterPainting(card,true);
-        AtlasSurface(MythicRacePanel);
-        WinterGradient(new Rect(683,176,282,500),true,new Color(.070f,.104f,.076f,.98f));
-        WinterGradient(new Rect(682,337,556,339),false,new Color(.019f,.035f,.052f,.99f));
-        Border(card,WinterLine,1);
-        Text(66,194,700,49,(string)mythicSelection["title"],raceTitleStyle);
-        Text(69,249,705,31,"Выберите свою обычную расу",label);
+        // The gallery already paints the selected illustration edge to edge.
+        // Leave the entire right silhouette visible above the rules.
+        CitadelWash(new Rect(CouncilFull.x,113,760-CouncilFull.x,574),GalleryDark(.91f));
+        GalleryLabel(new Rect(69,143,653,70),(string)mythicSelection["title"],43,GalleryPaper,true);
+        GalleryLabel(new Rect(70,222,609,45),"Выберите свою расу",25,CouncilGold,true);
+        CouncilThread(358,272,596,CitadelRule);
         var nameStyle=MythicRaceNameStyle();
         var nameContent=new GUIContent();
         for(int i=0;i<AllRaceUnity.Length;i++){
             int race=AllRaceUnity[i];
             var cell=MythicRaceCell(i);
             bool enabled=GUI.enabled;GUI.enabled=enabled&&RaceStaged(race);
-            if(LobbyButton("mythic.race."+race,cell,"",race==mythicRace)&&mythicRace!=race){mythicRace=race;protocolAspect=-1;}
-            var emblem=RaceEmblem(race);
-            if(emblem)GUI.DrawTexture(new Rect(cell.x+10,cell.center.y-17,34,34),emblem,ScaleMode.ScaleToFit);
-            nameStyle.normal.textColor=race==mythicRace?AtlasInk:GUI.enabled?AtlasIvory:AtlasMuted;
+            bool chosen=race==mythicRace,hot=CouncilHot(cell);
+            Fill(cell,chosen?new Color(.44f,.27f,.10f,.88f):hot?new Color(.12f,.25f,.31f,.90f):GalleryDark(.77f));
+            Border(cell,chosen?GalleryAmber:hot?CouncilGold:new Color(.37f,.55f,.65f,.4f),chosen?2:1);
+            if(CouncilTap("mythic.race."+race,cell)&&!chosen){mythicRace=race;protocolAspect=-1;}
+            GalleryCrest(race,new Rect(cell.x+3,cell.center.y-21,42,42));
+            nameStyle.normal.textColor=chosen?GalleryPaper:GUI.enabled?CitadelIvory:AtlasMuted;
             var nameRect=MythicRaceNameRect(cell);
             nameContent.text=AllRaceNames[i];
             FitMythicRaceName(nameStyle,nameContent,nameRect);
@@ -117,7 +117,7 @@ public sealed partial class PcGame {
             DrawRaceDescription(new Rect(x,434,width,109),(string)mythicSelection["description"],label,ref mythicRulesScroll);
             if(AspectCount(mythicRace)==2){
                 string selected=protocolAspect<0?"Без аспекта":AspectField(mythicRace,protocolAspect,"title");
-                if(LobbyButton("protocol.aspect",new Rect(x,553,width,38),selected+"  ›"))protocolAspect=protocolAspect==1?-1:protocolAspect+1;
+                if(CouncilLink("protocol.aspect",new Rect(x,548,width,51),selected+"  ›",true))protocolAspect=protocolAspect==1?-1:protocolAspect+1;
             }
         }else if(family==HumanMatch.AshenTrial){
             Text(x,389,width,41,"Повелитель Пепла",heading);
@@ -146,7 +146,7 @@ public sealed partial class PcGame {
         Text(x,468,width,28,"Оковы одного бойца каждые 10 с",label);
         DrawRaceDescription(new Rect(x,500,width,94),(string)mythicSelection["description"],small,ref mythicRulesScroll);
         }
-        if(LobbyButton("mythic.begin",new Rect(x,609,285,49),"Начать испытание",true)){
+        if(CouncilPrimary("mythic.begin",new Rect(x-7,605,332,78),"Начать испытание")){
             var trial=(JObject)mythicSelection.DeepClone();
             if(protocol)trial["player_aspect"]=protocolAspect;
             mythicSelection=null;

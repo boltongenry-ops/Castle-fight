@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.16";
+    string Version=>MobileContent.Active?Application.version:"0.53.17";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -436,7 +436,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(Input.GetKeyDown(KeyCode.Escape)&&!NetworkBlocked) {
             if(RankedHallVisible&&!AccountOverlayOpen&&!Avatars.open){BackFromRankedHall();return;}
             if(Avatars.open)Avatars.open=false;
-            else if(AccountOverlayOpen)CloseAccountOverlay();
+            else if(AccountOverlayOpen)FhBack();
             else if(mythicGuestPrompt&&!mythicScoreSending){mythicGuestPrompt=false;CloseAccountKeyboard();}
             else if(HelpOpen)CloseBattleHelp();
             else if(aspectWaiting&&page==Page.Leave)page=Page.Match;
@@ -458,6 +458,7 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(page==Page.Settings&&HdModels.Panel){if(HdModels.Busy)HdModels.Cancel();else HdModels.Panel=false;}
             else if(page==Page.Settings){page=settingsReturn;}
             else if(page==Page.Network&&showStickerPicker)showStickerPicker=false;
+            else if(RoomBannersActive&&CloseRoomSheet())return;
             else if((page==Page.Network||page==Page.Profile||page==Page.Progression&&expertDuoTab)&&showNetworkProfile)CloseNetworkAccount();
             else if((page==Page.Network||page==Page.Profile)&&!string.IsNullOrEmpty(socialViewed))socialViewed="";
             else if(page==Page.Network&&socialTab==2&&!string.IsNullOrEmpty(socialPeer))socialPeer="";
@@ -467,6 +468,7 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(page==Page.Profile)BackFromHall();
             else if(page==Page.Viewer&&sandboxOpen)SandboxBack();
             else if(page==Page.Guide)GuideBack();
+            else if(page==Page.Progression&&CloseChallengeOverlay()){}
             else if(page==Page.Progression&&MythicRacePicker)mythicSelection=null;
             else if(page==Page.Setup&&councilRules)councilRules=false;
             else if(page==Page.Setup||page==Page.Viewer||page==Page.Progression||page==Page.Profile)MainMenu();
@@ -868,6 +870,7 @@ public sealed partial class PcGame : MonoBehaviour {
         else if(page==Page.Main||page==Page.Setup||page==Page.Progression||page==Page.Profile||page==Page.Network||page==Page.Guide||(page==Page.Settings&&settingsReturn==Page.Main))DrawFrontendBleed();
         if(!versusActive&&match!=null&&page!=Page.Viewer&&quackScene==QuackScene.None)DrawWorldFog();
         Matrix4x4 previous=GUI.matrix;GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
+        if(fqQuick)FqGuard();
         // An authoritative match offer owns input even over a popup, profile,
         // cutscene or another front-end page. Never draw the old screen on top.
         if(ArenaModal||ArenaDraft){
@@ -879,6 +882,7 @@ public sealed partial class PcGame : MonoBehaviour {
         if(versusActive){DrawVersus();DrawNetworkRecovery();GUI.matrix=previous;return;}
         if(match!=null&&match.LegendActive){DrawLegend();GUI.matrix=previous;return;}
         if(page==Page.Spectator){
+            if(AccountOverlayOpen){DrawAccountOverlay();GUI.matrix=previous;return;}
             var kind=Event.current.type;
             bool hideSpectatorInput=(AccountOverlayOpen||Event.current.isMouse&&SocialNotificationAt(Event.current.mousePosition))&&
                 kind!=EventType.Layout&&kind!=EventType.Repaint;
@@ -905,6 +909,8 @@ public sealed partial class PcGame : MonoBehaviour {
         if(winterFinale){DrawWinterFinale();GUI.matrix=previous;return;}
         bool showArenaDock=ShowRankedDock;
         try{
+            // The private banner owns its pointer, not a scroll view below.
+            if(FqTakePointer())return;
             // Handle the ribbon before the page for a stable control ID and
             // an unmodified GUI transform on both MouseDown and MouseUp.
             if(showArenaDock&&CouncilTap("arena.resume",ArenaDock)){OpenRankedHall();return;}
@@ -914,6 +920,9 @@ public sealed partial class PcGame : MonoBehaviour {
         if(storeReveal!=null){DrawAcquiredSet();GUI.matrix=previous;return;}
         if(showUpdatePanel){DrawGameUpdates();GUI.matrix=previous;return;}
         if(showVoicePanel){DrawVoicePanel();DrawNetworkRecovery();GUI.matrix=previous;return;}
+        // The friends screen is opaque. Never run text fields or scrolling
+        // controls from a second page behind this modal (in particular the lobby).
+        if(AccountOverlayOpen&&!Avatars.open){if(fqQuick)FqBackdrop();DrawAccountOverlay();return;}
         if(showStickerPicker&&(page==Page.Network||page==Page.Progression)){DrawStickerPicker();DrawNetworkRecovery();GUI.matrix=previous;return;}
         bool hubModal=AccountOverlayOpen||Avatars.open;
         var inputEvent=Event.current.type;
@@ -933,7 +942,7 @@ public sealed partial class PcGame : MonoBehaviour {
         else if(page==Page.Pause||page==Page.Leave||page==Page.Result)DrawOverlay();
         if(showStickerPicker&&page==Page.Progression)DrawStickerPicker();
         DrawNetworkRecovery();
-        if(!versusActive&&noticeLeft>0&&page!=Page.Match){if(page==Page.Main)DrawCitadelNotice();else Text(460,672,790,34,notice,small);}
+        if(!versusActive&&noticeLeft>0&&page!=Page.Match){if(page==Page.Main)DrawCitadelNotice();else if(page==Page.Progression&&!progressShop)DrawGalleryNotice();else if(RoomBannersActive)DrawRoomNotice();else Text(460,672,790,34,notice,small);}
         if(testing&&combat030Gallery)DrawCombat030Gallery();
         if(hubModal){
             if(hideInput&&!notificationInput)Event.current.type=inputEvent;
@@ -1030,7 +1039,7 @@ public sealed partial class PcGame : MonoBehaviour {
             }
         }
     }
-    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);if(ownChatBubble)Destroy(ownChatBubble);if(peerChatBubble)Destroy(peerChatBubble);if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);DisposeFriendInk();if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

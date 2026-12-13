@@ -307,7 +307,7 @@ public sealed partial class PcGame {
         if(hero){OpenGuide();GuideChooseRace(race);return;}
         OpenProgression(false);
         Workshop.siegeOnly=false;
-        if(target.Parent==progression.Catalog["challenges"])progressionScroll.y=184*((JArray)target.Parent).IndexOf(target);
+        if(target.Parent==progression.Catalog["challenges"])galleryFocus[0]=(string)target["id"];
         else {
             bool expert=target.Parent==progression.Catalog["expert"];
             if(expert)lastExpertId=challenge;else lastEpochalId=challenge;

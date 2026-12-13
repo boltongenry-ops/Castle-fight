@@ -20,7 +20,6 @@ public sealed partial class PcGame {
     const int MythicRowsPerPage=4;
     MythicScore pendingMythicScore;
     JArray mythicLeaderboard=new JArray();
-    GUIStyle mythicNicknameStyle,mythicRaceStyle,mythicBoardHeading;
     Texture2D mythicCrown;
     bool mythicBoardLoading,mythicScoreSending,mythicGuestPrompt;
     int mythicBoardPage,mythicPlace;
@@ -34,7 +33,7 @@ public sealed partial class PcGame {
     }
 
     void CaptureMythicScore(){
-        if(!CurrentMythic||!match.ChallengeVictoryEligible||MythicLeaderboardUrl().Length==0)return;
+        if(!CurrentMythic||!match.ChallengeVictoryEligible||MythicLeaderboardUrl().Length==0||!GalleryBoardSupported(ActiveChallengeId))return;
         string token=NetworkAccountStore.SameService(networkSessionEndpoint,NetworkAccountStore.UnityEndpoint)?
             networkSessionToken:"";
         pendingMythicScore=new MythicScore{challenge=(string)activeChallenge["id"],race=matchRace,timeMs=Mathf.Max(1000,Mathf.RoundToInt(match.Elapsed*1000)),token=token,guest=networkGuest};
@@ -64,10 +63,13 @@ public sealed partial class PcGame {
     }
 
     IEnumerator LoadMythicLeaderboard(){
-        if(mythicBoardLoading)yield break;
+        if(mythicBoardLoading||!GalleryBoardSupported(selectedMythicId))yield break;
         string url=MythicLeaderboardUrl();
         if(string.IsNullOrEmpty(url))yield break;
         mythicBoardLoading=true;mythicBoardError="";
+        // GET is anonymous. A previous placement belongs only to its POST
+        // snapshot, never to a later top 30 with a similar nickname or time.
+        mythicPlace=mythicBoardPage=0;mythicLeaderboard=new JArray();
         int generation=mythicRequestGeneration;
         using(var request=UnityWebRequest.Get(url+"?challenge="+Uri.EscapeDataString(selectedMythicId))){
             request.timeout=10;
@@ -75,7 +77,7 @@ public sealed partial class PcGame {
             if(generation!=mythicRequestGeneration)yield break;
             var reply=MythicReply(request);
             if(request.result==UnityWebRequest.Result.Success&&(string)reply?["challenge"]==selectedMythicId&&reply?["entries"] is JArray entries)
-                mythicLeaderboard=entries;
+                mythicLeaderboard=GalleryEntries(entries);
             else mythicBoardError="Таблица временно недоступна";
         }
         mythicBoardLoading=false;
@@ -83,6 +85,7 @@ public sealed partial class PcGame {
 
     IEnumerator SendMythicScore(MythicScore score){
         if(mythicScoreSending||score==null)yield break;
+        string poster=AccountHub.owner;
         string url=MythicLeaderboardUrl();
         if(string.IsNullOrEmpty(url))yield break;
         mythicScoreError="";
@@ -123,7 +126,11 @@ public sealed partial class PcGame {
             yield return request.SendWebRequest();
             var reply=MythicReply(request);
             if(request.result==UnityWebRequest.Result.Success&&(bool?)reply?["ok"]==true&&(string)reply["challenge"]==score.challenge&&reply["entries"] is JArray entries){
-                if(selectedMythicId==score.challenge){mythicLeaderboard=entries;mythicBoardError="";}
+                if(selectedMythicId==score.challenge&&pendingMythicScore==score){
+                    mythicRequestGeneration++;mythicBoardLoading=false;mythicBoardPage=0;
+                    mythicLeaderboard=GalleryEntries(entries);mythicBoardError="";
+                    galleryOwner=poster;galleryPostAt=Time.realtimeSinceStartup;
+                }
                 if(pendingMythicScore==score){
                     mythicPlace=selectedMythicId==score.challenge?((int?)reply["place"]??0):0;
                     pendingMythicScore=null;
@@ -184,71 +191,10 @@ public sealed partial class PcGame {
     void OpenMythicTab(bool expert){
         mythicTab=true;expertTab=expert;mythicSelection=null;progressionScroll=Vector2.zero;mythicBoardPage=0;
         string id=expert?lastExpertId:lastEpochalId;
-        if(selectedMythicId==id)StartCoroutine(LoadMythicLeaderboard());
-        else SelectMythicTrial(id);
+        if(selectedMythicId!=id)SelectMythicTrial(id);
+        else if(GalleryOwnPlace<=0||Time.realtimeSinceStartup-galleryPostAt>120)StartCoroutine(LoadMythicLeaderboard());
     }
 
-    void DrawMythicChallenges(){
-        var trials=(JArray)progression.Catalog[expertTab?"expert":"mythic"];
-        const int stride=85;
-        Workshop.maxChallengeScroll=Mathf.Max(0,trials.Count*stride-500);
-        bool scrolling=Workshop.maxChallengeScroll>0;
-        var area=new Rect(42,176,593,500);
-        float width=area.width-(scrolling?20:0);
-        if(scrolling)progressionScroll=GUI.BeginScrollView(area,progressionScroll,new Rect(0,0,width,trials.Count*stride));
-        bool enabled=GUI.enabled;
-        GUI.enabled=enabled&&!Workshop.dragged;
-        for(int i=0;i<trials.Count;i++)
-            DrawMythicTrialRow((JObject)trials[i],new Rect(scrolling?0:area.x,(scrolling?0:area.y)+i*stride,width,69));
-        GUI.enabled=enabled;
-        if(scrolling)GUI.EndScrollView();
-        DrawMythicLeaderboard();
-    }
-
-    void DrawMythicLeaderboard(){
-        LobbyPanel(new Rect(669,176,570,500));
-        if(mythicBoardHeading==null){
-            mythicBoardHeading=new GUIStyle(heading){alignment=TextAnchor.MiddleLeft,padding=new RectOffset()};
-            mythicNicknameStyle=new GUIStyle(label){fontSize=17,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(),clipping=TextClipping.Clip};
-            mythicRaceStyle=new GUIStyle(small){fontSize=13,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(),clipping=TextClipping.Clip};
-        }
-        Text(689,186,393,48,expertTab?"Таблица экспертов":"Таблица лидеров",mythicBoardHeading);
-        if(LobbyButton("mythic.board.refresh",new Rect(1090,188,126,38),"Обновить"))StartCoroutine(LoadMythicLeaderboard());
-        Text(689,226,520,25,(string)progression.Challenge(selectedMythicId)?["title"],small);
-        if(mythicLeaderboard.Count==0)
-            Text(689,256,524,55,mythicBoardLoading?"Загружаем результаты…":mythicBoardError!=""?mythicBoardError:"Результатов пока нет",label);
-        int pages=Mathf.Max(1,Mathf.CeilToInt(mythicLeaderboard.Count/(float)MythicRowsPerPage));
-        mythicBoardPage=Mathf.Clamp(mythicBoardPage,0,pages-1);
-        for(int i=0;i<MythicRowsPerPage;i++){
-            int position=mythicBoardPage*MythicRowsPerPage+i;
-            if(position>=mythicLeaderboard.Count)break;
-            var row=mythicLeaderboard[position];
-            float y=251+i*86;
-            Fill(new Rect(688,y,528,83),new Color(.14f,.17f,.11f,i%2==0?.76f:.38f));
-            int place=(int?)row["place"]??position+1;
-            Text(695,y+3,43,31,place.ToString(),small);
-            if(place==1){
-                if(!mythicCrown)mythicCrown=MakeMythicCrown();
-                GUI.DrawTexture(new Rect(711,y+9,21,19),mythicCrown,ScaleMode.ScaleToFit);
-            }
-            Text(742,y+1,304,26,(string)row["nickname"]??"",mythicNicknameStyle);
-            int race=(int?)row["race"]??-1;
-            Text(742,y+22,456,16,RaceTitle(race),mythicRaceStyle);
-            var note=new GUIStyle(mythicRaceStyle){wordWrap=true,alignment=TextAnchor.UpperLeft};
-            Text(742,y+38,456,43,(string)row["comment"]??"",note);
-            var clock=new GUIStyle(mythicNicknameStyle){alignment=TextAnchor.MiddleRight};
-            Text(1052,y,147,30,MythicTime((int?)row["time_ms"]??0),clock);
-        }
-        if(pages>1){
-            if(mythicBoardPage>0&&LobbyButton("mythic.board.prev",new Rect(689,610,118,30),"Назад"))mythicBoardPage--;
-            Text(822,610,182,30,(mythicBoardPage+1)+" / "+pages,small);
-            if(mythicBoardPage+1<pages&&LobbyButton("mythic.board.next",new Rect(1098,610,118,30),"Вперёд"))mythicBoardPage++;
-        }
-        if(pendingMythicScore!=null&&selectedMythicId==pendingMythicScore.challenge&&LobbyButton("mythic.board.submit",new Rect(689,642,526,33),
-            mythicScoreSending?"Сохраняем…":"Записать своё время"))SubmitPendingMythicScore();
-        else if(mythicPlace>0)Text(689,641,526,34,"Ваше место · "+mythicPlace,small);
-        else if(mythicBoardError!=""&&mythicLeaderboard.Count>0)Text(689,641,526,34,mythicBoardError,small);
-    }
     static Texture2D MakeMythicCrown(){
         const int width=48,height=40;
         var texture=new Texture2D(width,height,TextureFormat.RGBA32,false){name="Mythic first place crown",

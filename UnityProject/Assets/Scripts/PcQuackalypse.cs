@@ -38,7 +38,8 @@ public sealed partial class PcGame {
 
     static JObject QuackDefinition()=>new JObject{
         ["id"]=HumanMatch.QuackTrial,["title"]=QuackTitle,["opponent"]="Pepe Brotherhood",
-        ["summary"]="Ква???",["description"]="Ква???",
+        ["summary"]="Разрушьте замок дважды. В ливень берегите своих.",
+        ["description"]="В половине случаев вместо вашего бойца выходит противник. После первого падения замок врага оживает, ваша армия исчезает и начинается ливень. Под ливнем на поле могут оставаться до 30 вызванных лягушек. Спасительный взрыв теперь бьёт по своим. Снова разрушьте замок.",
         ["start_gold"]=500,
         ["opponent_castle_hp"]=HumanMatch.QuackCastleHealth,["difficulty"]=2,["reward"]=0,["xp"]=0
     };

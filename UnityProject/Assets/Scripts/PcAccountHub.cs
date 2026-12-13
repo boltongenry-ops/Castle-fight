@@ -21,15 +21,7 @@ public sealed partial class PcGame {
     static readonly ConditionalWeakTable<PcGame,AccountHubState> AccountHubs=new ConditionalWeakTable<PcGame,AccountHubState>();
     AccountHubState AccountHub=>AccountHubs.GetValue(this,_=>new AccountHubState());
     bool AccountOverlayOpen=>AccountHub.overlay!=AccountOverlay.Closed;
-    Rect AccountOverlayRect=>AccountHub.overlay==AccountOverlay.Messages?new Rect(580,67,674,610):new Rect(750,60,504,605);
-    Rect AccountOverlayScroll{
-        get{
-            var box=AccountOverlayRect;
-            return AccountHub.overlay==AccountOverlay.Messages?
-                new Rect(box.x+22,box.y+109,box.width-44,box.height-232):
-                new Rect(box.x+20,box.y+75,box.width-40,box.height-127);
-        }
-    }
+    Rect AccountOverlayRect=>CitadelSafe;
 
     void UpdateAccountHub(){
         if(testing&&BattleLab.Arg("--pc-directory-url")=="")return;
@@ -201,26 +193,9 @@ public sealed partial class PcGame {
         if(incoming+unread>0)Text(area.xMax-21,area.y+1,21,19,Mathf.Min(incoming+unread,99).ToString(),small);
     }
 
-    void OpenFriendsOverlay(){
-        var hub=AccountHub;
-        hub.overlay=AccountOverlay.Friends;hub.listScroll=Vector2.zero;hub.selected=null;hub.result="";
-        socialDue=0;socialTouchMoved=false;
-    }
-
-    void CloseAccountOverlay(){
-        var hub=AccountHub;
-        if(hub.overlay==AccountOverlay.Messages){socialPeer="";socialTab=0;}
-        hub.overlay=AccountOverlay.Closed;hub.selected=null;hub.result="";
-        socialTouchMoved=false;
-        CloseAccountKeyboard();
-    }
-
-    void OpenOverlayConversation(JToken player){
-        var hub=AccountHub;
-        OpenConversation((string)player["id"]);
-        socialPlayer=player as JObject;
-        hub.overlay=AccountOverlay.Messages;hub.result="";
-    }
+    void OpenFriendsOverlay()=>FhBegin(true);
+    void CloseAccountOverlay()=>FhClose();
+    void OpenOverlayConversation(JToken player)=>FhOpenPeer(player);
 
     void InvitePlayer(string id){
         if(ArenaBusy){AccountHub.result="Сначала отмените поиск в рейтинге.";return;}
@@ -239,165 +214,11 @@ public sealed partial class PcGame {
     }
 
     void DrawAccountOverlay(){
-        EnsureRaceStyles();
-        if(AccountHub.overlay==AccountOverlay.Messages)
-            Fill(new Rect(0,0,1280,720),new Color(0,0,0,.35f));
-        var box=AccountOverlayRect;
-        if(Event.current.type==EventType.MouseDown&&!box.Contains(Event.current.mousePosition)){
-            Event.current.Use();CloseAccountOverlay();return;
+        if(showStickerPicker&&!string.IsNullOrEmpty(socialStickerPeer)){
+            FhBox(new Rect(-guiOrigin.x/guiScale,-guiOrigin.y/guiScale,Screen.width/guiScale,Screen.height/guiScale),FhNight);
+            DrawStickerPicker();return;
         }
-        AtlasSurface(box,true);
-        if(LobbyButton("account.overlay.close",new Rect(box.xMax-63,box.y+15,45,40),"×")){CloseAccountOverlay();return;}
-        if(AccountHub.overlay==AccountOverlay.Messages)DrawOverlayConversation(box);
-        else DrawFriendsOverlay(box);
-    }
-
-    void DrawFriendsOverlay(Rect box){
-        var hub=AccountHub;
-        Text(box.x+23,box.y+12,390,48,"Друзья и игроки",atlasTitle);
-        var friends=socialState["friends"] as JArray??new JArray();
-        var online=socialState["playing_now"] as JArray??new JArray();
-        var requests=socialState["requests"] as JArray??new JArray();
-        var conversations=socialState["conversations"] as JArray??new JArray();
-        var area=AccountOverlayScroll;
-        float content=172+66*(friends.Count+online.Count+requests.Count+conversations.Count);
-        bool enabled=GUI.enabled;
-        GUI.enabled=enabled&&hub.selected==null;
-        hub.listScroll=GUI.BeginScrollView(area,hub.listScroll,new Rect(0,0,area.width-22,Mathf.Max(area.height,content)));
-        float y=0;
-        DrawHubGroup("Друзья",friends,ref y,area.width-25,"Пока нет друзей");
-        DrawHubGroup("Сейчас играют",online,ref y,area.width-25,"Других игроков в сети пока нет");
-        if(requests.Count>0){
-            Text(4,y,400,29,"Заявки",label);y+=30;
-            foreach(var request in requests){
-                var player=request["player"];string id=(string)player?["id"];
-                if(string.IsNullOrEmpty(id))continue;
-                Text(6,y,210,49,FitAtlasLabel((string)player["name"],202,label),label);
-                bool incoming=(bool?)request["incoming"]==true;
-                if(LobbyButton("hub.request."+id,new Rect(218,y+4,107,42),incoming?"Принять":"Отменить"))
-                    SocialRequest(incoming?"accept":"cancel",new JObject{["peer"]=id});
-                if(incoming&&LobbyButton("hub.decline."+id,new Rect(333,y+4,96,42),"Отклонить"))
-                    SocialRequest("decline",new JObject{["peer"]=id});
-                y+=58;
-            }
-        }
-        if(conversations.Count>0){
-            Text(4,y,400,29,"Диалоги",label);y+=30;
-            foreach(var row in conversations){
-                var player=row["player"];string id=(string)player?["id"];
-                if(string.IsNullOrEmpty(id))continue;
-                int unread=(int?)row["unread"]??0;
-                string title=(string)player["name"]+(unread>0?" · "+unread:"");
-                if(LobbyButton("hub.dialogue."+id,new Rect(5,y+3,420,46),FitAtlasLabel(title,385,label)))
-                    OpenOverlayConversation(player);
-                y+=58;
-            }
-        }
-        GUI.EndScrollView();
-        GUI.enabled=enabled;
-        Text(box.x+23,box.yMax-47,box.width-46,30,FitAtlasLabel(hub.result,box.width-54,small),small);
-        if(hub.overlay==AccountOverlay.Friends&&hub.selected!=null)DrawFriendActions(box,hub.selected,friends,requests);
-    }
-
-    void DrawHubGroup(string title,JArray rows,ref float y,float width,string empty){
-        Text(4,y,420,29,title+" · "+rows.Count,label);y+=30;
-        if(rows.Count==0){Text(6,y,width,32,empty,small);y+=36;return;}
-        foreach(var player in rows){
-            string id=(string)player["id"];
-            var row=new Rect(4,y+2,width-8,60);
-            if(LobbyButton("hub.peer."+title+id,row,""))AccountHub.selected=player;
-            var avatar=AccountAvatar(player);
-            if(avatar)GUI.DrawTexture(new Rect(15,y+11,38,38),avatar,ScaleMode.ScaleToFit);
-            Fill(new Rect(49,y+43,9,9),(bool?)player["online"]==true?new Color(.54f,.79f,.43f):new Color(.47f,.48f,.45f));
-            var nameStyle=new GUIStyle(label){padding=new RectOffset(),alignment=TextAnchor.MiddleLeft};
-            var statusStyle=new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleLeft};
-            Text(66,y+6,width-88,29,FitAtlasLabel((string)player["name"],width-92,nameStyle),nameStyle);
-            Text(66,y+32,width-88,24,FitAtlasLabel(AccountPeerStatus(player),width-92,statusStyle),statusStyle);
-            y+=66;
-        }
-    }
-
-    void DrawFriendActions(Rect box,JToken player,JArray friends,JArray requests){
-        string id=(string)player["id"];
-        bool friend=friends.Any(f=>(string)f["id"]==id);
-        bool showWatch=friend&&(bool?)player["spectate"]==true;
-        var pane=new Rect(box.x+26,box.y+(showWatch?139:165),box.width-52,showWatch?339:286);
-        Fill(new Rect(box.x,box.y+61,box.width,box.height-61),new Color(0,0,0,.66f));
-        AtlasSurface(pane,true);
-        Text(pane.x+19,pane.y+9,pane.width-90,41,FitAtlasLabel((string)player["name"],pane.width-95,label),label);
-        if(LobbyButton("hub.action.back",new Rect(pane.xMax-59,pane.y+10,40,39),"×")){AccountHub.selected=null;return;}
-        var action=new Rect(pane.x+19,pane.y+56,pane.width-38,46);
-        if(LobbyButton("hub.action.message",action,"Написать")){OpenOverlayConversation(player);return;}
-        action.y+=53;
-        var request=requests.FirstOrDefault(r=>(string)r["player"]?["id"]==id);
-        bool incoming=(bool?)request?["incoming"]==true;
-        bool enabled=GUI.enabled;
-        GUI.enabled=enabled&&!friend&&(request==null||incoming);
-        if(LobbyButton("hub.action.add",action,friend?"Уже в друзьях":incoming?"Принять заявку":request!=null?"Заявка отправлена":"Добавить в друзья")){
-            SocialRequest(incoming?"accept":"request",new JObject{["peer"]=id});AccountHub.selected=null;
-        }
-        action.y+=53;
-        GUI.enabled=enabled&&(bool?)player["online"]==true&&!onlineMatch;
-        if(LobbyButton("hub.action.invite",action,"Пригласить в матч"))InvitePlayer(id);
-        action.y+=53;GUI.enabled=enabled;
-        if(showWatch){
-            GUI.enabled=enabled&&CanStartSpectating;
-            if(LobbyButton("hub.action.watch",action,"Смотреть испытание",true)){
-                GUI.enabled=enabled;RequestSpectator(id);return;
-            }
-            GUI.enabled=enabled;
-            action.y+=53;
-        }
-        if(LobbyButton("hub.action.profile",action,"Профиль")){
-            CloseAccountOverlay();page=Page.Profile;OpenPlayer(id);
-        }
-    }
-
-    void DrawOverlayConversation(Rect box){
-        var hub=AccountHub;
-        Text(box.x+23,box.y+11,box.width-95,47,FitAtlasLabel(DirectPeerName,box.width-100,atlasTitle),atlasTitle);
-        string status=AccountPeerStatus(socialPlayer);
-        Text(box.x+24,box.y+60,box.width-224,30,FitAtlasLabel(status,box.width-232,small),small);
-        if(LobbyButton("hub.chat.back",new Rect(box.xMax-192,box.y+58,170,40),"← Друзья")){
-            CloseAccountOverlay();OpenFriendsOverlay();return;
-        }
-        var area=AccountOverlayScroll;
-        Fill(area,new Color(.027f,.049f,.046f,.92f));Border(area,AtlasEdge);
-        float width=area.width-24,bubble=width*.81f;
-        var body=ChatBodyStyle;
-        var timestamp=new GUIStyle(small){padding=new RectOffset(),alignment=TextAnchor.MiddleLeft};
-        float Height(JToken m)=>(string)m["kind"]=="invite"?115:Mathf.Max(57,body.CalcHeight(new GUIContent(MessageSummary(m)),bubble-24)+35);
-        messageScroll=GUI.BeginScrollView(area,messageScroll,new Rect(0,0,width,Mathf.Max(area.height,socialMessages.Sum(m=>Height(m)+8)+55)));
-        float y=7;
-        if(socialMore&&LobbyButton("hub.chat.older",new Rect(85,y,width-170,42),"Более ранние сообщения")){
-            SocialRequest("history",new JObject{["peer"]=socialPeer,["before"]=(long?)socialMessages.First?["id"]??0,["older"]=true});
-        }
-        if(socialMore)y+=48;
-        if(socialMessages.Count==0)Text(17,18,width-34,40,ConversationEmptyText("Здесь появится ваша переписка"),small);
-        foreach(var message in socialMessages){
-            bool own=(string)message["from"]==(string)networkProfile?["id"];
-            float x=own?width-bubble-10:10,h=Height(message);
-            ChatBubble(new Rect(x,y,bubble,h),own);
-            long at=(long?)message["at"]??0;
-            Text(x+12,y+4,bubble-24,23,at>0?DateTimeOffset.FromUnixTimeMilliseconds(at).LocalDateTime.ToString("dd.MM HH:mm"):"",timestamp);
-            bool invite=(string)message["kind"]=="invite";
-            bool declined=!own&&invite&&InvitationDeclined(message);
-            Text(x+12,y+28,bubble-24,h-30,declined?"Приглашение отклонено":MessageSummary(message),body);
-            if(!own&&invite&&!declined&&CanAcceptSocialInvitation&&LobbyButton("hub.chat.join."+message["id"],new Rect(x+12,y+58,bubble-24,40),"Войти в комнату")){
-                AcceptSocialInvitation((string)message["text"]);break;
-            }
-            y+=h+8;
-        }
-        GUI.EndScrollView();
-        Text(box.x+24,box.yMax-111,box.width-48,29,FitAtlasLabel(hub.result,box.width-52,small),small);
-        socialDraft=AccountText("hub.chat.draft",new Rect(box.x+22,box.yMax-74,box.width-219,50),socialDraft,500,false,"Сообщение");
-        if(!Application.isMobilePlatform&&socialDraft==""&&GUI.GetNameOfFocusedControl()!="hub.chat.draft")
-            Text(box.x+34,box.yMax-73,box.width-240,49,"Сообщение",small);
-        bool active=GUI.enabled;GUI.enabled=active&&!socialPending&&!profilePending&&!string.IsNullOrWhiteSpace(socialDraft);
-        if(LobbyButton("hub.chat.send",new Rect(box.xMax-183,box.yMax-74,161,50),"Отправить",true)){
-            CloseAccountKeyboard();SendDirect("text",socialDraft);
-        }
-        GUI.enabled=active;
+        if(fqQuick)FqDrawer();else FhDraw();
     }
 
     string AccountPeerStatus(JToken player){
