@@ -495,35 +495,6 @@ public sealed partial class PcGame {
     Texture2D MainMenuIcon(string key)=>AuthoredIcon("MainMenuIcons",key,"MainMenuIcon-");
     void DrawCampaignMenu()=>DrawCitadelHome();
 
-    const float AtlasRowTop=164,AtlasRowPitch=51;
-    static Rect AtlasOption(int row)=>new Rect(809,AtlasRowTop+row*AtlasRowPitch+4,302,43);
-
-    void AtlasSettingLabel(int row,string name){
-        float y=AtlasRowTop+row*AtlasRowPitch;
-        Fill(new Rect(408,y+50,704,1),new Color(.58f,.51f,.35f,.35f));
-        Text(415,y,373,48,name,label);
-    }
-
-    bool AtlasSetting(int row,string id,string name,string value){
-        AtlasSettingLabel(row,name);
-        return AtlasButton(id,AtlasOption(row),value);
-    }
-
-    bool AtlasToggle(int row,string id,string text,bool selected){
-        AtlasSettingLabel(row,text);
-        var option=AtlasOption(row);
-        Text(829,option.y,167,option.height,selected?"Включено":"Выключено",small);
-        var rail=new Rect(1037,option.y+5,74,31);
-        GUI.DrawTexture(rail,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
-            selected?new Color(.33f,.45f,.19f):new Color(.16f,.22f,.17f),0,15);
-        var knob=new Rect(selected?1084:1040,rail.y+3,24,25);
-        GUI.DrawTexture(knob,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
-            selected?AtlasIvory:new Color(.55f,.59f,.48f),0,12);
-        bool toggled=Button(id,option,"",false,GUIStyle.none);
-        if(toggled)PlayUiSound(UiSfx.Click);
-        return toggled;
-    }
-
     float DrawAtlasSlider(Rect area,float value,float minimum,float maximum){
         int controlId=GUIUtility.GetControlID(FocusType.Passive,area);
         var e=Event.current;
@@ -560,88 +531,284 @@ public sealed partial class PcGame {
         return value;
     }
 
-    float AtlasSlider(int row,string name,float value,float minimum,float maximum,string amount){
-        AtlasSettingLabel(row,name);
-        var option=AtlasOption(row);
-        Text(1040,option.y,68,option.height,amount,small);
-        return DrawAtlasSlider(new Rect(option.x,option.y+7,217,28),value,minimum,maximum);
+    // Compass hall: shared academy / battle settings. The map can bleed beyond
+    // the viewport; every hit target stays on the 1280 × 720 safe canvas.
+    static readonly Color HallIvory=new Color(.989f,.956f,.859f);
+    static readonly Color HallGold=new Color(1f,.808f,.462f);
+    static readonly Color HallIce=new Color(.75f,.849f,.882f);
+    static readonly Color HallQuiet=new Color(.60f,.71f,.746f);
+    static readonly Color HallInk=new Color(.024f,.066f,.094f,.9f);
+    static readonly Color HallLine=new Color(.71f,.813f,.858f,.16f);
+    static readonly Color HallMint=new Color(.44f,.939f,.789f);
+    static readonly string[] HallFrameLabels={"30","60","90","120","Без лимита"};
+    static readonly int[] HallRates={30,60,90,120,0};
+    static readonly string[] HallScreenModes={"В окне","На весь экран"};
+    static readonly string[] HallKeys={"settings.tab.0","settings.tab.1","settings.tab.2","settings.tab.3","settings.tab.4"};
+    const TextAnchor HallLeft=TextAnchor.MiddleLeft,HallRight=TextAnchor.MiddleRight;
+
+    void HallBackdrop(){
+        if(Event.current.type!=EventType.Repaint)return;
+        var full=CouncilFull;
+        Fill(full,new Color(.008f,.029f,.054f,settingsReturn==Page.Main?.73f:.88f));
+        CitadelWash(new Rect(full.x,full.y,510-full.x,full.height),new Color(.01f,.029f,.049f,.91f));
+        CitadelWash(new Rect(267,full.y,full.xMax-267,full.height),new Color(.015f,.064f,.078f,.54f),true);
+        ResultGlow(441,391,1250,946,new Color(.031f,.098f,.14f,.59f));
+        ResultGlow(1137,39,980,602,new Color(.15f,.298f,.32f,.21f));
+        if(settingsReturn==Page.Main)DrawMenuEmbers();
+        CouncilThread(640,87,1590,new Color(1,.84f,.52f,.67f));
+    }
+
+    void BackFromSettingsHall(){
+        if(showUpdatePanel){showUpdatePanel=false;return;}
+        if(showResourceDownloads){showResourceDownloads=false;return;}
+        if(HdModels.Panel){
+            if(MapArt.Panel&&MapArt.Busy){if(MapArt.Status=="Загрузка карты…")MapArt.Abort();return;}
+            if(MapArt.Panel&&MapArt.Confirm){MapArt.Confirm=false;return;}
+            if(!MapArt.Panel&&HdModels.Busy){HdModels.Cancel();return;}
+            if(!MapArt.Panel&&HdModels.ConfirmDelete){HdModels.ConfirmDelete=false;return;}
+            MapArt.Panel=HdModels.Panel=false;return;
+        }
+        if(ThemesOpen){ThemesOpen=false;return;}
+        if(confirmDisplay)RevertDisplay();
+        page=settingsReturn;
+    }
+    bool HallModified=>draft.resolution!=options.resolution||draft.fullscreen!=options.fullscreen||
+        draft.quality!=options.quality||draft.fps!=options.fps||draft.vsync!=options.vsync||
+        draft.fogOfWar!=options.fogOfWar||draft.softFog!=options.softFog||
+        draft.disableFriendViewing!=options.disableFriendViewing||draft.volume!=options.volume||
+        draft.musicVolume!=options.musicVolume||draft.cameraSpeed!=options.cameraSpeed||
+        StartCamera(draft).Distance!=StartCamera(options).Distance||StartCamera(draft).FlyIn!=BattleFlyInEnabled||
+        draft.fieldHD!=options.fieldHD||DraftTheme!=HudThemeIndex||MapArt.Draft!=MapArt.Preferred||amberDraft!=amberPreferred;
+
+    void HallHeading(string title){
+        CouncilText(new Rect(274,7,732,73),title,37,HallIvory,true);
+    }
+    void HallSubheading(float y,string caption){
+        var c=CouncilStyle(17,HallGold,true,false,HallLeft);
+        float w=Mathf.Min(492,c.CalcSize(new GUIContent(caption)).x+9);
+        CouncilText(new Rect(343,y,w,35),caption,17,HallGold,true,false,HallLeft);
+        CitadelWash(new Rect(348+w,y+17,880-w,1.3f),new Color(1,.78f,.37f,.55f));
+    }
+    void HallNav(){
+        for(int i=0;i<AtlasTabs.Length;i++){
+            var hit=new Rect(32,123+i*90,258,84);
+            bool on=i==campaignSettingsTab;
+            bool hover=CouncilHot(hit);
+            if(Event.current.type==EventType.Repaint){
+                float y=hit.center.y;
+                if(on||hover){
+                    CitadelWash(new Rect(hit.x,hit.y+6,hit.width+15,72),new Color(.95f,.6f,.18f,on?.26f:.11f));
+                    if(on){
+                        Fill(new Rect(hit.x,y-29,2.4f,58),HallGold);
+                        ResultDiamond(hit.x+1,y,8,HallGold);
+                        ResultGlow(hit.x+17,y,149,154,new Color(1,.6f,.17f,.21f));
+                    }
+                }
+                var prev=GUI.color;
+                GUI.color=on||hover?Color.white:new Color(.65f,.78f,.89f,.74f);
+                if(campaignIcons)DrawAtlasIcon(i==4?3:6+i,new Rect(54,y-19,38,38));
+                GUI.color=prev;
+                CouncilText(new Rect(109,hit.y,177,hit.height),AtlasTabs[i],23,on?HallGold:hover?HallIvory:HallIce,on,false,HallLeft);
+            }
+            if(CouncilTap(HallKeys[i],hit))campaignSettingsTab=i;
+        }
+        if(Event.current.type==EventType.Repaint){
+            Fill(new Rect(301,117,1,478),HallLine);
+            ResultDiamond(301,122,6,AtlasGold);ResultDiamond(301,590,6,AtlasGold);
+        }
+    }
+
+    void HallUser(){
+        var profile=new Rect(953,10,HasNetworkProfile?198:284,66);
+        string name=HasNetworkProfile?(string)networkProfile["name"]:AtlasAccountName;
+        CouncilText(profile,string.IsNullOrEmpty(name)?"Войти":FitAtlasLabel(name,profile.width-10,CouncilStyle(19,HallIce)),
+            19,CouncilHot(profile)?HallGold:HallIce,false,false,HallRight);
+        if(CouncilTap("main.profile",profile)){
+            OpenAccountProfile();if(!HasNetworkProfile&&!HasEndpointToken)OpenAccountSignIn();
+            return;
+        }
+        if(HasNetworkProfile)DrawFriendsShortcut(new Rect(1174,16,70,53));
     }
 
     void DrawCampaignSettings(){
-        EnsureCampaignStyles();
-        if(settingsReturn==Page.Main)DrawAtlasHeader();
-        if(campaignPanel)DrawAtlasPart(campaignPanel,AtlasUv(new Rect(20,33,1595,895),1635,962),new Rect(97,76,1085,612));
-        else AtlasPanel(new Rect(104,76,1072,610),new Color(.064f,.103f,.076f,.98f),AtlasGold);
-        GUI.Label(new Rect(140,90,680,55),"Настройки",atlasTitle);
-        Fill(new Rect(140,147,985,1),AtlasGold);
-        Fill(new Rect(374,164,1,412),new Color(.67f,.56f,.37f,.43f));
-
-        GUI.enabled=!confirmDisplay;
-        for(int i=0;i<AtlasTabs.Length;i++)
-            if(AtlasButton("settings.tab."+i,new Rect(140,164+i*58,208,46),AtlasTabs[i],campaignSettingsTab==i,
-                i==4?3:6+i,campaignSettingsTab==i))
-                campaignSettingsTab=i;
-
-        switch(campaignSettingsTab){
-            case 0:DrawCampaignScreenOptions();break;
-            case 1:
-                draft.volume=AtlasSlider(0,"Общая громкость",draft.volume,0,1,(draft.volume*100).ToString("F0")+"%");
-                draft.musicVolume=AtlasSlider(1,"Звук вступительного ролика",draft.musicVolume,0,1,(draft.musicVolume*100).ToString("F0")+"%");
-                break;
-            case 2:
-                draft.cameraSpeed=AtlasSlider(0,"Скорость камеры",draft.cameraSpeed,.5f,2,draft.cameraSpeed.ToString("F1")+"×");
-                DrawStartCameraPreview();
-                break;
-            case 4:
-                if(AtlasToggle(0,"settings.friend-viewing","Друзья могут смотреть мои испытания",!draft.disableFriendViewing))
-                    draft.disableFriendViewing=!draft.disableFriendViewing;
-                Text(415,232,680,48,"Друзья подключаются из списка друзей. Выключение сразу завершает просмотр.",small);
-                break;
-            case 3:
-                if(AtlasSetting(0,"settings.models","Модели бойцов",HdModels.Active?"Reforged":"Скачать Reforged")){
-                    MapArt.Panel=false;HdModels.Panel=true;
-                }
-                if(AtlasSetting(1,"settings.map","Оформление карты",MapEditionLabel)){
-                    MapArt.Panel=true;HdModels.Panel=true;
-                }
-                if(MobileContent.Active||SettingsLayout035.PreviewMobile){
-                    if(AtlasSetting(2,"settings.downloads","Ресурсы игры","Загрузки"))showResourceDownloads=true;
-                }
-                if(AtlasSetting(MobileContent.Active||SettingsLayout035.PreviewMobile?3:2,"settings.updates","Обновления игры","Проверить")){
-                    showUpdatePanel=true;
-                    StartCoroutine(CheckGameRelease());
-                }
-                break;
-        }
-
-        Fill(new Rect(140,591,985,1),new Color(.64f,.54f,.37f,.65f));
-        if(AtlasButton("settings.cancel",new Rect(409,611,248,46),"Назад")){
-            if(confirmDisplay)RevertDisplay();
-            page=settingsReturn;
-        }
-        if(AtlasButton("settings.apply",new Rect(861,611,250,46),"Применить",true))PreviewSettings();
-        GUI.enabled=true;
+        bool was=GUI.enabled;
+        try{
+            GUI.enabled=was&&!confirmDisplay;
+            if(CouncilLink("settings.cancel",new Rect(26,9,175,67),"←  Назад")){BackFromSettingsHall();return;}
+            HallHeading("Настройки");
+            if(settingsReturn==Page.Main)HallUser();
+            else CouncilText(new Rect(1028,9,201,67),settingsReturn==Page.Pause?"Во время боя":"Просмотр карты",18,HallIce,false,false,HallRight);
+            HallNav();
+            switch(campaignSettingsTab){
+                case 0:DrawCampaignScreenOptions();break;
+                case 1:HallAudio();break;
+                case 2:HallControls();break;
+                case 3:HallResources();break;
+                case 4:HallPrivacy();break;
+            }
+            CouncilThread(790,622,1152,new Color(1,.79f,.42f,.57f));
+            bool modified=HallModified;
+            if(modified&&CouncilLink("settings.undo",new Rect(337,632,242,73),"Отменить правки")){
+                draft=Copy(options);amberDraft=amberPreferred;MapArt.Draft=MapArt.Preferred;HdModels.Draft=HdModels.Preferred;
+            }
+            if(!modified)CouncilText(new Rect(345,635,351,61),"Castle Fight   ·   "+Version,17,HallQuiet,false,false,HallLeft);
+            else CouncilText(new Rect(594,635,318,61),"Изменения не сохранены",16,HallGold);
+            if(CouncilPrimary("settings.apply",new Rect(949,628,291,83),"Применить"))PreviewSettings();
+        }finally{GUI.enabled=was;}
     }
 
+    int HallChoice(string id,float y,string title,string[] values,int chosen){
+        CouncilText(new Rect(345,y,287,59),title,21,HallIvory,false,false,HallLeft);
+        float w=573f/values.Length;
+        int next=chosen;
+        for(int i=0;i<values.Length;i++){
+            Rect r=new Rect(652+i*w,y,w-2,59);
+            bool on=i==chosen,hover=CouncilHot(r);
+            if(Event.current.type==EventType.Repaint){
+                Fill(new Rect(r.x+1,y+5,r.width-2,48),on?new Color(.66f,.436f,.127f,.34f):hover?new Color(.64f,.84f,.94f,.14f):new Color(.007f,.045f,.077f,.51f));
+                if(on){ResultGlow(r.center.x,y+44,r.width*1.6f,55,new Color(1,.67f,.14f,.17f));
+                    Fill(new Rect(r.x+3,y+51,r.width-6,2),HallGold);}
+                CouncilText(r,values[i],20,on?HallGold:hover?HallIvory:HallIce,on);
+            }
+            // The original action ID still denotes the next value. Each option
+            // also has its own hit target instead of requiring a cycle of taps.
+            if(CouncilTap(i==(chosen+1)%values.Length?id:id+"."+i,r))next=i;
+        }
+        return next;
+    }
+
+    bool HallToggle(string id,Rect r,string title,bool on,bool locked=false,string reason=null){
+        bool was=GUI.enabled;
+        GUI.enabled=was&&!locked;
+        bool hover=CouncilHot(r);
+        if(hover)CitadelWash(r,new Color(.50f,.79f,1,.08f),true);
+        var text=new Rect(r.x+4,r.y,r.width-100,r.height);
+        if(reason!=null){text.height=r.height*.57f;
+            CouncilText(new Rect(text.x,r.y+text.height-1,text.width,r.height-text.height),reason,15,HallQuiet,false,false,HallLeft);}
+        CouncilText(text,title,21,locked?HallQuiet:HallIvory,false,false,HallLeft);
+        if(Event.current.type==EventType.Repaint){
+            var rail=new Rect(r.xMax-78,r.center.y-15,70,30);
+            Color tint=locked?HallQuiet:on?HallMint:HallIce;
+            GUI.DrawTexture(rail,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
+                on?new Color(.04f,.47f,.4f,locked?.45f:.88f):new Color(.215f,.269f,.31f),0,15);
+            GUI.DrawTexture(new Rect(rail.x+(on?43:3),rail.y+3,24,24),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
+                hover?Color.white:tint,0,12);
+            if(on)ResultDiamond(rail.x+19,rail.center.y,7,tint);else Fill(new Rect(rail.x+45,rail.center.y-1,12,2),tint);
+        }
+        bool tapped=CouncilTap(id,r);
+        GUI.enabled=was;
+        return tapped;
+    }
     void DrawCampaignScreenOptions(){
-        bool enabled=GUI.enabled;
         bool mobile=SettingsLayout035.Mobile;
-        GUI.enabled=enabled&&!mobile;
-        if(AtlasSetting(0,"settings.resolution","Разрешение",mobile?"По экрану устройства":sizes[draft.resolution]))
-            draft.resolution=(draft.resolution+1)%sizes.Length;
-        if(AtlasSetting(1,"settings.fullscreen","Режим экрана",mobile?"На весь экран":draft.fullscreen?"Без рамки на весь экран":"В окне"))
-            draft.fullscreen=!draft.fullscreen;
-        GUI.enabled=enabled;
-        if(AtlasSetting(2,"settings.quality","Качество изображения",AtlasQuality[draft.quality]))draft.quality=(draft.quality+1)%3;
-        if(AtlasSetting(3,"settings.fps","Ограничение кадров",draft.fps==0?"Без ограничения":draft.fps+" FPS"))
-            draft.fps=draft.fps==30?60:draft.fps==60?90:draft.fps==90?120:draft.fps==120?0:30;
-        if(AtlasToggle(4,"settings.vsync","Вертикальная синхронизация",draft.vsync))draft.vsync=!draft.vsync;
-        GUI.enabled=enabled&&activeChallenge==null;
-        if(activeChallenge!=null)AtlasSetting(5,"settings.fog","Туман войны","Включён в испытании");
-        else if(AtlasToggle(5,"settings.fog","Туман войны",draft.fogOfWar))draft.fogOfWar=!draft.fogOfWar;
-        GUI.enabled=enabled;
-        if(AtlasToggle(6,"settings.softfog","Простое затемнение",draft.softFog))draft.softFog=!draft.softFog;
-        if(AtlasSetting(7,"settings.theme","Тема боевого интерфейса",HudTheme.Names[DraftTheme]))ThemesOpen=true;
+        HallSubheading(101,"ИЗОБРАЖЕНИЕ");
+        draft.quality=HallChoice("settings.quality",139,"Качество графики",AtlasQuality,draft.quality);
+        int frame=System.Array.IndexOf(HallRates,draft.fps);
+        draft.fps=HallRates[HallChoice("settings.fps",200,"Частота кадров",HallFrameLabels,Mathf.Max(0,frame))];
+        if(mobile){
+            CouncilText(new Rect(345,274,835,52),"Экран устройства",22,HallIvory,true,false,HallLeft);
+            var view=new Rect(345,328,871,54);
+            CouncilText(view,Screen.width+" × "+Screen.height+"   ·   На весь экран",21,HallIce,false,false,HallLeft);
+            DrawAtlasIcon(6,new Rect(1149,295,58,56));
+        }else{
+            CouncilText(new Rect(345,261,274,60),"Разрешение",21,HallIvory,false,false,HallLeft);
+            if(CouncilLink("settings.resolution.prev",new Rect(650,261,95,60),"←"))draft.resolution=(draft.resolution+sizes.Length-1)%sizes.Length;
+            CouncilText(new Rect(752,261,375,60),sizes[draft.resolution],22,HallGold,true);
+            if(CouncilLink("settings.resolution",new Rect(1130,261,95,60),"→"))draft.resolution=(draft.resolution+1)%sizes.Length;
+            draft.fullscreen=HallChoice("settings.fullscreen",322,"Режим экрана",HallScreenModes,draft.fullscreen?1:0)==1;
+        }
+        if(HallToggle("settings.vsync",new Rect(341,383,884,60),"Вертикальная синхронизация",draft.vsync))draft.vsync=!draft.vsync;
+        HallSubheading(450,"ПОЛЕ БОЯ");
+        bool enforced=activeChallenge!=null||onlineMatch;
+        if(HallToggle("settings.fog",new Rect(341,486,420,59),"Туман войны",onlineMatch?onlineFog:activeChallenge!=null||draft.fogOfWar,
+            enforced,enforced?(onlineMatch?"Задаётся правилами матча":"Включён в испытании"):null))draft.fogOfWar=!draft.fogOfWar;
+        if(HallToggle("settings.softfog",new Rect(811,486,414,59),"Мягкое затемнение",draft.softFog))draft.softFog=!draft.softFog;
+        var theme=new Rect(341,552,884,59);
+        if(CouncilHot(theme))CitadelWash(theme,new Color(.45f,.73f,1,.085f),true);
+        CouncilText(new Rect(345,552,420,59),"Тема боевого интерфейса",21,HallIvory,false,false,HallLeft);
+        CouncilText(new Rect(775,552,434,59),HudTheme.Names[DraftTheme]+"    →",21,HallGold,true,false,HallRight);
+        if(CouncilTap("settings.theme",theme))ThemesOpen=true;
     }
+    float HallSlider(Rect block,string labelText,float value,float min,float max,string amount){
+        CouncilText(new Rect(block.x,block.y,block.width-100,42),labelText,22,HallIvory,false,false,HallLeft);
+        CouncilText(new Rect(block.xMax-100,block.y,100,42),amount,22,HallGold,true,false,HallRight);
+        return DrawAtlasSlider(new Rect(block.x,block.y+42,block.width,60),value,min,max);
+    }
+    void HallArt(Rect r,int scene,Color shade){
+        if(Event.current.type!=EventType.Repaint)return;
+        Fill(r,HallInk);AtlasScene(scene,r);
+        CitadelWash(r,shade);
+        Fill(new Rect(r.x,r.y,r.width,1),CitadelRule);
+        Fill(new Rect(r.x,r.yMax-1,r.width,1),CitadelRule);
+    }
+    void HallAudio(){
+        HallSubheading(107,"ГРОМКОСТЬ");
+        HallArt(new Rect(343,167,874,140),2,new Color(.021f,.043f,.058f,.57f));
+        draft.volume=HallSlider(new Rect(345,336,869,107),"Общая громкость",draft.volume,0,1,Mathf.RoundToInt(draft.volume*100)+"%");
+        draft.musicVolume=HallSlider(new Rect(345,472,869,107),"Музыка и вступительный ролик",draft.musicVolume,0,1,Mathf.RoundToInt(draft.musicVolume*100)+"%");
+    }
+    void HallControls(){
+        HallSubheading(107,"КАМЕРА");
+        var pref=StartCamera(draft);
+        draft.cameraSpeed=HallSlider(new Rect(346,173,324,104),"Скорость камеры",draft.cameraSpeed,.5f,2,draft.cameraSpeed.ToString("F1")+"×");
+        float old=pref.Distance;
+        float distance=HallSlider(new Rect(346,300,324,104),"Стартовая дистанция",old,MinimumStartDistance,MaximumStartDistance,Mathf.RoundToInt(old*100)+"%");
+        if(old!=distance)pref.Distance=Mathf.Round(distance*100)*.01f;
+        DrawStartCameraPreview(new Rect(718,169,496,274));
+        CouncilText(new Rect(710,445,515,41),"Предпросмотр стартовой позиции",17,HallIce);
+        if(HallToggle("settings.flyin",new Rect(342,506,885,78),"Пролёт перед боем",pref.FlyIn,false,"От центра карты к вашему строителю"))pref.FlyIn=!pref.FlyIn;
+    }
+    bool HallPortal(string id,float y,string title,string detail,int scene){
+        var r=new Rect(344,y,874,105);
+        bool hover=CouncilHot(r);
+        var pic=new Rect(r.x+1,y+2,246,101);
+        Fill(r,new Color(.012f,.056f,.085f,hover?.85f:.66f));
+        if(scene>=0){
+            AtlasScene(scene,pic);
+            CitadelWash(pic,new Color(.013f,.047f,.079f,.89f),true);
+        }else if(campaignIcons)DrawAtlasIcon(-scene,new Rect(428,y+25,52,54));
+        CouncilText(new Rect(611,y+8,488,49),title,25,hover?HallGold:HallIvory,true,false,HallLeft);
+        CouncilText(new Rect(611,y+51,498,40),detail,19,HallIce,false,false,HallLeft);
+        CouncilText(new Rect(1119,y,92,105),"→",25,HallGold);
+        Fill(new Rect(r.x,y,r.width,1),hover?HallGold:HallLine);
+        return CouncilTap(id,r);
+    }
+    void HallResources(){
+        HallSubheading(107,"ИГРОВЫЕ РЕСУРСЫ");
+        bool mobile=MobileContent.Active||SettingsLayout035.PreviewMobile;
+        float y=mobile?157:187,step=mobile?115:132;
+        if(HallPortal("settings.models",y,"Модели бойцов",HdModels.Busy?"Загрузка…":HdModels.Active?"Reforged":"Скачать Reforged",3)){
+            HdModels.Panel=true;MapArt.Panel=false;
+        }
+        var fieldSlot=new Rect(345,y+step,870,82);
+        Fill(fieldSlot,new Color(.03f,.06f,.084f,.60f));
+        CouncilText(new Rect(fieldSlot.x+24,fieldSlot.y,445,82),"Игровая карта",24,HallIvory,true,false,HallLeft);
+        CouncilText(new Rect(fieldSlot.x+445,fieldSlot.y,392,82),"Классическая HD",22,HallGold,true,false,HallRight);
+        if(mobile&&HallPortal("settings.downloads",y+step*2,"Загрузки","Расы, оформление и озвучка",-9))showResourceDownloads=true;
+        if(HallPortal("settings.updates",y+step*(mobile?3:2),"Обновления","Установлена версия "+Version,-5)){
+            showUpdatePanel=true;
+            StartCoroutine(CheckGameRelease());
+        }
+    }
+    void HallPrivacy(){
+        HallSubheading(107,"ДОСТУП К ИСПЫТАНИЯМ");
+        HallArt(new Rect(344,170,873,209),1,new Color(.017f,.039f,.058f,.76f));
+        if(HallToggle("settings.friend-viewing",new Rect(341,405,884,69),"Друзья могут смотреть мои испытания",!draft.disableFriendViewing))
+            draft.disableFriendViewing=!draft.disableFriendViewing;
+        CouncilText(new Rect(345,484,848,84),draft.disableFriendViewing?
+            "После применения друзья не смогут подключиться к просмотру. Текущие зрители отключатся.":
+            "Друзья могут присоединиться к просмотру из списка друзей. Управление останется у вас.",
+            19,HallIce,false,true,TextAnchor.UpperLeft);
+    }
+    void HallDisplayDialog(){
+        Fill(CouncilFull,new Color(.003f,.012f,.024f,.85f));
+        var box=new Rect(305,213,670,277);
+        Fill(box,HallInk);CouncilThread(640,214,1060,HallGold);CouncilThread(640,490,1060,HallGold);
+        CouncilText(new Rect(328,235,624,58),"Сохранить новый режим экрана?",27,HallIvory,true);
+        CouncilText(new Rect(328,304,624,52),"Автоматический возврат через "+Mathf.Max(0,Mathf.CeilToInt(screenDeadline-Time.unscaledTime))+" с",20,HallIce);
+        if(CouncilLink("settings.revert",new Rect(343,378,268,80),"Вернуть"))RevertDisplay();
+        if(CouncilPrimary("settings.keep",new Rect(656,378,279,80),"Сохранить"))SaveSettings();
+    }
+
 }
 }

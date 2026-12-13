@@ -107,6 +107,7 @@ public sealed partial class PcGame {
     }
     Texture2D GuideUnitIcon(int kind){
         var actor=guideAuthority.Lines[kind].unit;
+        if(actor=="n01Y"&&HdModels.Active&&MeridianHuman.DawnPortrait() is Texture2D hawk&&hawk)return hawk;
         var flyIcon=PandarenArt.FlyingIcon(actor);
         if(flyIcon)return flyIcon;
         if(guideRace==BlackHand.Race&&BlackHandUi.Fighter(actor,LocalLegion) is Texture2D clanIcon&&clanIcon)return clanIcon;

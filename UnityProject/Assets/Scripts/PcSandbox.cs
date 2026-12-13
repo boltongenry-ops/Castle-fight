@@ -251,9 +251,7 @@ public sealed partial class PcGame {
             if(AtlasButton("test.return",new Rect(26,22,191,51),"← К тесту")){sandPanel=SandPanel.Field;controls.FocusWorld(World(new Vector2(-48,0)),31);}
             string[] ids={"west","river","east","top"},titles={"Моя база","Река","Восток","Вся карта"};
             for(int i=0;i<4;i++)if(AtlasButton("view."+ids[i],new Rect(225+i*165,22,160,51),titles[i]))controls.Focus(ids[i]);
-            if(AtlasButton("viewer.map-settings",new Rect(895,22,352,51),"Оформление карты")){
-                OpenSettings();campaignSettingsTab=3;HdModels.Panel=true;MapArt.Panel=true;
-            }
+            CouncilText(new Rect(895,22,352,51),"Классическая HD",19,HallGold,true);
             return;
         }
         if(sandPanel==SandPanel.Field){DrawSandboxField();return;}

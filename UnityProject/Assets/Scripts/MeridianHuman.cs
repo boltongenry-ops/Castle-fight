@@ -12,16 +12,18 @@ namespace CastleFight {
 // An appearance delta, not a second animation system. Each instance keeps the
 // native imported bones, bind matrices, clips, sockets and team-specific shader.
 // Only the local render mesh on a clone is changed; never modify a bundle asset.
-internal static class MeridianHuman {
+internal static partial class MeridianHuman {
     const string Title="Meridian/";
     sealed class Surface {
         internal int slot;
-        internal bool native;
+        internal bool native,dawn,orc;
         internal string[] maps;
     }
     sealed class Entry {
         internal Mesh mesh;
         internal int[] profile;
+        internal Motion motion;
+        internal CinnabarBinding binding;
         internal Surface[] surfaces;
         internal readonly Dictionary<int,Material[]> teams=new Dictionary<int,Material[]>();
     }
@@ -35,13 +37,14 @@ internal static class MeridianHuman {
         "hfoo" or "h03A" or "hrif" or "h05C" or "h0A2" or "h074" or "h00C" or "n005" or
         "h03B" or "h03C" or "h016" or "hmtm" or "h000" or "h003" or "h004" or "h015" or "h037" or
         "h00K" or "h010" or "h001" or "h006" or "h008" or "h05G" or "h039" or "h0A1" or "h05D" or
-        "h038" or "h072" or "hcas" or "o002";
+        "h038" or "h072" or "hcas" or "o002"||Cinnabar(id)||Dawn(id);
     internal static bool Profile(Mesh m,out int[] indices)=>maps.TryGetValue(m,out indices);
     internal static void Clear(){
+        if(skyMesh)Object.Destroy(skyMesh);skyMesh=null;
         foreach(var entry in entries.Values)if(entry.mesh)Object.Destroy(entry.mesh);
         foreach(var material in created)if(material)Object.Destroy(material);
         foreach(var tex in textures.Values)if(tex)Object.Destroy(tex);
-        entries.Clear();created.Clear();maps.Clear();textures.Clear();reported.Clear();Warning=null;
+        dawnIcon=null;entries.Clear();created.Clear();maps.Clear();textures.Clear();reported.Clear();Warning=null;
     }
     internal static void Report(string raw,Exception e){
         if(!reported.Add(raw))return;
@@ -49,28 +52,30 @@ internal static class MeridianHuman {
         Debug.LogError("CF_MERIDIAN_FAILED "+raw+" "+e);
     }
     static void Require(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
-    static byte[] Read(string name){
+    static bool HasOrcShape(string name)=>name is "n01OShape" or "n02GShape" or "o003Shape" or "o00FShape";
+    static byte[] Read(string name,bool dawn=false,bool orc=false){
+        string folder=dawn?"Dawnwatch":orc?"Cinnabar":"MeridianHuman";
         Require(!string.IsNullOrEmpty(name)&&name.Length<=40&&name.All(c=>char.IsLetterOrDigit(c)),"asset id");
-        var asset=Resources.Load<TextAsset>("MeridianHuman/"+name);
+        var asset=Resources.Load<TextAsset>(folder+"/"+name);
         if(asset){
             var data=asset.bytes;Resources.UnloadAsset(asset);return data;
         }
         // Desktop loose-content player: same bytes as the player's Resources bundle.
         if(!Application.isMobilePlatform){
-            string path=MobileContent.Media("Frontend/MeridianHuman/"+name+".bytes");
+            string path=MobileContent.Media("Frontend/"+folder+"/"+name+".bytes");
             if(File.Exists(path))return File.ReadAllBytes(path);
         }
         throw new FileNotFoundException("Missing local Meridian item "+name);
     }
-    static Texture2D Texture(string name,bool linear){
-        string key=(linear?"L":"C")+name;
+    static Texture2D Texture(string name,bool linear,bool dawn=false,bool orc=false){
+        string key=(dawn?"D":orc?"O":"")+(linear?"L":"C")+name;
         if(textures.TryGetValue(key,out var tex)&&tex)return tex;
-        var encoded=Read(name);
+        var encoded=Read(name,dawn,orc);
         // Tiny palette cells have intentional hard borders. Never average
         // unrelated adjacent enamel swatches in the final mip levels.
         bool palette=encoded.Length>=24&&encoded[16]==0&&encoded[17]==0&&encoded[18]==0&&encoded[19]<=128;
         tex=new Texture2D(2,2,TextureFormat.RGBA32,!palette,linear){
-            name=Title+name,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp,anisoLevel=2
+            name=(dawn?"Dawnwatch/":orc?"Cinnabar/":Title)+name,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp,anisoLevel=2
         };
         if(!ImageConversion.LoadImage(tex,encoded,true)){Object.Destroy(tex);throw new InvalidDataException("texture "+name);}
         textures[key]=tex;return tex;
@@ -79,17 +84,17 @@ internal static class MeridianHuman {
         var m=surface.native?new Material(source):new Material(shader);
         created.Add(m);
         var ids=surface.maps;
-        m.name=Title+ids[0];m.mainTexture=Texture(ids[0],false);
+        m.name=(surface.dawn?"Dawnwatch/":surface.orc?"Cinnabar/":Title)+ids[0];m.mainTexture=Texture(ids[0],false,surface.dawn,surface.orc);
         m.SetColor("_TeamColor",team);
         if(!surface.native){
             m.SetFloat("_Cutoff",.32f);m.SetFloat("_NativeAlpha",1);
             m.SetInt("_ZWrite",1);m.SetInt("_SrcBlend",(int)BlendMode.One);m.SetInt("_DstBlend",(int)BlendMode.Zero);
             m.renderQueue=(int)RenderQueue.AlphaTest;
         }
-        if(ids[1].Length>0){m.SetTexture("_NormalMap",Texture(ids[1],true));m.SetFloat("_HasNormal",1);}
-        if(ids[2].Length>0){m.SetTexture("_ORMMap",Texture(ids[2],true));m.SetFloat("_HasORM",1);}
-        if(ids[3].Length>0)m.SetTexture("_EmissionMap",Texture(ids[3],false));
-        if(ids[4].Length>0)m.SetTexture("_TeamMask",Texture(ids[4],true));
+        if(ids[1].Length>0){m.SetTexture("_NormalMap",Texture(ids[1],true,surface.dawn,surface.orc));m.SetFloat("_HasNormal",1);}
+        if(ids[2].Length>0){m.SetTexture("_ORMMap",Texture(ids[2],true,surface.dawn,surface.orc));m.SetFloat("_HasORM",1);}
+        if(ids[3].Length>0)m.SetTexture("_EmissionMap",Texture(ids[3],false,surface.dawn,surface.orc));
+        if(ids[4].Length>0)m.SetTexture("_TeamMask",Texture(ids[4],true,surface.dawn,surface.orc));
         return m;
     }
     static Material[] Dress(Entry entry,Material[] sources,int team,Shader shader,Color color){
@@ -109,10 +114,10 @@ internal static class MeridianHuman {
         readonly byte[] data;
         int offset;
         public Payload(string id){
-            var bytes=Read(id);
+            var bytes=Read(id,Dawn(id),Cinnabar(id)||HasOrcShape(id));
             Require(bytes.Length>=8&&BitConverter.ToUInt32(bytes,0)==0x3148524dU,"format MRH1");
             int count=BitConverter.ToInt32(bytes,4);
-            Require(count>0&&count<=32000000,"entry length");data=new byte[count];
+            Require(count>0&&count<=(id.EndsWith("Shape",StringComparison.Ordinal)?134217728:32000000),"entry length");data=new byte[count];
             using(var src=new MemoryStream(bytes,8,bytes.Length-8,false))
             using(var zip=new DeflateStream(src,CompressionMode.Decompress)){
                 for(int pos=0;pos<count;){int n=zip.Read(data,pos,count-pos);Require(n>0,"truncated entry");pos+=n;}
@@ -172,7 +177,7 @@ internal static class MeridianHuman {
         payload.End();
         var parts=(JArray)d["parts"];
         var entry=new Entry{surfaces=new Surface[slots+parts.Count]};
-        var mesh=new Mesh{name=Title+raw,indexFormat=total>65535?IndexFormat.UInt32:IndexFormat.UInt16};
+        var mesh=new Mesh{name=(Dawn(raw)?"Dawnwatch/":Title)+raw,indexFormat=total>65535?IndexFormat.UInt32:IndexFormat.UInt16};
         entry.mesh=mesh;
         mesh.vertices=positions;mesh.normals=normals;mesh.uv=uv;
         if(!citadel){mesh.bindposes=basis.bindposes;mesh.boneWeights=weights;}
@@ -197,11 +202,21 @@ internal static class MeridianHuman {
         for(int i=0;i<ix.Length;++i){Require(ix[i]>=0&&ix[i]<count,"delta index");ix[i]+=old;}
         for(int j=0;j<parts.Count;++j){
             var row=parts[j];int i=slots+j;
-            entry.surfaces[i]=new Surface{slot=(int)row["slot"],maps=row["maps"].Values<string>().ToArray()};
+            entry.surfaces[i]=new Surface{slot=(int)row["slot"],dawn=Dawn(raw),orc=Cinnabar(raw),maps=row["maps"].Values<string>().ToArray()};
             mesh.SetTriangles(ix,(int)row["start"],(int)row["count"],i,false);
         }
         mesh.RecalculateBounds();
         entry.profile=entry.surfaces.Select(s=>s.slot).ToArray();
+        if(Cinnabar(raw)){
+            Require((string)d["kind"]=="replace"&&slots==0&&old==0,"Cinnabar appearance type");
+            Require(entry.profile.All(k=>k>=0&&k<basis.subMeshCount),"Cinnabar animation slot");
+            entry.binding=CinnabarBinding.Load(mesh,raw,d,skin);
+        }
+        if(Dawn(raw)){
+            Require((string)d["kind"]=="replace"&&slots==0&&old==0,"Dawnwatch appearance type");
+            Require(entry.profile.All(k=>k>=0&&k<basis.subMeshCount),"Dawnwatch animation slot");
+            entry.motion=DawnData(raw,d,skin,mesh);
+        }
         if(!citadel)maps[mesh]=entry.profile;
         return entry;
     }
@@ -222,7 +237,9 @@ internal static class MeridianHuman {
             var palette= Dress(entry,original,color.r>color.b?1:0,donor.shader,color);
             var bounds=skin.localBounds;
             skin.sharedMesh=entry.mesh;skin.sharedMaterials=palette;
-            bounds.Expand(bounds.size*.15f);skin.localBounds=bounds;
+            bounds.Expand(bounds.size*(entry.motion!=null||entry.binding!=null?.45f:.15f));skin.localBounds=bounds;
+            DawnwatchRig.Attach(model,skin,entry.motion);
+            AttachOrc(model,skin,entry.binding);
             if(id=="h0A1"){
                 // Its stock appearance is a composite: four effect-prefabs
                 // stand in for the hidden primary rig. Keep just the real rig.

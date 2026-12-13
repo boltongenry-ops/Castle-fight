@@ -56,7 +56,7 @@ public sealed partial class PcGame {
             var beam=HumanMatch.ElvenBeamPulse(shot.weapon?.missile);
             if(beam!=null) {
                 if(shot.age<shot.duration&&ShowBeam036(shot))
-                    DrawElfBeam(fx,PcShotView.Position(shot,0,World),PcShotView.Position(shot,1,World),
+                    DrawElfBeam(fx,DawnSample(shot,0),PcShotView.Position(shot,1,World),
                         shot.age,shot.duration,beam);
                 continue;
             }
@@ -66,20 +66,20 @@ public sealed partial class PcGame {
             float progress=Mathf.Clamp01((shot.age-(1-alpha)*.05f)/shot.duration);
             var position=Vector2.Lerp(shot.start,shot.end,progress);
             if(!FogVisible(position)||!HumanScreenVisible(camera,World(position),.26f))continue;
-            var head=PcShotView.Position(shot,progress,World);
-            var prior=PcShotView.Position(shot,Mathf.Max(0,progress-.07f),World);
+            var head=DawnSample(shot,progress);
+            var prior=DawnSample(shot,Mathf.Max(0,progress-.07f));
             var direction=head-prior;
             for(int i=5;i>=0;i--)
-                DrawElfMissile(fx,PcShotView.Position(shot,Mathf.Max(0,progress-i*.038f),World),direction,style,i,time);
+                DrawElfMissile(fx,DawnSample(shot,Mathf.Max(0,progress-i*.038f)),direction,style,i,time);
         }
         foreach(var entry in projectileTracks) {
             var track=entry.Value;
             if(track.rosterArt!=null||track.elfArt==null||projectileRender<track.born||projectileRender>=track.orcImpact)continue;
-            var pose=track.motion.Sample(projectileRender);
+            var pose=DawnView(track,projectileRender);
             var head=pose.position;
             if(!FogVisible(new Vector2(head.x,-head.z))||!HumanScreenVisible(camera,head,.26f))continue;
             for(int i=5;i>=0;i--) {
-                var position=track.motion.Sample(Mathf.Max(track.born,projectileRender-i*.024f)).position;
+                var position=DawnView(track,Mathf.Max(track.born,projectileRender-i*.024f)).position;
                 DrawElfMissile(fx,position,pose.rotation*Vector3.forward,track.elfArt,i,time);
             }
         }
@@ -168,6 +168,7 @@ public sealed partial class PcGame {
             fx.Glow(chest,.73f,1.11f,IceWhite,fade);
             break;
         case "elven:resistance":
+            if(actor&&(actor.raw=="n006"||actor.raw=="n00Y")&&DawnPoint(actor,false,out var ward))chest=ward;
             fx.Spray(chest,age,Sunlight,9,3.17f,.52f);
             ElfArc(fx,chest,age,Sunlight,1.36f,fade);
             break;

@@ -71,12 +71,13 @@ public sealed partial class PcGame {
         AspectBeginRound(false);aspectWaiting=false;aspectOnlinePending=-1;match.Aspects[0]=-1;match.Aspects[1]=-1;
         onlineMatch=true;onlineStarted=false;onlineDecision=false;ResetBattleSocial();showVoicePanel=false;match.NetworkReplica=true;onlineReplica=new PcServerReplica(match,networkSlot,OnlineKind);
         onlineTeamOverview=null;onlineIncomeIn=null;
-        Notice("Подключение к бою: ожидаем второго игрока");StartCoroutine(NetworkLoaded());
+        Notice("Подключение к бою: ожидаем второго игрока");StartCoroutine(NetworkLoaded(true));
     }
-    IEnumerator NetworkLoaded(){
+    IEnumerator NetworkLoaded(bool opening=false){
+        var connection=network; // A resumed socket has its own ready handshake.
         int generation=versusSerial;
-        yield return HoldReadyVersus(generation);
-        if(generation==versusSerial&&onlineMatch&&network!=null)SendNetwork(new JObject { ["type"]="loaded" });
+        yield return HoldReadyVersus(generation,opening);
+        if(generation==versusSerial&&onlineMatch&&!onlineStarted&&network!=null&&network==connection)SendNetwork(new JObject { ["type"]="loaded" });
     }
     void NetworkSnapshot(JObject packet) {
         if(!onlineMatch||onlineReplica==null||match==null)return;
@@ -114,6 +115,8 @@ public sealed partial class PcGame {
                 track=new ProjectileTrack();projectileTracks[id]=track;
                 var originPoint=row["origin"] as JArray??p;var soundPoint=NetworkProjectilePoint(originPoint,relativeHeight);
                 TagRandomiusTower(track,row,soundPoint);
+                QueueDawn(track,row,soundPoint,NetworkViewSide);
+                QueueCinnabar(track,row,soundPoint,NetworkViewSide);
                 BattleAudio.For(match)?.Missile((string)row["path"],3,false,new Vector2(soundPoint.x,-soundPoint.z));
                 if(row["origin"] is JArray origin&&origin.Count==3){track.born=Mathf.Min(stamp,(float?)row["born"]??stamp);track.motion.Push(NetworkProjectilePoint(origin,relativeHeight),rotation,track.born);}
             }
@@ -153,12 +156,17 @@ public sealed partial class PcGame {
                 if(enhanced&&track.checkedNative)continue;
                 track.checkedNative=true;
                 var prefab=enhanced?RosterNativePrefab(track.rosterArt,(string)row["path"],((int?)row["t"]??0)==networkSlot?0:1):ClassicOnlineMissile(row);
-                if(prefab) {
+                if(enhanced&&track.rosterArt.key=="o009"&&HdModels.Active&&
+                    (obj=MeridianHuman.Skythorn(visuals.transform))!=null){
+                    track.sky=true;
+                }else if(prefab) {
                     obj=Instantiate(prefab,visuals.transform);
                     track.nativeModel=obj.GetComponent<ClassicProjectileModel>();
                     if(enhanced)PolishProjectile(obj,track.rosterArt);
+                    FitDawnBolt(track.rosterArt?.key,track.nativeModel);
                     if(HdArt040&&track.nativeModel)
                         track.nativeModel.UsePalette(HdMissilePalette(track.rosterArt,(string)row["path"]));
+                    FitDawnArrow(track.rosterArt?.key,track.nativeModel);
                 }
                 else {
                     if(enhanced)continue;
@@ -171,9 +179,10 @@ public sealed partial class PcGame {
                 obj.name="Сетевой снаряд "+id;
                 onlineProjectiles[id]=obj;
             }
-            var pose=track.motion.Sample(projectileRender);
+            var pose=DawnView(track,projectileRender);
             obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
-            obj.SetActive(projectileRender>=track.born&&(!HasAuthoredHumanFx||!track.Authored));
+            obj.SetActive(projectileRender>=track.born&&(!HasAuthoredHumanFx||!track.Authored)
+                &&(!track.sky||projectileRender-track.born>=.024f));
             if(row["s"] is JArray scale&&scale.Count==3)obj.transform.localScale=new Vector3((float)scale[0],(float)scale[1],(float)scale[2]);
         }
         foreach(var pair in projectileTracks)if(!liveOnlineProjectiles.Contains(pair.Key)&&float.IsPositiveInfinity(pair.Value.retire)){
@@ -181,7 +190,7 @@ public sealed partial class PcGame {
             if(effects!=null)foreach(var effect in effects.OfType<JObject>())if((string)effect["kind"]=="missile_end"&&(int?)effect["id"]==pair.Key&&effect["p"] is JArray end&&end.Count==3){
                 track.retire=Mathf.Max(track.motion.LastTime,Mathf.Min(stamp,(float?)effect["time"]??stamp));
                 var impactPoint=NetworkProjectilePoint(end);HdModels.ShotPaths.TryGetValue(pair.Key,out var missile);BattleAudio.For(match)?.Missile(missile,3,true,new Vector2(impactPoint.x,-impactPoint.z));
-                track.motion.Push(NetworkProjectilePoint(end),track.motion.Sample(track.motion.LastTime).rotation,track.retire);break;
+                track.motion.Push(NetworkProjectilePoint(end),DawnView(track,track.motion.LastTime).rotation,track.retire);break;
             }
             if(RandomiusDecoratesTowerShot(track)&&!float.IsPositiveInfinity(track.orcImpact))
                 track.retire=Mathf.Max(track.retire,track.orcImpact+.32f);

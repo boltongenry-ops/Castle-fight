@@ -90,12 +90,14 @@ public sealed partial class PcGame {
         versusLeft=versusRight=versusLeftFallback=versusRightFallback=null;
     }
     void CloseVersus(){
+        EndArrival();
         versusSerial++;versusActive=false;versusPrepared=false;mobileRoundPrepared=false;
         if(MobileContent.Active)MobileContent.Current.VersusLoading=false;
         DisposeVersusArt();
         versusWinter=choirVersus=hordeVersus=protocolVersus=abyssVersus=quackVersus=sealVersus=moonVersus=ashenVersus=false;
     }
     void BeginVersus(int a,int b,bool online){
+        arrival=null;
         DisposeVersusArt();versusSerial++;versusA=Mathf.Clamp(a,0,VersusKeys.Length-1);versusB=Mathf.Clamp(b,0,VersusKeys.Length-1);versusActive=true;versusPrepared=false;versusNetwork=online;versusAt=Time.realtimeSinceStartup;versusReadyVisible=0;versusReadyDrawFrame=-1;
         versusNameA=online?ResultPlayerName(networkSlot):"Вы";versusNameB=online?ResultPlayerName(1-networkSlot):"Компьютер";
         choirVersus=!online&&ActiveChallengeFamily==HumanMatch.ChoirTrial;
@@ -202,7 +204,7 @@ public sealed partial class PcGame {
             if(generation!=versusSerial)yield break;
         }
         RenderMatch();versusPrepared=true;
-        yield return HoldReadyVersus(generation);
+        yield return HoldReadyVersus(generation,true);
         if(generation==versusSerial){
             if(winterIntro)FrameWinterOpening();
             if(protocolIntro)UpdateProtocolIntro(false);
@@ -216,9 +218,10 @@ public sealed partial class PcGame {
         }
     }
 
-    IEnumerator HoldReadyVersus(int generation){
+    IEnumerator HoldReadyVersus(int generation,bool opening=false){
         while(versusActive&&generation==versusSerial&&versusReadyVisible<VersusReadyDuration)
             yield return null;
+        if(opening&&CanBeginArrival(generation))yield return BattleArrival(generation);
     }
 
     IEnumerator NetworkVersus(JObject packet){
@@ -244,6 +247,7 @@ public sealed partial class PcGame {
         RenderMatch();versusPrepared=true;
     }
     void DrawVersus(){
+        if(ArrivalShowing){DrawBattleArrival();return;}
         if(versusPrepared&&Event.current.type==EventType.Repaint&&versusReadyDrawFrame!=Time.frameCount){
             if(versusReadyDrawFrame>=0)versusReadyVisible+=Mathf.Min(Time.unscaledDeltaTime,.1f);
             versusReadyDrawFrame=Time.frameCount;

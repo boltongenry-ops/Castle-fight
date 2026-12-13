@@ -24,7 +24,7 @@ internal static class DesktopRefreshAssets {
         return installed;
     }
 
-    internal static IEnumerator Open(Action<float> progress) {
+    internal static IEnumerator Open(Action<float> progress,bool refreshCurrent=false) {
         if(Application.isMobilePlatform)yield break;
         string manifest=Path.Combine(Application.streamingAssetsPath,Manifest);
         if(!File.Exists(manifest))yield break;
@@ -34,17 +34,17 @@ internal static class DesktopRefreshAssets {
             packs.Add(config);
         for(int index=packs.Count-1;index>=0;index--){
             float completed=packs.Count-1-index;
-            yield return OpenPack(packs[index],value=>progress((completed+value)/packs.Count),path=>roots.Insert(0,path));
+            yield return OpenPack(packs[index],value=>progress((completed+value)/packs.Count),path=>roots.Insert(0,path),refreshCurrent&&index==0);
         }
     }
 
-    static IEnumerator OpenPack(JObject config,Action<float> progress,Action<string> ready) {
+    static IEnumerator OpenPack(JObject config,Action<float> progress,Action<string> ready,bool refresh) {
         string digest=(string)config["sha256"];
         long length=(long)config["size"];
         string url=(string)config["url"];
         string folder=Path.GetFullPath(Path.Combine(Application.persistentDataPath,"VisualPacks",digest));
         string stamp=Path.Combine(folder,"verified");
-        if(File.Exists(stamp)&&File.ReadAllText(stamp)==digest){ready(folder);progress(1);yield break;}
+        if(!refresh&&File.Exists(stamp)&&File.ReadAllText(stamp)==digest){ready(folder);progress(1);yield break;}
         Directory.CreateDirectory(folder);
         string zip=Path.Combine(folder,"art.zip");
         using(var request=UnityWebRequest.Get(url)){

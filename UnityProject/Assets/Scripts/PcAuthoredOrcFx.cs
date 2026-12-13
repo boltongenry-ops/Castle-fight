@@ -36,6 +36,8 @@ public sealed partial class PcGame {
             }
             float t=Mathf.Clamp01((shot.age-(1-alpha)*.05f)/shot.duration);
             Vector3 point=PcShotView.Position(shot,t,World);
+            if(shot.kind==5&&CinnabarStart(shot,out var hand))
+                point+=(hand-World(shot.start)-Vector3.up*shot.startHeight)*(1-t);
             if(!FogVisible(Vector2.Lerp(shot.start,shot.end,t))||!HumanScreenVisible(camera,point))continue;
             if(shot.kind==5) {
                 units.TryGetValue(shot.target,out var actor);
@@ -43,6 +45,8 @@ public sealed partial class PcGame {
                 var net=OrcNetFor(state.orcNetFlights,shot.id,actor,direction,frame);
                 float deploy=Mathf.Lerp(.19f,1f,Mathf.SmoothStep(0,1,t));
                 net.rope.Fly(point,net.direction,net.body,deploy,delta);
+                if(orcMarks.TryGetValue(shot,out _)&&units.TryGetValue(shot.sourceId,out var hunter)&&hunter)
+                    CinnabarThrow(fx,point,time,hunter.raw=="n02G",deploy);
                 net.rope.DrawFlight(fx,1);
                 continue;
             }
@@ -95,7 +99,7 @@ public sealed partial class PcGame {
         foreach(var pair in projectileTracks) {
             var track=pair.Value;
             if(track.rosterArt!=null||track.orcArt==null||projectileRender<track.born||projectileRender>=track.orcImpact)continue;
-            var pose=track.motion.Sample(projectileRender);
+            var pose=OrcViewSample(track,projectileRender);
             if(!FogVisible(new Vector2(pose.position.x,-pose.position.z))||!HumanScreenVisible(camera,pose.position))continue;
             float progress=Mathf.Clamp01((projectileRender-track.born)/track.orcFlight);
             if(track.orcArt=="net") {
@@ -104,12 +108,13 @@ public sealed partial class PcGame {
                 var net=OrcNetFor(state.orcNetFlights,pair.Key,actor,NetFacing(camera,-(pose.rotation*Vector3.forward)),frame);
                 float deploy=Mathf.Lerp(.19f,1f,Mathf.SmoothStep(0,1,progress));
                 net.rope.Fly(pose.position,net.direction,net.body,deploy,delta);
+                if(track.socketDelta.sqrMagnitude>.000001f)CinnabarThrow(fx,pose.position,Time.time,track.socketRaw=="n02G",deploy);
                 net.rope.DrawFlight(fx,1);
                 continue;
             }
             Color color=track.orcArt=="steal"?OrcViolet:track.orcArt=="acid"?OrcAcid:Ember;
             for(int i=6;i>=0;i--) {
-                var point=track.motion.Sample(Mathf.Max(track.born,projectileRender-i*.024f)).position;
+                var point=OrcViewSample(track,Mathf.Max(track.born,projectileRender-i*.024f)).position;
                 DrawOrcMissileGlow(fx,point,color,track.orcArt=="fire",i,progress);
             }
         }

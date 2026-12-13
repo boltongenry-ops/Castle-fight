@@ -575,6 +575,15 @@ public sealed partial class PcGame {
                 portraitCamera.transform.position=point+new Vector3(height*.088f,height*.02f,height*.54f);
                 portraitCamera.transform.LookAt(point);
             }
+            else if(subject!=null&&portraitModel.dawn&&portraitModel.raw=="n01Y"){
+                // The rider and his mount are one unit. Include the moving wingtips.
+                portraitModel.dawn.UpdatePose();
+                var bounds=portraitModel.BodyBounds();
+                float span=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
+                var point=bounds.center;
+                portraitCamera.transform.position=point+new Vector3(.74f,.43f,2.38f)*span;
+                portraitCamera.transform.LookAt(point);
+            }
             else if(ClassicWispBody040.IsWisp(portraitModel.raw))FrameWisp040(portraitModel);
             else if(demonTwin&&portraitModel.appearanceKey=="pepe"&&head){
                 float height=portraitModel.godotHeight;

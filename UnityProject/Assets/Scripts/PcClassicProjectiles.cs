@@ -28,6 +28,9 @@ public sealed partial class PcGame {
 
     void PolishProjectile(GameObject instance,RangedArt art) {
         if(art==null)return;
+        // The shaman's separate HD emitter shares the RGB-only green falloff sheet.
+        if(HdModels.Active&&art.key=="o003"&&instance.name.StartsWith("fx_1ffb9317c2f7-",StringComparison.Ordinal))
+            PcModel.PrepareReforgedSurfaces(instance,"fx_1ffb9317c2f7");
         if(HumanFx.projectileEnergy&&art.shape is MissileShape.FrostBreath or MissileShape.Ember)
             SoftenProjectileGlow(instance,art.shape==MissileShape.FrostBreath?.45f:.62f);
         var shader=HumanFx.projectileSurface;

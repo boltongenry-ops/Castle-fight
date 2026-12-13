@@ -9,6 +9,14 @@ public sealed partial class PcGame {
         public string poisonArt,orcArt,elfArt;
         public float orcFlight=.1f,orcImpact=float.PositiveInfinity;
         public int orcTarget=-1;
+        public bool dawnPending,dawnCast;
+        public string dawnRaw;
+        public int dawnSide;
+        public Vector3 dawnFrom,dawnDelta;
+        public bool socketPending,socketNet,sky;
+        public string socketRaw;
+        public int socketSide;
+        public Vector3 socketFrom,socketDelta;
         public float rosterCutoff=1;
         public bool soulBolt,hitscan,checkedNative;
         public ClassicProjectileModel nativeModel;
@@ -48,7 +56,7 @@ public sealed partial class PcGame {
             var track=pair.Value;
             if(projectileRender>=track.retire)retiredProjectiles.Add(pair.Key);
             if(!onlineProjectiles.TryGetValue(pair.Key,out var obj)||!obj)continue;
-            var pose=track.motion.Sample(Mathf.Min(projectileRender,track.retire));obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
+            var pose=DawnView(track,Mathf.Min(projectileRender,track.retire));obj.transform.SetPositionAndRotation(pose.position,pose.rotation);
             bool visible=projectileRender>=track.born&&(!onlineMatch||!onlineFog||FogVisible(new Vector2(pose.position.x,-pose.position.z)));
             if(track.rosterArt!=null&&HasAuthoredHumanFx) {
                 if(visible&&!track.hitscan&&projectileRender>=track.orcImpact) {
@@ -66,7 +74,7 @@ public sealed partial class PcGame {
                 float elapsed=float.IsNegativeInfinity(track.born)?projectileRender:projectileRender-track.born;
                 hd=DrawHdFlight040(null,path,pose.position,pose.rotation*Vector3.forward,elapsed);
             }
-            obj.SetActive(visible&&!hd&&!authored);
+            obj.SetActive(visible&&!hd&&!authored&&(!track.sky||projectileRender-track.born>=.024f));
         }
         foreach(int id in retiredProjectiles){
             if(onlineProjectiles.TryGetValue(id,out var obj)&&obj){var classic=obj.GetComponent<ClassicProjectileModel>();if(classic&&obj.activeSelf)Destroy(obj,classic.Finish());else Destroy(obj);}

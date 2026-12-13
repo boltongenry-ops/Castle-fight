@@ -210,34 +210,46 @@ public sealed partial class PcGame {
     }
 
     void DrawThemeSettings(){
-        AtlasSurface(new Rect(250,44,780,632),true);
-        Text(290,68,620,46,"Тема боевого интерфейса",atlasTitle);Accent(290,118,685);
-        AtlasSurface(new Rect(645,144,342,426));
+        HallHeading("Тема боевого интерфейса");
+        if(CouncilLink("settings.theme.back",new Rect(26,9,242,67),"←  К настройкам"))ThemesOpen=false;
         for(int i=0;i<HudTheme.Names.Length;i++){
-            var row=new Rect(290,145+75*i,338,59);
-            if(Button("settings.theme."+HudTheme.Keys[i],row,HudTheme.Names[i],DraftTheme==i))DraftTheme=i;
+            var hit=new Rect(68,118+i*86,430,79);
+            bool on=i==DraftTheme,hover=CouncilHot(hit);
+            if(on||hover)CitadelWash(hit,new Color(.93f,.58f,.18f,on?.26f:.13f));
+            ResultDiamond(95,hit.center.y,on?10:6,on?HallGold:HallQuiet);
+            CouncilText(new Rect(124,hit.y,365,hit.height),HudTheme.Names[i],23,on?HallGold:hover?HallIvory:HallIce,on,false,HallLeft);
+            if(CouncilTap("settings.theme."+HudTheme.Keys[i],hit))DraftTheme=i;
         }
-        var chosenTheme=HudTheme.Get(DraftTheme);
-        Text(662,152,300,39,HudTheme.Names[DraftTheme],new GUIStyle(heading){fontSize=22});
-        Text(662,202,296,59,HudTheme.Descriptions[DraftTheme],label);
-        var previewRect=new Rect(662,294,300,154);
-        AtlasTile(previewRect,false,false);
-        if(minimapTexture)Source(minimapTexture,new Rect(0,52,256,153),previewRect);
-        if(chosenTheme==null){
-            var frames=HudFrames;
-            for(int i=0;i<3;i++)Source(frames[i],new Rect(0,176,frames[i].width,336),new Rect(662+i*100,385,100,63));
-        }else{
-            var map=new Rect(668,378,69,62);
-            if(DraftTheme==3)chosenTheme.DrawRadar(new Rect(671,373,69,69));else chosenTheme.DrawDock(map);
-            chosenTheme.DrawDock(new Rect(742,389,121,51));
-            chosenTheme.DrawDock(new Rect(868,385,87,55));
-            GUI.DrawTexture(new Rect(750,398,31,31),CommandIcon(0));
-            Fill(new Rect(789,410,64,6),new Color(.25f,.61f,.31f));
-            Fill(new Rect(789,422,42,5),DraftTheme==CommandDeskTheme?new Color(.88f,.53f,.21f):new Color(.25f,.46f,.72f));
-            for(int i=0;i<3;i++)GUI.DrawTexture(new Rect(874+25*i,403,22,22),CommandIcon(i+4));
+        Fill(new Rect(509,121,1,496),HallLine);
+        CouncilText(new Rect(565,114,614,68),HudTheme.Names[DraftTheme],31,HallGold,true,false,HallLeft);
+        CouncilText(new Rect(565,185,620,74),HudTheme.Descriptions[DraftTheme],20,HallIce,false,true,HallLeft);
+        if(Event.current.type==EventType.Repaint){
+            var chosenTheme=HudTheme.Get(DraftTheme);
+            // The thumbnail is painted with the real race frame / chosen HUD.
+            // Keep the command icons sharp; no captured or cached preview image.
+            var prior=GUI.matrix;
+            try{
+                GUI.matrix=prior*Matrix4x4.TRS(new Vector3(566-662*2,276-294*2,0),Quaternion.identity,new Vector3(2,2,1));
+                var previewRect=new Rect(662,294,300,154);
+                AtlasScene(0,previewRect);
+                if(chosenTheme==null){
+                    var frames=HudFrames;
+                    for(int i=0;i<3;i++)Source(frames[i],new Rect(0,176,frames[i].width,336),new Rect(662+i*100,385,100,63));
+                }else{
+                    var map=new Rect(668,378,69,62);
+                    if(DraftTheme==3)chosenTheme.DrawRadar(new Rect(671,373,69,69));else chosenTheme.DrawDock(map);
+                    if(minimapTexture)Source(minimapTexture,new Rect(0,52,256,153),new Rect(679,396,47,26));
+                    chosenTheme.DrawDock(new Rect(742,389,121,51));
+                    chosenTheme.DrawDock(new Rect(868,385,87,55));
+                    GUI.DrawTexture(new Rect(750,398,31,31),CommandIcon(0));
+                    Fill(new Rect(789,410,64,6),new Color(.25f,.61f,.31f));
+                    Fill(new Rect(789,422,42,5),DraftTheme==CommandDeskTheme?new Color(.88f,.53f,.21f):new Color(.25f,.46f,.72f));
+                    for(int i=0;i<3;i++)GUI.DrawTexture(new Rect(874+25*i,403,22,22),CommandIcon(i+4));
+                }
+            }finally{GUI.matrix=prior;}
+            Border(new Rect(564,274,604,312),AtlasGold);
         }
-        if(Button("settings.theme.back",new Rect(290,603,240,46),"К настройкам"))ThemesOpen=false;
-        if(Button("settings.theme.apply",new Rect(675,603,300,46),"Применить",true)){ThemesOpen=false;PreviewSettings();}
+        if(CouncilPrimary("settings.theme.apply",new Rect(865,608,324,88),"Применить")){ThemesOpen=false;PreviewSettings();}
     }
 
     void DrawThemedConsole(HudTheme theme){

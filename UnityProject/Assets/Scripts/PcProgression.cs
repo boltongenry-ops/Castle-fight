@@ -226,12 +226,43 @@ public sealed partial class PcGame {
         Text(221,39,630,27,titleText,small);
         if(details.Count>0)Text(221,62,630,26,string.Join(" · ",details),small);
     }
-    void DrawChallengeResult(){if(activeChallenge==null)return;string result=!match.ChallengeVictoryEligible?"Условия испытания не выполнены":CurrentMythic?"Испытание пройдено":challengeReward>0?"+"+challengeReward+" жетонов · +"+ChallengeCatalog034.Experience(activeChallenge)+" опыта · ур. "+progression.MasteryLevel:"Испытание пройдено · награда уже получена";if(!challengeSettled&&match.ChallengeVictoryEligible){if(Button("challenge.retry-save",new Rect(450,345,380,32),"Повторить сохранение"))SettleChallenge();}else Text(450,345,380,35,result,small);
-        if(CurrentMythic&&match.ChallengeVictoryEligible){
-            if(mythicPlace>0)Text(450,512,380,30,"Ваше место · "+mythicPlace,small);
-            else if(pendingMythicScore!=null&&LobbyButton("mythic.score.open",new Rect(450,509,380,39),mythicScoreSending?"Сохраняем…":"Записать в таблицу"))SubmitPendingMythicScore();
+    // The benefit and the place use separate rows. A failed side objective
+    // must not be presented as a completed challenge or a claimed reward.
+    string TrialConditionNote(){
+        float limit=HumanMatch.F(activeChallenge,"max_seconds",float.MaxValue);
+        if(match.Elapsed>limit)return "Время вышло  ·  лимит "+TimeSpan.FromSeconds(limit).ToString(@"mm\:ss");
+        float hp=HumanMatch.F(activeChallenge,"min_castle_fraction"),shield=match.CastleHealthLimit(0);
+        if(hp>0&&match.CastleHp[0]<shield*hp)
+            return "Прочность замка  ·  "+Mathf.FloorToInt(100*Mathf.Max(0,match.CastleHp[0])/Mathf.Max(1,shield))+"% из необходимых "+Mathf.RoundToInt(100*hp)+"%";
+        float upgrades=HumanMatch.F(activeChallenge,"min_upgraded_buildings");
+        if(match.ChallengeUpgradedBuildings<upgrades)return "Улучшено построек  ·  "+match.ChallengeUpgradedBuildings+" из "+upgrades;
+        float families=HumanMatch.F(activeChallenge,"min_distinct_producers");
+        if(match.ChallengeProducerFamilies<families)return "Ветки войск  ·  "+match.ChallengeProducerFamilies+" из "+families;
+        return "Условия испытания не выполнены";
+    }
+
+    void DrawChallengeResult(){
+        if(activeChallenge==null||onlineMatch)return;
+        if(!match.ChallengeVictoryEligible){
+            FinaleLabel(new Rect(203,454,874,42),TrialConditionNote(),21,FinalePaper);
+            return;
+        }
+        if(!challengeSettled){
+            if(Button("challenge.retry-save",new Rect(450,451,380,54),"Повторить сохранение"))SettleChallenge();
+            return;
+        }
+        if(CurrentMythic){
+            if(mythicPlace>0)FinaleLabel(new Rect(260,451,760,50),"Ваше место в таблице  ·  "+mythicPlace,21,FinalePaper);
+            else if(pendingMythicScore!=null){
+                if(LobbyButton("mythic.score.open",new Rect(450,451,380,54),mythicScoreSending?"Сохраняем…":"Записать в таблицу"))SubmitPendingMythicScore();
+            }else FinaleLabel(new Rect(260,451,760,50),"Испытание пройдено",21,FinalePaper);
+        }else{
+            string reward=challengeReward>0?"+"+challengeReward+" жетонов  ·  +"+ChallengeCatalog034.Experience(activeChallenge)+" опыта  ·  ур. "+progression.MasteryLevel:
+                "Испытание пройдено  ·  награда уже получена";
+            FinaleLabel(new Rect(183,454,914,42),reward,20,FinalePaper);
         }
     }
+
     void RenderBuilderCosmetic(){
         string id=progression==null?"":AccountEquipment("aura");
         if(onlineMatch||match==null||!builders[0]){

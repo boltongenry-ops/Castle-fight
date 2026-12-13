@@ -23,6 +23,7 @@ internal sealed class ReforgedMap {
     internal string Status="";
     internal float Progress;
     internal bool Installed=>File.Exists(path);
+    internal bool InUse=>bundle&&ground.Count>0;
     UnityWebRequest request;
     AssetBundle bundle;
     readonly List<GameObject> additions=new List<GameObject>();

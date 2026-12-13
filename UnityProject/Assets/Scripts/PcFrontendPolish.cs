@@ -31,12 +31,28 @@ public sealed partial class PcGame {
     }
     bool showResourceDownloads;long resourceRemaining;float resourceNextRefresh;
     void DrawResourceDownloads(){
-        Fill(new Rect(0,0,1280,720),new Color(0,0,0,.75f));AtlasSurface(new Rect(280,140,720,430),true);Text(320,173,640,45,"Ресурсы игры",atlasTitle);Accent(320,228,640);
-        var loader=MobileContent.Current;long total=loader.TotalContentBytes;if(Time.unscaledTime>=resourceNextRefresh){resourceRemaining=loader.RemainingContentBytes;resourceNextRefresh=Time.unscaledTime+1;}long remaining=resourceRemaining;
-        Text(320,251,630,100,"На устройстве: "+((total-remaining)/1048576f).ToString("F0")+" / "+(total/1048576f).ToString("F0")+" МБ\n"+(remaining==0?"Все ресурсы уже скачаны.":"Докачать: "+(remaining/1048576f).ToString("F0")+" МБ"),label);
-        Text(320,354,630,66,"Скачайте все расы, оформление и озвучку заранее. Загрузка продолжается после обрыва; модели не загружаются в память.",small);
-        GUI.enabled=remaining>0;if(Button("resources.all",new Rect(320,438,640,48),remaining==0?"Всё скачано":"Скачать всё",true)){showResourceDownloads=false;StartCoroutine(loader.DownloadAll());}GUI.enabled=true;
-        if(Button("resources.close",new Rect(320,501,640,40),"← Назад"))showResourceDownloads=false;
+        HallHeading("Загрузки");
+        if(CouncilLink("resources.close",new Rect(26,9,242,67),"←  К настройкам"))showResourceDownloads=false;
+        HallArt(new Rect(94,143,1088,188),1,new Color(.018f,.033f,.06f,.56f));
+        CouncilText(new Rect(94,348,1088,86),"Расы, оформление карты и озвучку можно скачать заранее. После обрыва загрузка продолжится с места остановки.",20,HallIce,false,true,HallLeft);
+        var loader=MobileContent.Current;
+        if(!loader){
+            CouncilText(new Rect(94,463,1088,86),"Загрузка пакетов доступна на мобильном устройстве.",23,HallIvory,false,true,HallLeft);
+            return;
+        }
+        long total=loader.TotalContentBytes;
+        if(Time.unscaledTime>=resourceNextRefresh){
+            resourceRemaining=loader.RemainingContentBytes;resourceNextRefresh=Time.unscaledTime+1;
+        }
+        long remaining=resourceRemaining;
+        CouncilText(new Rect(94,446,1088,67),"На устройстве: "+((total-remaining)/1048576f).ToString("F0")+" / "+(total/1048576f).ToString("F0")+" МБ",24,HallIvory,true,false,HallLeft);
+        HallMeter(532,total<=0?0:1f-(float)remaining/total);
+        CouncilText(new Rect(94,589,638,85),remaining==0?"Все ресурсы уже скачаны.":"Осталось скачать: "+(remaining/1048576f).ToString("F0")+" МБ",21,HallGold,false,false,HallLeft);
+        if(remaining>0&&CouncilPrimary("resources.all",new Rect(783,588,409,87),"Скачать всё")){
+            showResourceDownloads=false;StartCoroutine(loader.DownloadAll());
+        }
     }
+
+
 }
 }

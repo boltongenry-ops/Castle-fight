@@ -8,7 +8,7 @@ public sealed partial class PcGame {
         public Vector3 start,oldEnd,end;
         public float age,oldDuration,duration;
         public int frame;
-        public bool resolvedNative;
+        public bool resolvedNative,sky;
         public GameObject native;
         public ClassicProjectileModel classic;
         public PcModel model;
@@ -35,7 +35,8 @@ public sealed partial class PcGame {
                     if(mouth)start=mouth.position;
                 }
                 if(shot.age<=.11f&&units.TryGetValue(shot.sourceId,out var shooter)&&shooter) {
-                    if(art.shape==MissileShape.FrostBreath&&shot.reflections==0)
+                    if(CinnabarStart(shot,out var origin)||DawnStart(shot,out origin))start=origin;
+                    else if(art.shape==MissileShape.FrostBreath&&shot.reflections==0)
                         start=FrostBreathMuzzle(shooter,start,shot.end-shot.start);
                     else if(shooter.raw==HumanMatch.NerubSiegeUnit)start=NerubSiegeMuzzle(shooter);
                     else if(HumanHammerPoint(shooter,out var hammer))start=hammer;
@@ -46,7 +47,7 @@ public sealed partial class PcGame {
                 flight.end=flight.oldEnd=end;
                 flight.duration=flight.oldDuration=shot.duration;
                 flight.age=shot.age;
-                flight.resolvedNative=false;
+                flight.resolvedNative=false;flight.sky=false;
                 flight.native=null;
                 flight.classic=null;
                 flight.model=null;
@@ -90,9 +91,11 @@ public sealed partial class PcGame {
             var direction=p>.002f?head-tail:Arc(flight.start,endPoint,arc,.04f)-head;
             if(!FogVisible(new Vector2(tail.x,-tail.z)))tail=head;
             bool original=PresentRosterNative(flight,shot,art,head,direction,true);
-            if(HdArt040&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom))
+            if(flight.sky&&age<.024f){flight.native.SetActive(false);continue;}
+            if(HdArt040&&!(original&&DawnShaft(art.key,flight.classic))&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom))
                 original|=DrawHdFlight040(art,shot.weapon.missile,head,direction,age);
             DrawRosterMissile(fx,art,head,tail,direction,time+shot.id*.14f,original);
+            if((art.key=="n01O"||art.key=="n02G")&&HdModels.Active&&orcMarks.TryGetValue(shot,out _))CinnabarFlight(fx,head,tail,time,art.key=="n02G");
         }
 
         retiredRosterFlights.Clear();
@@ -108,17 +111,17 @@ public sealed partial class PcGame {
             var track=pair.Value;
             var art=track.rosterArt;
             if(projectileRender<track.born)continue;
-            var pose=track.motion.Sample(projectileRender);
+            var pose=DawnView(track,projectileRender);
             if(art==null) {
                 if(fx.HasProjectileEnergy&&track.extraTexture!=null) {
-                    var prior=track.motion.Sample(Mathf.Max(track.born,projectileRender-.061f)).position;
+                    var prior=DawnView(track,Mathf.Max(track.born,projectileRender-.061f)).position;
                     DrawExtraProjectileTexture(fx,camera,track.extraTexture,pose.position,prior,time,projectileRender-track.orcImpact);
                 }
                 continue;
             }
             if(track.hitscan) {
-                DrawRosterTracer(fx,camera,art,track.motion.Sample(track.born).position,
-                    track.motion.Sample(track.orcImpact).position,projectileRender-track.born,track.orcFlight);
+                DrawRosterTracer(fx,camera,art,DawnView(track,track.born).position,
+                    DawnView(track,track.orcImpact).position,projectileRender-track.born,track.orcFlight);
                 continue;
             }
             if(projectileRender>=track.orcImpact) {
@@ -128,16 +131,18 @@ public sealed partial class PcGame {
             }
             if(track.rosterCutoff<1&&projectileRender-track.born>=track.orcFlight*track.rosterCutoff)continue;
             if(!RosterVisible(camera,pose.position))continue;
-            var tail=track.motion.Sample(Mathf.Max(track.born,projectileRender-RosterTrailTime(art,.06f))).position;
+            var tail=DawnView(track,Mathf.Max(track.born,projectileRender-RosterTrailTime(art,.06f))).position;
             var direction=pose.position-tail;
             if(direction.sqrMagnitude<.0001f)direction=pose.rotation*Vector3.forward;
             if(!FogVisible(new Vector2(tail.x,-tail.z)))tail=pose.position;
+            if(track.sky&&projectileRender-track.born<.024f)continue;
             bool original=onlineProjectiles.TryGetValue(pair.Key,out var source)&&source&&source.activeSelf;
-            if(HdArt040&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom)){
+            if(HdArt040&&!(original&&DawnShaft(art.key,track.nativeModel))&&(!original||!Application.isMobilePlatform||art.shape is MissileShape.Ice or MissileShape.FrostBreath or MissileShape.Ember or MissileShape.Venom)){
                 HdModels.ShotPaths.TryGetValue(pair.Key,out string path);
                 original|=DrawHdFlight040(art,path,pose.position,direction,projectileRender-track.born);
             }
             DrawRosterMissile(fx,art,pose.position,tail,direction,time+pair.Key*.14f,original);
+            if((art.key=="n01O"||art.key=="n02G")&&HdModels.Active&&track.socketDelta.sqrMagnitude>.000001f)CinnabarFlight(fx,pose.position,tail,time,art.key=="n02G");
         }
     }
 
@@ -148,17 +153,24 @@ public sealed partial class PcGame {
         }
         if(!flight.resolvedNative) {
             flight.resolvedNative=true;
-            var prefab=RosterNativePrefab(art,shot.weapon.missile,shot.team);
+            if(art.key=="o009"&&shot.reflections==0&&HdModels.Active&&orcMarks.TryGetValue(shot,out _)){
+                flight.native=MeridianHuman.Skythorn(visuals.transform);
+                flight.sky=flight.native!=null;
+            }
+            var prefab=flight.sky?null:RosterNativePrefab(art,shot.weapon.missile,shot.team);
             if(prefab) {
                 flight.native=Instantiate(prefab,visuals.transform);
                 PolishProjectile(flight.native,art);
                 flight.classic=flight.native.GetComponent<ClassicProjectileModel>();
+                FitDawnBolt(art.key,flight.classic);
                 if(HdArt040&&flight.classic)flight.classic.UsePalette(HdMissilePalette(art,shot.weapon.missile));
+                FitDawnArrow(art.key,flight.classic);
                 flight.model=flight.native.GetComponent<PcModel>();
             }
         }
         if(!flight.native)return false;
         PlaceRosterModel(flight.native,flight.model,flight.classic,position,direction);
+        if(flight.sky)flight.native.SetActive(shot.age>=.024f);
         return true;
     }
 
@@ -455,7 +467,7 @@ public sealed partial class PcGame {
     void DrawExtraProjectileTexture(BattleVfxBatch fx,Camera camera,HumanMatch.Shot shot,float time,float alpha) {
         float age=Mathf.Max(0,shot.age-(1-alpha)*.05f);
         float progress=Mathf.Clamp01(age/shot.duration);
-        var start=World(shot.start)+Vector3.up*shot.startHeight;
+        var start=CinnabarStart(shot,out var origin)||DawnStart(shot,out origin)?origin:World(shot.start)+Vector3.up*shot.startHeight;
         var end=World(shot.end)+Vector3.up*shot.endHeight;
         float arc=Vector2.Distance(shot.start,shot.end)*shot.arc;
         var point=Arc(start,end,arc,progress);

@@ -46,7 +46,8 @@ public sealed class NativeAppearance : MonoBehaviour {
         wallSurface=wall;trimSurface=trim;
         previous[wall]=-1;Refresh();
     }
-    float SurfaceAlpha(int i,float ms)=>config.geosets[i].Evaluate(clipInterval,ms)*
+    internal DawnwatchRig dawn;
+    float SurfaceAlpha(int i,float ms)=>dawn&&dawn.Visible(i,playing,out var alpha)?alpha:config.geosets[i].Evaluate(clipInterval,ms)*
         config.layers[i==wallSurface?trimSurface:i].Evaluate(clipInterval,ms);
     float untilRefresh;
     public float AuthoredHeight=>config?.height??2.2f;
@@ -84,7 +85,7 @@ public sealed class NativeAppearance : MonoBehaviour {
         for(int i=0;i<previous.Length;i++)previous[i]=-1;
         Refresh();
     }
-    void LateUpdate(){untilRefresh-=Time.deltaTime;if(untilRefresh<=0){untilRefresh=.05f;Refresh();}}
+    void LateUpdate(){untilRefresh-=Time.deltaTime;if(untilRefresh<=0||dawn&&dawn.HasVisibility){untilRefresh=.05f;Refresh();}}
     void Refresh() {
         if(config==null||playing==null)return;
         float time=playing.wrapMode==WrapMode.Loop?Mathf.Repeat(playing.time,playing.length):Mathf.Min(playing.time,playing.length);

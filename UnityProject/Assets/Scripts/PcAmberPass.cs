@@ -19,7 +19,7 @@ internal sealed class AmberPass {
     internal readonly AllianceCitadels Citadels=new AllianceCitadels();
     internal Texture2D Overview {get;private set;}
     internal GameObject PropsRoot {get;private set;}
-    internal bool Visible=>PropsRoot&&PropsRoot.activeSelf;
+    internal bool Visible=>PropsRoot&&originalSurfaces.Count>0; // HD may cover the procedural props while the style remains active.
     internal int DrawBatches {get;private set;}
     internal int ReplacedPlacements {get;private set;}
     internal int SurfaceLayers=>originalSurfaces.Count;
@@ -147,7 +147,8 @@ internal sealed class AmberPass {
         return found?box:new Bounds(Vector3.up*.39f,new Vector3(.82f,.86f,.82f));
     }
 
-    int BuildScenery(GameObject scenery,Transform parent){
+    internal void BuildRemaining(GameObject scenery,Transform parent,HashSet<string> skipped)=>BuildScenery(scenery,parent,skipped);
+    int BuildScenery(GameObject scenery,Transform parent,HashSet<string> skipped=null){
         var needles=new Batch("Alpine pines",Texture("Needles",true,true),new Color(.97f,1.15f,1.05f));
         var meadow=new Batch("Ferns and amber flowers",needles.Tex,new Color(1.43f,1.58f,.73f));
         var reed=new Batch("Sedges and water plants",needles.Tex,new Color(.90f,1.45f,1.11f));
@@ -166,7 +167,7 @@ internal sealed class AmberPass {
         var first=new int[batches.Length];
         foreach(var placement in scenery.GetComponentsInChildren<NativePlacement>(true)){
             string key=placement.modelKey??"";
-            if(placement.invisiblePathBlocker||key.Contains("losblocker"))continue;
+            if(placement.invisiblePathBlocker||key.Contains("losblocker")||skipped?.Contains(key)==true)continue;
             if(!footprints.TryGetValue(key,out var source)){
                 source=LocalFootprint(placement.transform);
                 footprints.Add(key,source);
@@ -514,7 +515,7 @@ public sealed partial class PcGame {
     readonly AmberPass amberPass=new AmberPass();
     bool amberPreferred,amberDraft;
 
-    IEnumerator ApplyMapEdition(){
+    IEnumerator ApplyMapBase(){
         while(MapArt.Busy)yield return null;
         if(amberPreferred){
             MapArt.Restore();

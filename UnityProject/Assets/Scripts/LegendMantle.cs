@@ -30,6 +30,9 @@ internal sealed class LegendMantle {
     readonly Color tint,core;
     readonly Transform root,head,left,right,heelL,heelR;
     readonly Transform[] eyes;
+    // The custom n02G irises are on the face paint, not the forest troll's original eye surface.
+    // Keep the eye joints and all other skins intact. Resolve local anchors once per loaded view.
+    readonly Vector3[] trapperEyes;
     struct Stamp {internal float birth;internal Vector3 point,side;internal int seed;}
     readonly Stamp[] prints=new Stamp[12];
     int written;
@@ -40,6 +43,11 @@ internal sealed class LegendMantle {
         root=body.transform;
         var bones=root.GetComponentsInChildren<Transform>(true);
         eyes=new Transform[kind==Motif.Tide?6:2];
+        if(kind==Motif.Thunder&&body.reforged&&body.raw=="n02G"&&body.appearanceKey=="n02G_ref"&&body.animatedRoot){
+            var skin=body.animatedRoot.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if(skin&&skin.sharedMesh&&MeridianHuman.Profile(skin.sharedMesh,out _))
+                trapperEyes=new Vector3[2];
+        }
         int n=0;
         foreach(var b in bones){
             switch(b.name){
@@ -51,7 +59,13 @@ internal sealed class LegendMantle {
             case "L_eye_bind_jnt":case "R_eye_bind_jnt":
             case "leftHead_L_eye_bind_jnt":case "leftHead_R_eye_bind_jnt":
             case "rightHead_L_eye_bind_jnt":case "rightHead_R_eye_bind_jnt":
-                if(n<eyes.Length)eyes[n++]=b;break;
+                if(n<eyes.Length){
+                    if(trapperEyes!=null)trapperEyes[n]=b.name=="L_eye_bind_jnt"
+                        ?new Vector3(-.206141f,-.013413f,-.035433f)
+                        :new Vector3(-.167783f,-.068253f,-.031267f);
+                    eyes[n++]=b;
+                }
+                break;
             }
         }
     }
@@ -77,17 +91,20 @@ internal sealed class LegendMantle {
         var camera=Vector3.Cross(fx.Up,fx.Right);
         float front=SmoothStep(0,1,(Vector3.Dot(camera,f)+.12f)*2.8f);
         if(front>0&&eyes[0]&&eyes[1]&&motif!=Motif.Ash){
-            float d=Clamp(Vector3.Distance(eyes[0].position,eyes[1].position),.048f*s,.24f*s);
+            var eyeL=trapperEyes==null?eyes[0].position:eyes[0].TransformPoint(trapperEyes[0]);
+            var eyeR=trapperEyes==null?eyes[1].position:eyes[1].TransformPoint(trapperEyes[1]);
+            float d=Clamp(Vector3.Distance(eyeL,eyeR),.048f*s,.24f*s);
             float r=Clamp(d*.69f,.068f*s,.144f*s);
             foreach(var b in eyes){
                 if(!b)continue;
-                var p=b.position+camera*(.46f*r)+f*(.36f*r);
+                var at=trapperEyes==null?b.position:(b==eyes[0]?eyeL:eyeR);
+                var p=at+camera*(.46f*r)+f*(.36f*r);
                 fx.Glow(p,r*2.9f,r*2.1f,tint,.66f*front*pulse);
                 fx.Glow(p,r*.86f,r*.54f,core,1.7f*front);
                 fx.Glow(p,r*3.6f,r*.17f,tint,.8f*front);
                 if(motif is Motif.Moon or Motif.Souls or Motif.Blight or Motif.Wildfire or Motif.Thunder or Motif.Jade){
                     // Two tapering filaments stream up from the outside of the eyes.
-                    var outwards=(b.position-(eyes[0].position+eyes[1].position)*.5f).normalized;
+                    var outwards=(at-(eyeL+eyeR)*.5f).normalized;
                     var start=p;
                     for(int i=1;i<=7;i++){
                         float v=i/7f;

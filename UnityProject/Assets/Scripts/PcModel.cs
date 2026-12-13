@@ -7,6 +7,9 @@ namespace CastleFight {
 public sealed class PcModel : MonoBehaviour {
     internal bool DemonicTwinSkin {get;set;}
     internal bool HdWispHidden;
+    internal DawnwatchRig dawn;
+    internal CinnabarRig cinnabar;
+    internal Transform legacyThrow;
     internal LegendMantle mantle;
     internal Transform AcidMuzzle {get;private set;}
     public bool reforged,particleOnly;public string appearanceKey;public GameObject animatedRoot;public string raw,animationProperties;public AnimationClip[] clips;public float godotHeight,visualScale=1;
@@ -199,6 +202,7 @@ public sealed class PcModel : MonoBehaviour {
         if(appearanceKey!="pepe"&&appearanceKey!="blackhand"&&appearanceKey!=PandarenArt.Appearance&&appearanceKey!=PandarenArt.CentaurAppearance&&
             appearanceKey!=PcGame.NerubWeaverAppearance&&appearanceKey!=BlackHandArt.WorkerAppearance){
             appearance=animatedRoot.AddComponent<NativeAppearance>();
+            appearance.dawn=dawn;
             appearance.Configure(string.IsNullOrEmpty(appearanceKey)?raw:appearanceKey,player);
         }
         if(!reforged&&ClassicWispBody040.IsWisp(raw))gameObject.AddComponent<ClassicWispBody040>();
@@ -248,16 +252,25 @@ public sealed class PcModel : MonoBehaviour {
     }
 
     void PlayClip(string requested,AnimationClip clip,float speed,int attackSerial){
+        if(dawn&&requested.StartsWith("Attack",StringComparison.Ordinal))speed*=dawn.AttackRate;
         player[clip.name].speed=speed;
         bool once=requested.StartsWith("Attack")||requested.StartsWith("Spell")||requested.StartsWith("Birth"),terminal=requested.StartsWith("Death");
         if(!restorePose&&pose==requested&&(!once||attackSerial==previousAttack))return;
+        if(dawn&&!terminal&&(restorePose||TerminalPose)){
+            player.Stop();dawn.ResetRig();player[clip.name].time=0;restorePose=true;
+        }
         previousAttack=attackSerial;pose=requested;player[clip.name].wrapMode=terminal||once?WrapMode.ClampForever:WrapMode.Loop;
         if(once)player[clip.name].time=0;
         if(restorePose){
             restorePose=false;
             player.Play(clip.name);
             player.Sample();
-        }else if(player.isPlaying)player.CrossFade(clip.name,.12f);else player.Play(clip.name);
+        }else if(player.isPlaying){
+            // The ballista releases after 100 ms. Its firing clip needs to
+            // take over the shaft before that, rather than after 120 ms.
+            float fade=dawn&&raw=="e005"&&requested.StartsWith("Attack")?.034f:.12f;
+            player.CrossFade(clip.name,fade);
+        }else player.Play(clip.name);
         if(appearance)appearance.SetClip(clip.name);
         if(!reforged&&ClassicWispBody040.IsWisp(raw)&&TryGetComponent<ClassicWispBody040>(out var wisp))
             wisp.SetClip(clip.name,!terminal&&!once);

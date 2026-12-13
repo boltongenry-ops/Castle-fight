@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.18";
+    string Version=>MobileContent.Active?Application.version:"0.53.19";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -23,7 +23,7 @@ public sealed partial class PcGame : MonoBehaviour {
     public TextAsset catalog,terrainBytes,terrainMetadata,waterMetadata;public NativeMapCamera controls;
     enum Page { Main,Settings,Setup,Match,Pause,Result,Viewer,Leave,Help,Teams,Network,Progression,Guide,Profile,Spectator }
     Page page=Page.Main,settingsReturn=Page.Main;
-    [Serializable] public sealed class Options {public int resolution=0,fps=60;public bool fullscreen,vsync,disableFriendViewing;public bool hdTextures=false,fogOfWar=true;public bool softFog {get=>FogOption034.Get(this);set=>FogOption034.Set(this,value);}public float volume=.8f,musicVolume=.7f,cameraSpeed=1;public int quality=1;}
+    [Serializable] public sealed class Options {public int resolution=0,fps=60;public bool fullscreen,vsync,disableFriendViewing;public bool hdTextures=false,fogOfWar=true;public bool fieldHD=true;public bool softFog {get=>FogOption034.Get(this);set=>FogOption034.Set(this,value);}public float volume=.8f,musicVolume=.7f,cameraSpeed=1;public int quality=1;}
     Options options=new Options(),draft;string settingsPath,notice="";float noticeLeft,accumulator,screenDeadline;
     int difficulty=1,startGold=250,chosen=-1,roundsChoice=1;PcSeries series;HumanMatch match;NativeMapTerrain terrain;
     readonly Dictionary<int,PcModel> units=new Dictionary<int,PcModel>(),huts=new Dictionary<int,PcModel>();
@@ -62,7 +62,7 @@ public sealed partial class PcGame : MonoBehaviour {
 #if CF_SPECTATOR_QA
         if(testMode=="spectator")testing=true;
 #endif
-        LoadSettings();if(amberPreferred||MapArt.Preferred)yield return ApplyMapEdition();LoadMatchRules();Apply(options,false);controls.HideToolbar=true;controls.TouchOverUi=TouchOverUi;controls.TouchPanAllowed=()=>chosen<0&&selectedItem<0&&string.IsNullOrEmpty(targetedSpell)&&!moveOrder;
+        LoadSettings();yield return EnsureClassicField();LoadMatchRules();Apply(options,false);controls.HideToolbar=true;controls.TouchOverUi=TouchOverUi;controls.TouchPanAllowed=()=>chosen<0&&selectedItem<0&&string.IsNullOrEmpty(targetedSpell)&&!moveOrder;
         yield return amberPass.Citadels.Load(castleObjects,controls.Terrain);
         if(amberPass.Citadels.Ready){
             amberPass.Citadels.Apply(0,raceChoice,HdModels);
@@ -110,7 +110,7 @@ public sealed partial class PcGame : MonoBehaviour {
     const float DefaultStartDistance = 1f;
     const float MinimumStartDistance = .6f;
     const float MaximumStartDistance = 1.6f;
-    sealed class StartCameraPreference { public float Distance = DefaultStartDistance; }
+    sealed class StartCameraPreference { public float Distance = DefaultStartDistance; public bool FlyIn=true; }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Options, StartCameraPreference> startCameraPreferences = new();
     static StartCameraPreference StartCamera(Options value) => startCameraPreferences.GetOrCreateValue(value);
 
@@ -124,12 +124,10 @@ public sealed partial class PcGame : MonoBehaviour {
     Camera startCameraPreview;
     RenderTexture startCameraImage;
     float renderedStartDistance;
-    void DrawStartCameraPreview() {
-        var setting = StartCamera(draft);
-        setting.Distance = Mathf.Round(AtlasSlider(1,"Стартовое расстояние",setting.Distance,
-            MinimumStartDistance,MaximumStartDistance,setting.Distance.ToString("P0",System.Globalization.CultureInfo.InvariantCulture))*100)/100;
-        Text(415,271,680,30,"Предпросмотр · начало сражения",small);
-        Rect frame = new Rect(415,305,696,263);
+    bool BattleFlyInEnabled=>StartCamera(options).FlyIn;
+
+    void DrawStartCameraPreview(Rect frame) {
+        var setting=StartCamera(draft);
         Fill(frame,AtlasGold);
         Rect image = new Rect(frame.x+2,frame.y+2,frame.width-4,frame.height-4);
         Fill(image,new Color(.04f,.06f,.04f));
@@ -169,10 +167,12 @@ public sealed partial class PcGame : MonoBehaviour {
         // Soft fog is opt-in: older settings files keep the original opaque shroud.
         if(File.Exists(settingsPath))try{options.softFog=(bool?)JObject.Parse(File.ReadAllText(settingsPath))["softFog"]??false;}catch(Exception){options.softFog=false;}
         StartCamera(options).Distance=DefaultStartDistance;
+        StartCamera(options).FlyIn=true;
         HudThemePreference.For(options).Choice=0;
         if(File.Exists(settingsPath))try{
             var saved=JObject.Parse(File.ReadAllText(settingsPath));
             StartCamera(options).Distance=ReadStartCameraDistance(saved["startCameraDistance"]);
+            if(saved["battleFlyIn"]?.Type==JTokenType.Boolean)StartCamera(options).FlyIn=(bool)saved["battleFlyIn"];
             var choice=saved["hudTheme"];
             HudThemePreference.For(options).Choice=HudTheme.Parse(choice?.Type==JTokenType.String?(string)choice:null);
         }catch(Newtonsoft.Json.JsonException){}
@@ -195,22 +195,23 @@ public sealed partial class PcGame : MonoBehaviour {
         var result=JsonUtility.FromJson<Options>(JsonUtility.ToJson(value));result.softFog=value.softFog;
         HudThemePreference.For(result).Choice=HudThemePreference.For(value).Choice;
         StartCamera(result).Distance=StartCamera(value).Distance;
+        StartCamera(result).FlyIn=StartCamera(value).FlyIn;
         return result;
     }
     void OpenSettings(){settingsReturn=page;campaignSettingsTab=0;draft=Copy(options);amberDraft=amberPreferred;MapArt.Draft=MapArt.Preferred;MapArt.Panel=false;HdModels.Draft=HdModels.Preferred;HdModels.Panel=false;page=Page.Settings;}
     void SaveSettings() {
         options=Copy(draft);Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(settingsPath)));
         string temp=settingsPath+".tmp";var saved=JObject.Parse(JsonUtility.ToJson(options,true));saved["softFog"]=options.softFog;saved["modelStyle"]="reforged";
-        saved["mapStyle"]=amberDraft?AmberPass.Key:MapArt.Draft?"reforged":"classic";saved["hudTheme"]=HudTheme.Keys[HudThemeIndex];saved["startCameraDistance"]=StartCamera(options).Distance;File.WriteAllText(temp,saved.ToString());
+        saved["mapStyle"]="classic";saved["fieldHD"]=true;saved["hudTheme"]=HudTheme.Keys[HudThemeIndex];saved["startCameraDistance"]=StartCamera(options).Distance;saved["battleFlyIn"]=BattleFlyInEnabled;File.WriteAllText(temp,saved.ToString());
         if(File.Exists(settingsPath))File.Replace(temp,settingsPath,null);else File.Move(temp,settingsPath);
-        amberPreferred=amberDraft;MapArt.Preferred=!amberDraft&&MapArt.Draft;StartCoroutine(ApplyMapEdition());
+        ClassicPreferences();
         Apply(options,false);confirmDisplay=false;page=settingsReturn;Notice("Настройки сохранены");
     }
     bool pauseVolumeDirty;
     void SaveVolumePreference() {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(settingsPath)));
         string temp=settingsPath+".tmp";var saved=JObject.Parse(JsonUtility.ToJson(options,true));saved["softFog"]=options.softFog;saved["modelStyle"]="reforged";
-        saved["mapStyle"]=amberPreferred?AmberPass.Key:MapArt.Preferred?"reforged":"classic";saved["hudTheme"]=HudTheme.Keys[HudThemeIndex];saved["startCameraDistance"]=StartCamera(options).Distance;File.WriteAllText(temp,saved.ToString());
+        saved["mapStyle"]="classic";saved["fieldHD"]=true;saved["hudTheme"]=HudTheme.Keys[HudThemeIndex];saved["startCameraDistance"]=StartCamera(options).Distance;saved["battleFlyIn"]=BattleFlyInEnabled;File.WriteAllText(temp,saved.ToString());
         if(File.Exists(settingsPath))File.Replace(temp,settingsPath,null);else File.Move(temp,settingsPath);
         if(draft!=null)draft.volume=options.volume;
         pauseVolumeDirty=false;
@@ -220,12 +221,12 @@ public sealed partial class PcGame : MonoBehaviour {
         if(changed){Apply(draft,true);confirmDisplay=true;screenDeadline=Time.unscaledTime+15;}
         else SaveSettings();
     }
-    void RevertDisplay(){Apply(options,true);confirmDisplay=false;}
+    void RevertDisplay(){Apply(options,true);confirmDisplay=false;draft.resolution=options.resolution;draft.fullscreen=options.fullscreen;}
     void Notice(string text){notice=text;noticeLeft=4;}
     void NewMatch() {if(activeChallenge==null)SaveMatchRules();series=new PcSeries(roundsChoice);StartRound();}
     void StartRound()=>CreateRound(false);
     void CreateRound(bool sandbox) {
-        if(!sandbox){if(sandboxOpen)ReleaseSandbox();BeginMatchReward();}
+        if(!sandbox){if(sandboxOpen)ReleaseSandbox();ResetFinale();BeginMatchReward();}
         ClearMatch();
         // Godot match_state.choose_races: random mode redraws both sides every round.
         if(!sandbox&&matchMode==1&&!mobileRoundPrepared){raceChoice=RandomStagedRace(-1);botRaceChoice=RandomStagedRace(raceChoice);}mobileRoundPrepared=false;
@@ -278,6 +279,7 @@ public sealed partial class PcGame : MonoBehaviour {
     readonly bool[] meridianCastle={false,false};
 
     void ClearMatch() {
+        arrival=null;
         ClearPrimarchPresentation();
         ClearRandomiusPresentation();
         ClearBattleAtmosphere();
@@ -399,6 +401,7 @@ public sealed partial class PcGame : MonoBehaviour {
     }
     void Tick(float dt) {match.Step(dt);if(match.EluneSplitPending&&!moonScene){BeginMoonSplitScene();return;}if(match.EluneQueenPending&&!moonScene){BeginMoonSplitScene(true);return;}if(match.ExpertEmergencePending&&!match.Finished){BeginYurneroScene();return;}if(match.QuackRitualPending&&!match.Finished){BeginQuackReversal();return;}if(match.WinterAwakeningPending&&!match.Finished){BeginWinterFinale();return;}if(match.ProtocolMarch&&!protocolMarchSeen&&!match.Finished)BeginProtocolMarchIntro();if(match.Finished&&(page==Page.Match||page==Page.Teams)){series.FinishRound(match.Winner);SettleChallenge();SettleMatchReward();page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);Debug.Log("CF_PC_MATCH_END winner="+match.Winner+" time="+match.Elapsed);}}
     void Update() {
+        if(enteringField)return;
         if(MeridianHuman.Warning!=null)Notice(MeridianHuman.TakeWarning());
         if(startCameraPreview&&(page!=Page.Settings||campaignSettingsTab!=2))ReleaseStartCameraPreview();
         if(MobileContent.Active&&MobileContent.Current.Busy){controls.InputBlocked=true;if(network!=null)PollLobby();UpdateVoiceControls();return;}
@@ -457,8 +460,7 @@ public sealed partial class PcGame : MonoBehaviour {
             else if(page==Page.Match&&buildMenu)buildMenu=false;
             else if(page==Page.Match)page=Page.Pause;
             else if(page==Page.Pause||page==Page.Leave||page==Page.Help||page==Page.Teams){if(page==Page.Pause&&pauseVolumeDirty)SaveVolumePreference();page=Page.Match;}
-            else if(page==Page.Settings&&HdModels.Panel){if(HdModels.Busy)HdModels.Cancel();else HdModels.Panel=false;}
-            else if(page==Page.Settings){page=settingsReturn;}
+            else if(page==Page.Settings)BackFromSettingsHall();
             else if(page==Page.Network&&showStickerPicker)showStickerPicker=false;
             else if(RoomBannersActive&&CloseRoomSheet())return;
             else if((page==Page.Network||page==Page.Profile||page==Page.Progression&&expertDuoTab)&&showNetworkProfile)CloseNetworkAccount();
@@ -723,7 +725,8 @@ public sealed partial class PcGame : MonoBehaviour {
             if(!projectiles.TryGetValue(shot.id,out var view)){
                 view=new GameObject("Projectile "+shot.id).AddComponent<PcShotView>();
                 view.transform.SetParent(visuals.transform);view.Setup(shot.kind,shellMaterial,tracerMaterial,impactMaterial);projectiles.Add(shot.id,view);
-                if(hasDemon&&shooter.raw=="n02L"&&shot.age<=.1f){
+                if(CinnabarStart(shot,out var socket)||DawnStart(shot,out socket))launch=socket;
+                else if(hasDemon&&shooter.raw=="n02L"&&shot.age<=.1f){
                     var hand=Array.Find(shooter.GetComponentsInChildren<Transform>(),bone=>bone.name=="Hand_r");
                     if(hand)launch=hand.position;
                 }
@@ -737,6 +740,7 @@ public sealed partial class PcGame : MonoBehaviour {
             var hd=HdArt040?HdGeometry040(HdMissileKey040(shot.weapon?.missile)??ClassicWeaponKey(shot),HumanMatch.SideOf(shot.team)):null;
             Vector3? contact=null;
             if(shot.kind==3&&shot.weapon?.attack=="pierce"&&units.TryGetValue(shot.target,out var guard)&&HumanShieldPoint(guard,out var hit,out _))contact=hit;
+            view.dawnBolt=hd&&(shot.kind==2||shot.kind==3)&&shot.line>=0&&shot.line<match.Lines.Length&&match.Lines[shot.line].unit=="e005";
             view.Draw(shot,World,(1-alpha)*.05f,options.hdTextures&&ReplaceMissile(shot),hd?hd:NativeMissilePrefab(shot),
                 hd&&shot.kind!=4?null:drawHdShot,launch,contact,hd?HdMissilePalette(null,shot.weapon?.missile):(Color?)null);
         }
@@ -875,13 +879,16 @@ public sealed partial class PcGame : MonoBehaviour {
         return clicked;
     }
     void OnGUI() {
+        if(fieldFailure){DrawFieldProblem();return;}
+        if(enteringField){DrawLoadingScreen();return;}
         if(polishLoadingPreview){ContentLoadingScreen.Draw(loadingBackground,loadingSiege,warcraftFont,"Скачиваем модели и оформление · 284 / 765 МБ",.37f,"",true,previewTime:loadingPreviewTime);return;}
         if(MobileContent.Active&&MobileContent.Current.Busy&&!versusActive&&!ArenaModal&&!ArenaDraft)return;
         if(terrain==null){DrawLoadingScreen();return;}InitGui();UpdateGuiMetrics();if(introPlaying){DrawIntroScreen();return;}
         if(versusActive&&versusWinter)Fill(new Rect(0,0,Screen.width,Screen.height),Color.black);
         else if(WorkshopVisible)DrawFrontendBleed();
         else if(page==Page.Main||page==Page.Setup||page==Page.Progression||page==Page.Profile||page==Page.Network||page==Page.Guide||(page==Page.Settings&&settingsReturn==Page.Main))DrawFrontendBleed();
-        if(!versusActive&&match!=null&&page!=Page.Viewer&&quackScene==QuackScene.None)DrawWorldFog();
+        if(ArrivalShowing)DrawArrivalFog();
+        else if(!versusActive&&match!=null&&page!=Page.Viewer&&quackScene==QuackScene.None)DrawWorldFog();
         Matrix4x4 previous=GUI.matrix;GUI.matrix=Matrix4x4.TRS(new Vector3(guiOrigin.x,guiOrigin.y,0),Quaternion.identity,Vector3.one*guiScale);
         if(fqQuick)FqGuard();
         // An authoritative match offer owns input even over a popup, profile,
@@ -928,7 +935,11 @@ public sealed partial class PcGame : MonoBehaviour {
             // an unmodified GUI transform on both MouseDown and MouseUp.
             if(showArenaDock&&CouncilTap("arena.resume",ArenaDock)){OpenRankedHall();return;}
         if(mythicGuestPrompt&&pendingMythicScore!=null&&(page==Page.Result||page==Page.Progression)){
-            DrawMythicStandingPrompt();GUI.matrix=previous;return;
+            // A recorded boss clear still deserves its wings. Keep the existing
+            // score prompt modal, just defer it through the short reveal.
+            if(page==Page.Result&&HasPlayerFinale&&!FinaleRevealed)DrawBattleFinale(true);
+            else DrawMythicStandingPrompt();
+            GUI.matrix=previous;return;
         }
         if(storeReveal!=null){DrawAcquiredSet();GUI.matrix=previous;return;}
         if(showUpdatePanel){DrawGameUpdates();GUI.matrix=previous;return;}
@@ -948,14 +959,12 @@ public sealed partial class PcGame : MonoBehaviour {
             Box(new Rect(16,16,1248,64));if(Button("viewer.back",new Rect(29,26,192,44),"← Главное меню"))MainMenu();
             string[] ids={"west","river","east","top"},texts={"Моя база","Река","Восток","Вся карта"};
             for(int i=0;i<4;i++)if(Button("view."+ids[i],new Rect(242+i*164,26,150,44),texts[i]))controls.Focus(ids[i]);
-            if(Button("viewer.map-settings",new Rect(938,26,309,44),"Оформление карты")){
-                OpenSettings();campaignSettingsTab=3;HdModels.Panel=true;MapArt.Panel=true;
-            }
+            CouncilText(new Rect(938,26,309,44),"Классическая HD",19,HallGold,true);
         } else if(page==Page.Help||page==Page.Teams)DrawInfoPanel();
         else if(page==Page.Pause||page==Page.Leave||page==Page.Result)DrawOverlay();
         if(showStickerPicker&&page==Page.Progression)DrawStickerPicker();
         DrawNetworkRecovery();
-        if(!versusActive&&noticeLeft>0&&page!=Page.Match){if(page==Page.Main)DrawCitadelNotice();else if(page==Page.Progression&&!progressShop)DrawGalleryNotice();else if(RoomBannersActive)DrawRoomNotice();else Text(460,672,790,34,notice,small);}
+        if(!versusActive&&noticeLeft>0&&page!=Page.Match&&page!=Page.Settings){if(page==Page.Main)DrawCitadelNotice();else if(page==Page.Progression&&!progressShop)DrawGalleryNotice();else if(RoomBannersActive)DrawRoomNotice();else Text(460,672,790,34,notice,small);}
         if(testing&&combat030Gallery)DrawCombat030Gallery();
         if(hubModal){
             if(hideInput&&!notificationInput)Event.current.type=inputEvent;
@@ -983,16 +992,13 @@ public sealed partial class PcGame : MonoBehaviour {
         DrawRaceSelect();
     }
     void DrawSettings() {
-        if(settingsReturn==Page.Main)DrawMenuBackground();
+        EnsureCampaignStyles();
+        HallBackdrop();
         if(showResourceDownloads){DrawResourceDownloads();return;}
         if(HdModels.Panel){DrawModelSettings();return;}
         if(ThemesOpen){DrawThemeSettings();return;}
         DrawCampaignSettings();
-        if(confirmDisplay) {
-            Box(new Rect(360,230,560,220));Text(390,257,500,69,"Сохранить новый режим экрана?\nОткат через "+Mathf.CeilToInt(screenDeadline-Time.unscaledTime)+" сек.",label);
-            if(Button("settings.keep",new Rect(390,362,230,48),"Сохранить",true))SaveSettings();
-            if(Button("settings.revert",new Rect(650,362,230,48),"Вернуть"))RevertDisplay();
-        }
+        if(confirmDisplay)HallDisplayDialog();
     }
     void DrawMatch() {
         bool interactive=GUI.enabled;
@@ -1004,11 +1010,11 @@ public sealed partial class PcGame : MonoBehaviour {
         DrawSpellDetails();
     }
     void DrawOverlay() {
-        if(page==Page.Result&&onlineMatch){DrawOnlineResult();return;}
+        if(page==Page.Result){if(HasPlayerFinale)DrawBattleFinale(false);return;}
         GUI.enabled=false;if(match!=null)DrawMatch();GUI.enabled=true;
         Fill(new Rect(0,0,1280,720),new Color(.015f,.022f,.015f,.73f));
         AtlasSurface(new Rect(410,145,460,445),true);Accent(450,187,50);
-        string caption=page==Page.Result?(match.Winner==0?"Победа":match.Winner==1?"Поражение":"Ничья"):page==Page.Leave?"Завершить матч?":"Пауза";
+        string caption=page==Page.Leave?"Завершить матч?":"Пауза";
         Text(450,215,380,60,caption,heading);
         if(page==Page.Pause) {
             if(Button("pause.resume",new Rect(450,278,380,46),"Продолжить",true)){if(pauseVolumeDirty)SaveVolumePreference();page=Page.Match;}
@@ -1027,32 +1033,9 @@ public sealed partial class PcGame : MonoBehaviour {
             Text(450,293,380,50,"Текущий раунд будет завершён.",label);
             if(Button("leave.confirm",new Rect(450,375,380,48),"Да, сдаться")){if(onlineMatch)NetworkReturnToMenu();else{match.Surrender(0);series.FinishRound(match.Winner);SettleChallenge();SettleMatchReward();page=Page.Result;}}
             if(Button("leave.cancel",new Rect(450,440,380,48),"Вернуться в матч",true))page=Page.Match;
-        } else {
-            string reason=MatchOutcomeReason(out Color reasonCol);
-            DrawLobbyPill(new Rect(450,262,380,24),reason,new Color(.045f,.072f,.058f,.95f),new Color(reasonCol.r,reasonCol.g,reasonCol.b,.6f),reasonCol,11);
-            Text(450,294,380,68,(series.Finished?"Серия завершена":"Раунд "+series.Round+" / "+series.Rounds)+" · счёт "+series.Wins[0]+":"+series.Wins[1]+"\nВремя: "+TimeSpan.FromSeconds(match.Elapsed).ToString(@"mm\:ss")+" · Погибло: "+match.Kills,label);
-            DrawChallengeResult();DrawMatchReward(new Rect(450,508,380,64));GUI.enabled=!onlineMatch||!onlineDecision;
-            if(Button("result.again",new Rect(450,385,380,48),onlineMatch&&onlineDecision?"Ожидаем соперника":series.Finished?"Реванш":series.Draw?"Переиграть раунд":"Следующий раунд",true)){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="next_round" });}else if(series.Finished){skipNextIntro=true;BeginOfflineVersus();}else if(series.Advance()){skipNextIntro=true;BeginOfflineVersus(true);}}
-            if(Button("result.menu",new Rect(450,450,380,48),onlineMatch?"Вернуться в комнату":"Главное меню")){if(onlineMatch){onlineDecision=true;SendNetwork(new JObject { ["type"]="return_lobby" });}else{MainMenu();GUI.enabled=true;return;}}GUI.enabled=true;
-            if(match!=null&&(match.PlayerUnitDamage.Count>0||match.PlayerCastleDamage>0)){
-                var mvp=new Rect(884,210,308,295);
-                Box(mvp);
-                Text(mvp.x+16,mvp.y+12,mvp.width-32,30,"Итоги боя · MVP",new GUIStyle(heading){fontSize=20});
-                var top=match.PlayerUnitDamage.OrderByDescending(kv=>kv.Value).Take(4).ToArray();
-                float maxDmg=top.Length>0?Mathf.Max(1f,top[0].Value):1f;
-                for(int i=0;i<top.Length;i++){
-                    float ry=mvp.y+50+i*42;
-                    Text(mvp.x+16,ry,mvp.width-110,20,(i+1)+". "+top[i].Key,small);
-                    GUI.Label(new Rect(mvp.xMax-94,ry,78,20),Mathf.RoundToInt(top[i].Value).ToString("N0"),new GUIStyle(small){alignment=TextAnchor.MiddleRight,normal={textColor=new Color(1f,.84f,.42f)}});
-                    Fill(new Rect(mvp.x+16,ry+23,mvp.width-32,6),new Color(.14f,.12f,.10f));
-                    Fill(new Rect(mvp.x+16,ry+23,(mvp.width-32)*(top[i].Value/maxDmg),6),i==0?new Color(.96f,.68f,.20f):new Color(.64f,.52f,.32f));
-                }
-                Text(mvp.x+16,mvp.yMax-62,mvp.width-32,24,"Урон по замку: "+Mathf.RoundToInt(match.PlayerCastleDamage).ToString("N0"),small);
-                Text(mvp.x+16,mvp.yMax-36,mvp.width-32,24,"Итоговый доход: +"+Mathf.RoundToInt(match.Income(0))+" / 10 с",small);
-            }
         }
     }
-    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MeridianHuman.Clear();MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);DisposeFriendInk();if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){ReleaseField();DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MeridianHuman.Clear();MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);DisposeFriendInk();if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(finaleFeather)Destroy(finaleFeather);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

@@ -53,7 +53,8 @@ public sealed class NativeMapCamera : MonoBehaviour {
         }
         shown=target;shownDistance=distance;Apply();
     }
-    const float MatchStartDistance=2000f/30;
+    internal void ResetOpeningDrag(){previousPointer=Input.mousePosition;panFinger=-1;pinch=0;pinchAccepted=false;}
+    internal const float MatchStartDistance=2000f/30;
     Vector3 MatchStartTarget()=>terrain.Position(-4544,448);
     public void FocusMatchStart(float zoomFactor)=>FocusWorld(MatchStartTarget(),MatchStartDistance*zoomFactor);
 

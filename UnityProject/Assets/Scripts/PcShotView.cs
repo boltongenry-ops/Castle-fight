@@ -26,6 +26,7 @@ public sealed class PcShotView : MonoBehaviour {
     public PcModel NativeModel=>nativeModel;
     public GameObject NativeObject=>nativeObject;
     public bool VisualHit {get;private set;}
+    internal bool dawnBolt;
     public void Finish(){if(!nativeObject||!gameObject.activeInHierarchy)return;var classic=nativeObject.GetComponent<ClassicProjectileModel>();if(!classic)return;nativeObject.transform.SetParent(transform.parent,true);Destroy(nativeObject,classic.Finish());nativeObject=null;}
     public void Setup(int kind,Material shell,Material tracer,Material impact) {
         block=new MaterialPropertyBlock();
@@ -95,7 +96,10 @@ public sealed class PcShotView : MonoBehaviour {
             if(prefab!=nativePrefab){
                 if(nativeObject)Destroy(nativeObject);
                 nativeObject=Instantiate(prefab,transform);nativeModel=nativeObject.GetComponent<PcModel>();nativePrefab=prefab;
-                if(hdTint.HasValue&&nativeObject.TryGetComponent<ClassicProjectileModel>(out var styled))styled.UsePalette(hdTint.Value);
+                if(hdTint.HasValue&&nativeObject.TryGetComponent<ClassicProjectileModel>(out var styled)){
+                    styled.UsePalette(hdTint.Value);
+                    if(dawnBolt)PcGame.FitDawnBolt("e005",styled);
+                }
             }
             if(body)body.gameObject.SetActive(false);flash.gameObject.SetActive(false);streak.gameObject.SetActive(false);nativeObject.SetActive(true);
             nativeObject.transform.position=DrawPosition(s,s.kind==1?1:t,world);
