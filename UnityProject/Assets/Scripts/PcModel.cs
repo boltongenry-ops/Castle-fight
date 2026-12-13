@@ -188,6 +188,7 @@ public sealed class PcModel : MonoBehaviour {
                 }
             }
             PrepareReforgedSurfaces(gameObject,raw);
+            if(raw!="hcas")MeridianHuman.Bind(this);
         }
         if(particleOnly||appearanceKey=="blackhand"&&clips.Length==0)return;
         foreach(var animator in GetComponentsInChildren<Animator>())animator.enabled=false;
@@ -203,6 +204,12 @@ public sealed class PcModel : MonoBehaviour {
         if(!reforged&&ClassicWispBody040.IsWisp(raw))gameObject.AddComponent<ClassicWispBody040>();
         if(raw=="h01O"&&!reforged)PrepareSoulTower();
         Play("Stand");
+    }
+    internal bool PrepareHumanCastle(){
+        if(raw!="hcas"||!appearance||!MeridianHuman.Bind(this))return false;
+        appearance.Configure(appearanceKey,player);
+        var idle=StandClip();if(idle)appearance.SetClip(idle.name);
+        return true;
     }
     void OnDisable(){
         mantle?.Reset();

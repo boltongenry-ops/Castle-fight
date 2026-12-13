@@ -18,7 +18,7 @@ internal sealed class AllianceCitadels {
         public Material material;
         public Texture2D atlas;
         public Renderer[] originals;
-        public int race=-1;
+        public int race=-1;public bool meridian;
     }
 
     static byte[] Read(string name,string extension){
@@ -85,9 +85,23 @@ internal sealed class AllianceCitadels {
         Debug.Log("CF_CITADEL_GEOMETRY_READY "+mesh.vertexCount);
     }
 
-    internal bool Apply(int team,int race){
+    internal bool Apply(int team,int race,ReforgedModelPack hd=null){
         var side=sides[team];
         if(!side.model)return false;
+        bool human=race==0&&hd!=null&&hd.Active;
+        if(human&&(side.meridian||MeridianHuman.Citadel(team,hd,side.model))){
+            if(!side.meridian){
+                side.meridian=true;
+                side.model.SetActive(true);
+                foreach(var old in side.originals)if(old)old.enabled=false;
+            }
+            return true;
+        }
+        if(side.meridian){
+            side.model.GetComponent<MeshFilter>().sharedMesh=mesh;
+            side.model.GetComponent<MeshRenderer>().sharedMaterial=side.material;
+            side.meridian=false;
+        }
         if(side.race!=race||!side.atlas){
             string name=CastleThemes.RaceName(race);
             var bytes=Read(name,".jpg");
@@ -117,7 +131,7 @@ internal sealed class AllianceCitadels {
             if(side.material)Object.Destroy(side.material);
             if(side.originals!=null)foreach(var old in side.originals)if(old)old.enabled=true;
             side.model=null;side.atlas=null;side.material=null;
-            side.originals=null;side.race=-1;
+            side.originals=null;side.race=-1;side.meridian=false;
         }
         importer?.Dispose();
         importer=null;

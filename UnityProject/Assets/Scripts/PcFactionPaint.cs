@@ -215,6 +215,7 @@ public sealed partial class PcGame {
                 var original=materials[i];
                 if(!original||!original.mainTexture)continue;
                 string name=original.mainTexture.name;
+                if(name.StartsWith("Meridian/",StringComparison.Ordinal))continue;
                 if(name.StartsWith("TrialPaint-",StringComparison.Ordinal)){applied|=trial;continue;}
                 if(name.StartsWith("ArchitecturePaint-",StringComparison.Ordinal)||
                     !trial&&(name.StartsWith("ReforgedPaint-",StringComparison.Ordinal)||name.StartsWith("ReforgedHeraldry-",StringComparison.Ordinal)||

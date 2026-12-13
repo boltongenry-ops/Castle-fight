@@ -33,6 +33,7 @@ public sealed partial class PcGame {
         // can safely share the complete HD druid rig and animation set.
         string raw=building&&catalogId!=null?catalogId:source&&source.raw=="e00J"?"e007":source?source.raw:null;
         var upgraded=HdModels.Model(raw,team);
+        if(!upgraded&&MeridianHuman.Supports(raw))MeridianHuman.Report(raw,new InvalidOperationException("Reforged prefab unavailable"));
         return upgraded?upgraded:classic;
     }
     string BotRaceName=>RaceTitle(matchBotRace);

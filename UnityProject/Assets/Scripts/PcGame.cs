@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CastleFight {
 public sealed partial class PcGame : MonoBehaviour {
     public GameObject[] unitModels,buildingModels,builderModels,castleObjects;public Material overlayMaterial;
-    string Version=>MobileContent.Active?Application.version:"0.53.17";
+    string Version=>MobileContent.Active?Application.version:"0.53.18";
     public GameObject[] reforgedUnits,reforgedBuildings,reforgedBuilders,reforgedCastles;
     readonly PcModel[] castleViews=new PcModel[2];
     GameObject[] UnitModels=>OrcsInMatch?(options.hdTextures?orcPack.hdUnits:orcPack.units):options.hdTextures&&reforgedUnits!=null&&reforgedUnits.Length>0?reforgedUnits:unitModels;
@@ -65,8 +65,8 @@ public sealed partial class PcGame : MonoBehaviour {
         LoadSettings();if(amberPreferred||MapArt.Preferred)yield return ApplyMapEdition();LoadMatchRules();Apply(options,false);controls.HideToolbar=true;controls.TouchOverUi=TouchOverUi;controls.TouchPanAllowed=()=>chosen<0&&selectedItem<0&&string.IsNullOrEmpty(targetedSpell)&&!moveOrder;
         yield return amberPass.Citadels.Load(castleObjects,controls.Terrain);
         if(amberPass.Citadels.Ready){
-            amberPass.Citadels.Apply(0,raceChoice);
-            amberPass.Citadels.Apply(1,botRaceChoice<0?raceChoice:botRaceChoice);
+            amberPass.Citadels.Apply(0,raceChoice,HdModels);
+            amberPass.Citadels.Apply(1,botRaceChoice<0?raceChoice:botRaceChoice,HdModels);
         }
         controls.AllowGridToggle=false;controls.buildGrid.SetActive(false);
         if(testing&&!MobileContent.Active&&testMode!="spectator"&&testMode!="hud-themes"&&testMode!="workshop038"&&testMode!="models039"&&testMode!="art040"&&testMode!="pepe"&&testMode!="battle-help"&&testMode!="battle-social"&&testMode!="mythic-winter"&&testMode!="castle-themes"&&testMode!="cursed-horde"&&testMode!="ground-march")PreserveAssetAuditForHistoricalTests();
@@ -275,6 +275,7 @@ public sealed partial class PcGame : MonoBehaviour {
     }
 
     readonly CastleThemes castleThemes = new CastleThemes();
+    readonly bool[] meridianCastle={false,false};
 
     void ClearMatch() {
         ClearPrimarchPresentation();
@@ -398,6 +399,7 @@ public sealed partial class PcGame : MonoBehaviour {
     }
     void Tick(float dt) {match.Step(dt);if(match.EluneSplitPending&&!moonScene){BeginMoonSplitScene();return;}if(match.EluneQueenPending&&!moonScene){BeginMoonSplitScene(true);return;}if(match.ExpertEmergencePending&&!match.Finished){BeginYurneroScene();return;}if(match.QuackRitualPending&&!match.Finished){BeginQuackReversal();return;}if(match.WinterAwakeningPending&&!match.Finished){BeginWinterFinale();return;}if(match.ProtocolMarch&&!protocolMarchSeen&&!match.Finished)BeginProtocolMarchIntro();if(match.Finished&&(page==Page.Match||page==Page.Teams)){series.FinishRound(match.Winner);SettleChallenge();SettleMatchReward();page=Page.Result;chosen=-1;controls.buildGrid.SetActive(false);Debug.Log("CF_PC_MATCH_END winner="+match.Winner+" time="+match.Elapsed);}}
     void Update() {
+        if(MeridianHuman.Warning!=null)Notice(MeridianHuman.TakeWarning());
         if(startCameraPreview&&(page!=Page.Settings||campaignSettingsTab!=2))ReleaseStartCameraPreview();
         if(MobileContent.Active&&MobileContent.Current.Busy){controls.InputBlocked=true;if(network!=null)PollLobby();UpdateVoiceControls();return;}
         if(terrain==null)return;
@@ -557,14 +559,25 @@ public sealed partial class PcGame : MonoBehaviour {
                 if(castleViews[t])castleViews[t].gameObject.SetActive(false);
                 continue;
             }
+            int race=t==0?matchRace:matchBotRace;
+            // A few maps do not own an AllianceCitadel. Never reuse their
+            // optional human replacement when the side changes to a different race.
+            if(prefab&&castleViews[t]&&meridianCastle[t]&&race!=0){
+                castleViews[t].gameObject.SetActive(false);Destroy(castleViews[t].gameObject);castleViews[t]=null;
+                meridianCastle[t]=false;
+            }
             if(prefab&&!castleViews[t]){
                 castleViews[t]=Instantiate(prefab,visuals.transform).GetComponent<PcModel>();
+                meridianCastle[t]=false;
                 castleViews[t].transform.position=World(HumanMatch.CastlePosition(t));
                 castleViews[t].transform.rotation=Quaternion.Euler(0,t==0?0:180,0);
             }
             if(prefab&&castleViews[t])castleViews[t].Play("Stand");
-            int race=t==0?matchRace:matchBotRace;
-            if(amberPass.Citadels.Apply(t,race))continue;
+            if(amberPass.Citadels.Apply(t,race,HdModels))continue;
+            if(prefab&&race==0&&castleViews[t]){
+                if(!meridianCastle[t])meridianCastle[t]=castleViews[t].PrepareHumanCastle();
+                if(meridianCastle[t])continue;
+            }
             var castle = prefab&&castleViews[t] ? castleViews[t].gameObject : castleObjects[t];
             if (castleThemes.NeedsApply(castle, race, t))
                 castleThemes.Apply(castle, race, t, castleViews[t]);
@@ -1039,7 +1052,7 @@ public sealed partial class PcGame : MonoBehaviour {
             }
         }
     }
-    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);DisposeFriendInk();if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
+    void OnDestroy(){DisposeProfileHall();DisposeArena();CloseRaceGallery();CloseLegend();if(rallyArt)Destroy(rallyArt);PcModel.ClearFixedReforgedSurfaces();ClearPrimarchPresentation();ClearRandomiusPresentation();DisposeBattleAtmosphere();DisposeSetStore();DisposeNerubArt();ClearExpertBossArt();DisposeQuack();ClearChoirCastle();castleThemes.Clear();ClearWinterTrial();ClearChoir();ClearHorde();ClearProtocol();ClearAbyss();ClearChaosSeal();ClearAshenTrial();ClearAstralVisuals();ClearMoonTrial();DisposeDemonTwinArt();if(sealPainting)Destroy(sealPainting);if(abyssPainting)Destroy(abyssPainting);if(protocolPainting)Destroy(protocolPainting);amberPass.Dispose(controls);MeridianHuman.Clear();MapArt.Abort();MapArt.Restore();HdModels.Cancel();HdModels.Select(false);DisposeFriendInk();if(chatToolbarIcon)Destroy(chatToolbarIcon);if(micToolbarIcon)Destroy(micToolbarIcon);CloseVersus();if(resultEmblem)Destroy(resultEmblem);if(rankSheet)Destroy(rankSheet);if(castleLogo)Destroy(castleLogo);DisposeVoice();DisposeFrontend();DisposeWorkshop();DisposeOutfits();DisposeRichAura();DisposeFog();DisposeGuide();if(Art036.bundle)Art036.bundle.Unload(false);if(builderCosmeticMaterial)Destroy(builderCosmeticMaterial);DisposeReforgedFx();if(flameMaterial)Destroy(flameMaterial);if(wispMaterial)Destroy(wispMaterial);if(wispMeshMaterial)Destroy(wispMeshMaterial);if(armorAuraMaterial)Destroy(armorAuraMaterial);if(orcRuneMaterial)Destroy(orcRuneMaterial);DestroyHud();foreach(var t in new[]{panel,normal,hot,active})if(t)Destroy(t);if(ringMesh)Destroy(ringMesh);}
 
     // Exercises the same GUI button branches as a click, using the rendered native player.
     IEnumerator Action(string id) {Debug.Log("CF_QA_ACTION "+id);pendingTestAction=id;float until=Time.realtimeSinceStartup+3;while(pendingTestAction!=null&&Time.realtimeSinceStartup<until)yield return null;Check(pendingTestAction==null,"button "+id);yield return null;}

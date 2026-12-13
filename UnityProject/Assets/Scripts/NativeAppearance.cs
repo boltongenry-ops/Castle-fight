@@ -21,6 +21,13 @@ public sealed class NativeAppearance : MonoBehaviour {
     }
     sealed class Model {
         public Dictionary<string,Vector2> clips=new Dictionary<string,Vector2>();public Track[] geosets,layers;public float height;
+        // Preserve the original alpha tracks (including alternate forms,
+        // build/upgrade and death). One native track may drive multiple trims.
+        public Model(Model source,int[] slots){
+            height=source.height;clips=source.clips;
+            geosets=slots.Select(i=>source.geosets[i]).ToArray();
+            layers=slots.Select(i=>source.layers[i]).ToArray();
+        }
         public Model(JObject data) {
             height=(float?)data["height"]??2.2f;
             foreach(var p in ((JObject)data["clips"]).Properties())clips[p.Name]=new Vector2((float)p.Value[0],(float)p.Value[1]);
@@ -64,6 +71,7 @@ public sealed class NativeAppearance : MonoBehaviour {
     public void ConfigureProfile(string profile,Animation animation){ConfigureModel(new Model(JObject.Parse(profile)),animation);}
     void ConfigureModel(Model data,Animation animation){
         config=data;player=animation;skin=GetComponentInChildren<SkinnedMeshRenderer>();
+        if(MeridianHuman.Profile(skin.sharedMesh,out var slots))config=new Model(data,slots);
         if(skin.sharedMesh.subMeshCount!=config.geosets.Length)throw new Exception("Native surface mapping mismatch");
         previous=Enumerable.Repeat(-1f,config.geosets.Length).ToArray();
         block=new MaterialPropertyBlock();Refresh();
