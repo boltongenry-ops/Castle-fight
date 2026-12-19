@@ -9,11 +9,15 @@ using System.Runtime.InteropServices;
 
 namespace CastleFight {
     internal static class NetworkAccountStore {
-        internal const string UnityEndpoint="wss://45-15-156-101.fatmetal.net/play-unity-preview";
+        internal const string UnityEndpoint="wss://user.tail5e5a68.ts.net:10000/play-unity-preview";
+        internal const string PreviousUnityEndpoint="wss://45-15-156-101.fatmetal.net/play-unity-preview";
         internal const string LegacyEndpoint="wss://45-15-156-101.fatmetal.net/play";
 
+        internal static bool IsCastleFightEndpoint(string value) =>
+            value==UnityEndpoint||value==PreviousUnityEndpoint||value==LegacyEndpoint;
+
         internal static bool SameService(string first,string second) =>
-            first==second||(first==UnityEndpoint||first==LegacyEndpoint)&&(second==UnityEndpoint||second==LegacyEndpoint);
+            first==second||IsCastleFightEndpoint(first)&&IsCastleFightEndpoint(second);
 
         const string Preference="cf-network-account-v1";
         const string GuestPreference="cf-network-guest-v1";

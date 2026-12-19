@@ -27,8 +27,9 @@ public sealed partial class PcGame {
 
     string MythicLeaderboardUrl(){
         if(testing)return BattleLab.Arg("--pc-mythic-board");
-        return new UriBuilder(NetworkAccountStore.UnityEndpoint){
-            Scheme="https",Port=-1,Path=MythicLeaderboardPath,Query=""
+        var endpoint=new Uri(NetworkAccountStore.UnityEndpoint);
+        return new UriBuilder(endpoint){
+            Scheme="https",Port=endpoint.IsDefaultPort?-1:endpoint.Port,Path=MythicLeaderboardPath,Query=""
         }.Uri.AbsoluteUri;
     }
 

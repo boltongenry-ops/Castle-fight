@@ -44,7 +44,7 @@ public sealed partial class PcGame {
             path=Path.GetFullPath(path);if(!path.StartsWith(root,StringComparison.OrdinalIgnoreCase)||!path.EndsWith(".json",StringComparison.OrdinalIgnoreCase)||!File.Exists(path))return;
             if(new FileInfo(path).Length>16384||DateTime.UtcNow-File.GetLastWriteTimeUtc(path)>TimeSpan.FromMinutes(5)){File.Delete(path);return;}
             var data=JObject.Parse(File.ReadAllText(path));File.Delete(path);string issuer=(string)data["endpoint"];
-            if(issuer!=NetworkAccountStore.LegacyEndpoint&&issuer!=NetworkAccountStore.UnityEndpoint)return;
+            if(!NetworkAccountStore.IsCastleFightEndpoint(issuer))return;
             networkSessionToken=(string)data["token"]??"";
             networkSessionEndpoint=issuer;
             if((bool?)data["guest"]==true){
