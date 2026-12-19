@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 
 
 REPO = 'boltongenry-ops/Castle-fight'
-TAG = 'v0.53.20'
+TAG = 'v0.53.21'
 NAME = 'CastleFight-Portable.exe'
-EXPECTED = 'sha256:bcd24f1fd3c8c01fee4fdb3badb1392721977195444d9ffe9c2110a17d4c7dcb'
+EXPECTED = 'sha256:5fba07eff81528f2805d31395a8a3ac028ef6f000f8170cbcc10821e4277e1ee'
 INPUTS = Path(__file__).resolve().parent
 
 
@@ -21,7 +21,7 @@ def check_release():
         raise RuntimeError('Expected the isolated release draft')
     for asset in release['assets']:
         if asset['name'] == NAME and asset['state'] == 'uploaded':
-            if asset['digest'] != EXPECTED or asset['size'] != 2147424909:
+            if asset['digest'] != EXPECTED or asset['size'] != 2147425650:
                 raise RuntimeError('Published Portable differs from the verified build')
             return True
     return False
@@ -38,7 +38,7 @@ def main():
         subprocess.run([
             'curl', '--fail', '--location', '--retry', '3', '--max-time', '600',
             '--silent', '--show-error', '--output', str(baseline),
-            f'https://github.com/{REPO}/releases/download/v0.53.19/{NAME}',
+            f'https://github.com/{REPO}/releases/download/v0.53.20/{NAME}',
         ], check=True)
         subprocess.run([
             sys.executable, str(INPUTS / 'reconstruct_portable.py'), str(baseline),
